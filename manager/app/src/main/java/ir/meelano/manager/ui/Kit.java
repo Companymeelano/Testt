@@ -1176,7 +1176,8 @@ public final class Kit {
 
     // ---------------- misc ----------------
     public void toast(String msg) {
-        Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
+        if (a == null || a.isFinishing() || a.isDestroyed()) return;
+        try { Toast.makeText(a, msg == null ? "" : msg, Toast.LENGTH_SHORT).show(); } catch (Exception ignored) { Diag.ignored("Kit:toast", ignored); }
         try { Ui.haptic(a.getWindow().getDecorView(), !isFailureText(msg)); } catch (Exception ignored) { Diag.ignored("Kit:toastHaptic", ignored); }
     }
 

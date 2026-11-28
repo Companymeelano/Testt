@@ -545,41 +545,15 @@ public final class Theme {
                 return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base, glow, vein});
             } catch (Exception e) { return base; }
         }
-        if (!light) {
-            // Obsidian screen with a soft gold light from the top-left corner, as in the reference.
-            try {
-                GradientDrawable glow = new GradientDrawable();
-                glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-                glow.setColors(new int[]{alpha(GOLD, 34), alpha(GOLD, 0)});
-                glow.setGradientCenter(0.06f, 0.02f);
-                glow.setGradientRadius(dp(460));
-                return new android.graphics.drawable.LayerDrawable(
-                        new android.graphics.drawable.Drawable[]{base, glow});
-            } catch (Exception e) {
-                return base;
-            }
-        }
+        // Obsidian / dark
         try {
-            if (paperGrain == null) {
-                int size = 96;
-                paperGrain = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
-                java.util.Random rnd = new java.util.Random(7);
-                for (int y = 0; y < size; y++)
-                    for (int x = 0; x < size; x++) {
-                        // Fine horizontal and vertical fibres, very low alpha.
-                        int fibre = ((x % 3 == 0) || (y % 4 == 0)) ? 5 : 0;
-                        int a = Math.min(9, fibre + rnd.nextInt(4));
-                        paperGrain.setPixel(x, y, (a << 24) | 0x5A4A2A);
-                    }
-            }
-            android.graphics.drawable.BitmapDrawable tile = new android.graphics.drawable.BitmapDrawable(
-                    null, paperGrain);
-            tile.setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT);
-            return new android.graphics.drawable.LayerDrawable(
-                    new android.graphics.drawable.Drawable[]{base, tile});
-        } catch (Exception e) {
-            return base;
-        }
+            GradientDrawable glow = new GradientDrawable();
+            glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+            glow.setColors(new int[]{alpha(GOLD, 34), alpha(GOLD, 0)});
+            glow.setGradientCenter(0.06f, 0.02f);
+            glow.setGradientRadius(dp(460));
+            return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base, glow});
+        } catch (Exception e) { return base; }
     }
 
     public static android.graphics.drawable.Drawable card() {

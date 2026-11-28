@@ -122,10 +122,17 @@ public final class Jalali {
     // Gregorian datetimes («2026-10-07 10:30:00») or placeholders («--», «1499/12/29»).
     // disp() folds all of them into «YYYY/MM/DD», or "" when there is no real date.
     // =====================================================================================
+    private static volatile int cachedNowYear = 0;
+    private static volatile long cachedNowYearAt = 0;
     /** Years beyond today+8 are Atiran placeholders (e.g. putchk «1499/12/29»), not real dates. */
     public static boolean isPlaceholderYear(int jy) {
-        int[] now = fromDay(today());
-        return jy < 1300 || jy > now[0] + 8;
+        long nowMs = System.currentTimeMillis();
+        // cache for 1h — today() does Calendar.getInstance() + g2d()
+        if (cachedNowYear == 0 || nowMs - cachedNowYearAt > 3600_000L) {
+            cachedNowYear = fromDay(today())[0];
+            cachedNowYearAt = nowMs;
+        }
+        return jy < 1300 || jy > cachedNowYear + 8;
     }
 
     /** Normalize ANY Atiran date representation to Jalali «YYYY/MM/DD»; "" when none. */
@@ -204,8 +211,10 @@ public final class Jalali {
     }
 
     public static String addDays(String date, int days) {
-        int d = parse(date);
-        return d < 0 ? date : format(d + days);
+        if (date == null) return "";
+        int d = parse(disp(date));
+        if (d < 0) return "";
+        try { return format(d + days); } catch (Exception e) { return ""; }
     }
 
     /** Days from a to b (b − a); −1 when either side is unparseable. Accepts any Atiran date form. */

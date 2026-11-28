@@ -10,6 +10,8 @@ import java.util.Locale;
  */
 public final class RialFormatter {
     private RialFormatter() {}
+    private static final ThreadLocal<DecimalFormat> FMT = ThreadLocal.withInitial(() -> new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US)));
+    private static String fmtGrouped(long v) { DecimalFormat f = FMT.get(); synchronized (f) { return f.format(v).replace(',', '٬').replace('-', '−'); } }
 
     /** عدد ریالی (long) → «۱۲٬۵۰۰٬۰۰۰ ریال» با ارقام فارسی */
     public static String formatRial(long rial) {
@@ -21,17 +23,14 @@ public final class RialFormatter {
     }
 
     public static String formatRial(double rial, boolean withUnit) {
-        DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
-        String grouped = f.format(Math.round(rial)).replace(',', '٬').replace('-', '−');
+        String grouped = fmtGrouped(Math.round(rial));
         String fa = Money.fa(grouped);
         return withUnit ? fa + " ریال" : fa;
     }
 
     /** «۱۲٬۵۰۰٬۰۰۰» بدون واحد — برای ورودی فیلد */
     public static String formatGrouped(long rial) {
-        DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
-        String grouped = f.format(rial).replace(',', '٬').replace('-', '−');
-        return Money.fa(grouped);
+        return Money.fa(fmtGrouped(rial));
     }
 
     /** متن ورودی (شامل «٬» و ارقام فارسی) → long ریالی. خالی = 0. */

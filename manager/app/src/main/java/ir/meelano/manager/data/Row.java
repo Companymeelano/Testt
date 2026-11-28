@@ -11,6 +11,7 @@ public final class Row extends LinkedHashMap<String, Object> {
     public String s(String key) { return s(key, ""); }
 
     public String s(String key, String def) {
+        if (key == null) return def;
         Object v = get(key);
         if (v == null) return def;
         String t = String.valueOf(v).trim();
@@ -18,6 +19,7 @@ public final class Row extends LinkedHashMap<String, Object> {
     }
 
     public double d(String key) {
+        if (key == null) return 0;
         Object v = get(key);
         if (v instanceof Number) return ((Number) v).doubleValue();
         if (v == null) return 0;

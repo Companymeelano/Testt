@@ -50,9 +50,10 @@ public final class Money {
         return b.toString();
     }
 
+    private static final ThreadLocal<DecimalFormat> GROUP_FMT = ThreadLocal.withInitial(() -> new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US)));
     private static String group(long v) {
-        DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
-        return f.format(v).replace(',', '٬').replace('-', '−');
+        DecimalFormat f = GROUP_FMT.get();
+        synchronized (f) { return f.format(v).replace(',', '٬').replace('-', '−'); }
     }
 
     /** «۱۲٬۴۵۰٬۰۰۰ ریال» — or the Toman equivalent when Toman is selected. */

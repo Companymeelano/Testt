@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
     /** Column that holds the current page; each render swaps in a fresh page. */
     private LinearLayout contentWrap;
     /** Incremented on every render. Async work captures it and stops once it changes. */
-    private int renderGen = 0;
+    private volatile int renderGen = 0;
     private ScrollView scroll;
     /** Product search/scanner stays visible above the scrolling catalogue. */
     private LinearLayout productStickyHost;

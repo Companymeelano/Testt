@@ -28,8 +28,11 @@ public final class BankBalanceStore {
 
     public static void setBalanceRial(Context c, String bankRdf, long rial) {
         if (bankRdf == null) return;
-        String key = "bal_" + bankRdf.trim();
-        prefs(c).edit().putLong(key, rial).putLong(key + "_ts", System.currentTimeMillis()).apply();
+        String t = bankRdf.trim();
+        if (t.isEmpty()) return;
+        long v = Math.max(0L, rial);
+        String key = "bal_" + sanitize(t);
+        prefs(c).edit().putLong(key, v).putLong(key + "_ts", System.currentTimeMillis()).apply();
     }
 
     /** زمان آخرین ویرایش (میلی‌ثانیه) — 0 اگر هرگز ثبت نشده. */
@@ -42,24 +45,32 @@ public final class BankBalanceStore {
     /** همه موجودی‌های ذخیره‌شده. */
     public static Map<String, Long> getAll(Context c) {
         Map<String, Long> out = new HashMap<>();
-        for (Map.Entry<String, ?> e : prefs(c).getAll().entrySet()) {
+        Map<String, ?> all = prefs(c).getAll();
+        if (all == null) return out;
+        for (Map.Entry<String, ?> e : all.entrySet()) {
             String k = e.getKey();
-            if (k.startsWith("bal_") && !k.endsWith("_ts")) {
-                String rdf = k.substring(4);
-                if (e.getValue() instanceof Long) out.put(rdf, (Long) e.getValue());
-                else try { out.put(rdf, Long.parseLong(String.valueOf(e.getValue()))); } catch (Exception ignored) {}
-            }
+            if (k == null || !k.startsWith("bal_") || k.endsWith("_ts")) continue;
+            Object val = e.getValue();
+            String rdf = k.substring(4);
+            if (rdf.isEmpty()) continue;
+            if (val instanceof Long) out.put(rdf, (Long) val);
+            else if (val instanceof Number) out.put(rdf, ((Number) val).longValue());
+            else if (val instanceof String) { try { out.put(rdf, Long.parseLong(((String) val).trim())); } catch (Exception ignored) {} }
         }
         return out;
     }
 
     public static void clear(Context c, String bankRdf) {
         if (bankRdf == null) return;
-        String key = "bal_" + bankRdf.trim();
+        String t = bankRdf.trim();
+        if (t.isEmpty()) return;
+        String key = "bal_" + sanitize(t);
         prefs(c).edit().remove(key).remove(key + "_ts").apply();
     }
 
     public static void clearAll(Context c) {
         prefs(c).edit().clear().apply();
     }
+
+    private static String sanitize(String rdf) { return rdf; }
 }

@@ -142,6 +142,7 @@ public class ChequeLiquidityScreen extends Screen {
         final String bankFilter = selectedBankRdf == null ? "" : selectedBankRdf.trim();
         final String today = Jalali.todayStr();
         final String tomorrow = Jalali.addDays(today, 1);
+        posByBankCache.clear(); posCountByBankCache.clear();
         final boolean includeY = posIncludeYesterday;
         a.repo.run(c -> {
             Meta m = new Meta(c);
@@ -388,8 +389,8 @@ public class ChequeLiquidityScreen extends Screen {
         String rdf = r.s("rdf"); final String key = (rdf == null || rdf.isEmpty()) ? r.s("num") + "|" + r.s("amount") + "|" + r.s("sardate") : rdf; boolean included = !excludedRdfs.contains(key);
         LinearLayout row = a.kit.h(); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(Theme.dp(8), Theme.dp(8), Theme.dp(8), Theme.dp(8)); row.setBackground(included ? Theme.card() : Theme.cardAccent(Theme.MUTED));
         CheckBox cb = new CheckBox(a); cb.setChecked(included); cb.setButtonTintList(android.content.res.ColorStateList.valueOf(Theme.GOLD));
-        // بدون ریلود سنگین: فقط مجموعه را عوض کن و جمع را در همان صفحه بروز کن
-        cb.setOnCheckedChangeListener((buttonView, isChecked) -> { if (isChecked) excludedRdfs.remove(key); else excludedRdfs.add(key); row.setBackground(included ? Theme.cardAccent(Theme.MUTED) : Theme.card()); row.setAlpha(isChecked?1f:0.62f); });
+        // بدون ریلود سنگین: فقط مجموعه را عوض کن و جمع را در همان صفحه بروز کن — باگ قبلی captured included اصلاح شد
+        cb.setOnCheckedChangeListener((buttonView, isChecked) -> { if (isChecked) excludedRdfs.remove(key); else excludedRdfs.add(key); row.setBackground(isChecked ? Theme.card() : Theme.cardAccent(Theme.MUTED)); row.setAlpha(isChecked?1f:0.62f); });
         row.addView(cb, new LinearLayout.LayoutParams(Theme.dp(36), Theme.dp(36)));
         LinearLayout copy = a.kit.v(); copy.addView(a.kit.text("چک " + Money.fa(r.s("num")) + " • سررسید " + Jalali.dispFa(r.s("sardate")), 12f, included ? Theme.TEXT : Theme.MUTED, true), a.kit.lp(-1, -2));
         String who = r.s("customer"); if (who == null || who.equals("—")) who = r.s("girande"); copy.addView(a.kit.text(who == null || who.isEmpty() ? "طرف‌حساب نامشخص" : who, 10.5f, Theme.MUTED, false), a.kit.lp(-1, -2));

@@ -919,6 +919,7 @@ public class HomeScreen extends Screen {
         weatherPlace = savedWeather == null ? "" : savedPlace;
         renderMarket(card, MarketWeather.cached(a, MarketWeather.ratesKey()), savedWeather, false, false);
         if (!beginMarketRefresh()) return card;
+        final int marketGen = gen;
         new Thread(() -> {
             try {
                 // Position: fresh fix only; denied/unavailable falls back to the configured store city.
@@ -955,7 +956,10 @@ public class HomeScreen extends Screen {
                 final String fw = wLive ? wRaw : MarketWeather.cached(a, MarketWeather.weatherKey());
                 final String fp = wLive ? place : (MarketWeather.cached(a, PLACE_KEY) == null ? place : MarketWeather.cached(a, PLACE_KEY));
                 final boolean fd = wLive ? fromDevice : "1".equals(MarketWeather.cached(a, DEVICE_KEY));
+                final int capturedGen = marketGen;
                 a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    if (a.renderGen() != capturedGen) return;
                     if (!"home".equals(a.currentScreenId())) return;
                     LinearLayout target = marketView;
                     if (target == null || target.getParent() == null) return;

@@ -90,17 +90,21 @@ public final class DeviceLocation {
                 lm.requestSingleUpdate(p, listener, Looper.getMainLooper());
             } catch (SecurityException e) {
                 latch.countDown();
+            } catch (Exception e) {
+                Diag.ignored("DeviceLocation:request", e);
+                latch.countDown();
             }
         });
         try {
             latch.await(waitMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
-        }
-        try {
-            lm.removeUpdates(listener);
-        } catch (Exception ignored) {
-            // nothing to remove
+        } finally {
+            try {
+                lm.removeUpdates(listener);
+            } catch (Exception ignored) {
+                // nothing to remove
+            }
         }
         return usableForWeather(out[0], System.currentTimeMillis()) ? out[0] : null;
     }

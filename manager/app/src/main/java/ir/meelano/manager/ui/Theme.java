@@ -396,6 +396,18 @@ public final class Theme {
     /** Dark system-bar icons on light skins (time, battery, nav keys); light icons on dark skins. */
     public static void lightBars(android.view.Window w) {
         try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    if (light) c.setAppearanceLightStatusBars(true);
+                    else c.setAppearanceLightStatusBars(false);
+                    // Navigation bar light appearance mirrors status bar for consistency.
+                    try { c.setAppearanceLightNavigationBars(light); } catch (Exception ignored) { }
+                    return;
+                }
+            }
             android.view.View dv = w.getDecorView();
             int vis = dv.getSystemUiVisibility();
             if (light) vis |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -405,12 +417,12 @@ public final class Theme {
     }
 
     public static int statusBar() {
-        return light ? 0xFFFFFFFF : 0xFF0F172A;
+        return light ? 0xFFFFF8EE : 0xFF0F172A;
     }
 
-    /** Navigation-bar color: champagne in light mode so the dark system keys stay visible. */
+    /** Navigation-bar color: Pearl Royal cream in light so dark keys stay visible. */
     public static int navBar() {
-        return light ? 0xFFE4EEE9 : 0xFF07090E;
+        return light ? 0xFFFFF8EE : 0xFF07090E;
     }
 
     // ---------------- drawable factories ----------------

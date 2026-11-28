@@ -25,6 +25,24 @@ public final class Settings {
             if (!legacy.isEmpty()) SecretBox.put(app, PASS_SECRET, legacy);
             p.edit().remove("db_pass").apply();
         }
+        migrateThemeDefaults();
+    }
+
+    private void migrateThemeDefaults() {
+        // One-time migrations that used to live inside themeMode() getter (side-effect on read).
+        // Running them here keeps themeMode() pure and avoids SharedPreferences writes on main-thread reads.
+        try {
+            if (!p.getBoolean("theme_dark_default_v38", false))
+                p.edit().putBoolean("theme_dark_default_v38", true).apply();
+            if (!p.getBoolean("theme_light_default_v40", false)) {
+                android.content.SharedPreferences.Editor edit = p.edit();
+                if (!p.contains("theme_mode")) edit.putString("theme_mode", "light");
+                edit.putBoolean("theme_light_default_v40", true).apply();
+                edit.putBoolean("theme_nuts_default_v39", true).apply();
+            }
+        } catch (Exception e) {
+            Diag.ignored("Settings:migrateTheme", e);
+        }
     }
 
     public String host() { return p.getString("db_host", "").trim(); }
@@ -274,14 +292,6 @@ public final class Settings {
     // ---------------- luxury theme ----------------
     /** "dark" (Midnight Gold), "light" (Pearl Royal — پیش‌فرض لاکچری جدید), یا "luxury" (Imperial Velvet). */
     public String themeMode() {
-        if (!p.getBoolean("theme_dark_default_v38", false))
-            p.edit().putBoolean("theme_dark_default_v38", true).apply();
-        if (!p.getBoolean("theme_light_default_v40", false)) {
-            android.content.SharedPreferences.Editor edit = p.edit();
-            if (!p.contains("theme_mode")) edit.putString("theme_mode", "light");
-            edit.putBoolean("theme_light_default_v40", true).apply();
-            edit.putBoolean("theme_nuts_default_v39", true).apply();
-        }
         return normalizeThemeMode(p.getString("theme_mode", "light"));
     }
 

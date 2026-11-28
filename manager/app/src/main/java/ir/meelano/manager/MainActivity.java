@@ -956,29 +956,38 @@ public class MainActivity extends Activity {
             if (s == null) continue;
             LinearLayout b = kit.v();
             b.setGravity(Gravity.CENTER);
-            b.setMinimumHeight(Theme.dp(64)); // Preserve a comfortable tap target in every skin.
-            b.setPadding(Theme.dp(2), Theme.dp(Theme.isNuts() ? 2 : 4),
-                    Theme.dp(2), Theme.dp(2));
+            b.setMinimumHeight(Theme.dp(68)); // سایز دقیق حرفه‌ای — 68dp استاندارد طلائی
+            b.setPadding(Theme.dp(4), Theme.dp(6), Theme.dp(4), Theme.dp(4));
             LinearLayout badge = new LinearLayout(this);
             badge.setGravity(Gravity.CENTER);
-            int iconRes = MeelanoIcons.iconFor(s.glyph());
-            // A 3D bitmap must not be tinted; remember that on the symbol.
-            boolean is3d = iconRes != 0 && Theme.isIcon3d(Theme.icon3d(iconRes));
-            if (iconRes != 0) {
-                android.widget.ImageView symbol = kit.icon(iconRes, Theme.MUTED, Theme.isNuts() ? 46 : 22);
-                if (Theme.isNuts() && is3d) symbol.setImageResource(Theme.chrome3d(iconRes));
-                symbol.setTag(is3d ? Boolean.TRUE : Boolean.FALSE);
-                int sz = Theme.isNuts() ? 40 : 24;
-                badge.addView(symbol, new LinearLayout.LayoutParams(Theme.dp(sz), Theme.dp(sz)));
+            int exclusiveIcon = getExclusiveDockIcon(id, s.glyph());
+            boolean is3d = exclusiveIcon != 0 && Theme.isIcon3d(exclusiveIcon);
+            int iconSize = 30; // سایز دقیق یکسان در همه تم‌ها
+            if (exclusiveIcon != 0) {
+                android.widget.ImageView symbol = new android.widget.ImageView(this);
+                symbol.setImageResource(exclusiveIcon);
+                symbol.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                symbol.setTag(Boolean.TRUE);
+                badge.addView(symbol, new LinearLayout.LayoutParams(Theme.dp(iconSize), Theme.dp(iconSize)));
             } else {
-                TextView symbol = kit.text(s.glyph(), 20, Theme.MUTED, true);
-                symbol.setGravity(Gravity.CENTER);
-                badge.addView(symbol, kit.lp(-2, -2));
+                int iconRes = MeelanoIcons.iconFor(s.glyph());
+                boolean is3d2 = iconRes != 0 && Theme.isIcon3d(Theme.icon3d(iconRes));
+                if (iconRes != 0) {
+                    android.widget.ImageView symbol = kit.icon(iconRes, Theme.MUTED, 28);
+                    if (is3d2) symbol.setImageResource(Theme.icon3d(iconRes));
+                    symbol.setTag(is3d2 ? Boolean.TRUE : Boolean.FALSE);
+                    badge.addView(symbol, new LinearLayout.LayoutParams(Theme.dp(30), Theme.dp(30)));
+                } else {
+                    TextView symbol = kit.text(s.glyph(), 20, Theme.MUTED, true);
+                    symbol.setGravity(Gravity.CENTER);
+                    badge.addView(symbol, kit.lp(-2, -2));
+                }
             }
-            b.addView(badge, new LinearLayout.LayoutParams(Theme.dp(46), Theme.dp(Theme.isNuts() ? 44 : 36)));
+            b.addView(badge, new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(34)));
             String tl = RoleStore.tabLabel(id);
             if ("more".equals(id) && RoleStore.VISITOR.equals(effRole())) tl = "بیشتر";
-            TextView l = kit.text(tl != null ? tl : s.title(), Theme.isNuts() ? 11f : 10.5f, Theme.MUTED, true);
+            TextView l = kit.text(tl != null ? tl : s.title(), 10.5f, Theme.MUTED, false);
+            l.setLetterSpacing(0.02f);
             l.setGravity(Gravity.CENTER);
             l.setSingleLine(true);
             l.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -986,8 +995,8 @@ public class MainActivity extends Activity {
             View marker = new View(this);
             marker.setVisibility(View.INVISIBLE);
             marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(Theme.dp(18), Theme.dp(2));
-            mp.setMargins(0, Theme.dp(Theme.isNuts() ? 2 : 3), 0, 0);
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(Theme.dp(20), Theme.dp(2.5f));
+            mp.setMargins(0, Theme.dp(4), 0, 0);
             b.addView(marker, mp);
             b.setTag(id);
             b.setContentDescription((tl != null ? tl : s.title()) + "، رفتن به بخش");
@@ -1086,8 +1095,9 @@ public class MainActivity extends Activity {
                 ((TextView) symbol).setTextColor(on ? Theme.selectedNavInk() : Theme.MUTED);
             }
             TextView label = (TextView) b.getChildAt(1);
-            label.setTextColor(on ? Theme.TEXT : Theme.MUTED);
-            label.setTextSize((on ? 11f : 10.5f) * Theme.fontScale());
+            label.setTextColor(on ? Theme.GOLD : Theme.MUTED);
+            label.setTextSize(10.5f * Theme.fontScale());
+            if (on) label.setTypeface(Theme.face(true)); else label.setTypeface(Theme.face(false));
             b.getChildAt(2).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
             b.getChildAt(2).setBackground(on ? Theme.bottomNavMarker() : null);
             b.setBackground(null); // the sliding capsule marks the selected tab instead
@@ -1099,6 +1109,19 @@ public class MainActivity extends Activity {
             tabIndex++;
         }
         moveCapsule(true);
+    }
+
+    private int getExclusiveDockIcon(String tabId, String glyph) {
+        try {
+            if ("home".equals(tabId)) return ir.meelano.manager.R.drawable.icon3d_medal_home;
+            if ("products".equals(tabId)) return ir.meelano.manager.R.drawable.icon3d_medal_products;
+            if ("customers".equals(tabId)) return ir.meelano.manager.R.drawable.icon3d_medal_customers;
+            if ("assistant".equals(tabId)) return ir.meelano.manager.R.drawable.icon3d_medal_assistant;
+            if ("more".equals(tabId)) return ir.meelano.manager.R.drawable.icon3d_medal_more;
+        } catch (Throwable ignore) {}
+        int r = glyph == null ? 0 : MeelanoIcons.iconFor(glyph);
+        try { int c3d = Theme.icon3d(r); if (Theme.isIcon3d(c3d)) return c3d; } catch (Throwable ignore) {}
+        return r;
     }
 
     private boolean isTab(String id) {

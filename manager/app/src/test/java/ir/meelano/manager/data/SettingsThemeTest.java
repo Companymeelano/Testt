@@ -10,7 +10,7 @@ public class SettingsThemeTest {
         assertEquals("light", Settings.normalizeThemeMode("light"));
         assertEquals("luxury", Settings.normalizeThemeMode("luxury"));
         assertEquals("luxury", Settings.normalizeThemeMode("nuts"));
-        assertEquals("luxury", Settings.normalizeThemeMode(null));
-        assertEquals("luxury", Settings.normalizeThemeMode("unknown"));
+        assertEquals("light", Settings.normalizeThemeMode(null));
+        assertEquals("light", Settings.normalizeThemeMode("unknown"));
     }
 }

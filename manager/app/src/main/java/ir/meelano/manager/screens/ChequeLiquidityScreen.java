@@ -97,22 +97,24 @@ public class ChequeLiquidityScreen extends Screen {
         loadToken = a.renderGen();
         final int token = loadToken;
         content.removeAllViews();
+        final String today = Jalali.todayStr();
+        final String tomorrow = Jalali.addDays(today, 1);
         content.addView(buildHeroCard(), a.kit.lp(-1, -2));
-        content.addView(a.kit.hint("چک‌های پرداختیِ جاری به تفکیک بانک • موجودی لحظه‌ای + پوز فردا ۴ صبح • تحلیل هوشمند تامین"), a.kit.lp(-1, -2));
+        content.addView(a.kit.hint("✓ فرمول صحیح: موجودی + پوز فردا ۴ صبح − چک‌های تا فردا (" + Jalali.dispFa(tomorrow) + ") = تامین"), a.kit.lp(-1, -2));
+        content.addView(a.kit.hint("فقط چک‌های با سررسید امروز و فردا در محاسبه هستند — چک‌های دورتر در این تامین محاسبه نمی‌شوند"), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(12));
-        // Luxury skeleton instead of plain loading
         content.addView(buildLuxurySkeleton(), a.kit.lp(-1, -2));
 
         manualBalances.clear();
         manualBalances.putAll(BankBalanceStore.getAll(a));
         final String search = filter.search == null ? "" : filter.search.trim();
 
-        // Stage 1: فقط banks + summaries (سریع) — overdue را Lazy می گیریم
+        // Stage 1: banks + summaries فقط تا فردا (حرفه‌ای)
         a.repo.run(c -> {
             Meta m = new Meta(c);
             Bundle b = new Bundle();
             b.banks = safeList(m, "بانک‌ها", () -> Repo.exec(c, ChequeLiquidityQueries.banks(m)));
-            b.summaries = safeList(m, "چک‌های جاری", () -> Repo.exec(c, ChequeLiquidityQueries.putchkOutstandingByBank(m)));
+            b.summaries = safeList(m, "چک‌های جاری تا فردا", () -> Repo.exec(c, ChequeLiquidityQueries.putchkOutstandingByBankUntil(m, tomorrow)));
             return b;
         }, new Repo.Cb<Bundle>() {
             @Override public void ok(Bundle b) {
@@ -139,12 +141,13 @@ public class ChequeLiquidityScreen extends Screen {
     private void loadChequesAndPos(final LinearLayout content, final String search, final int token) {
         final String bankFilter = selectedBankRdf == null ? "" : selectedBankRdf.trim();
         final String today = Jalali.todayStr();
+        final String tomorrow = Jalali.addDays(today, 1);
         final boolean includeY = posIncludeYesterday;
         a.repo.run(c -> {
             Meta m = new Meta(c);
             Bundle2 b2 = new Bundle2();
             String effectiveBank = bankFilter.isEmpty() ? null : bankFilter;
-            b2.cheques = Repo.exec(c, ChequeLiquidityQueries.putchkOutstandingList(m, effectiveBank, search, 0, 80));
+            b2.cheques = Repo.exec(c, ChequeLiquidityQueries.putchkOutstandingListUntil(m, effectiveBank, search, tomorrow, 0, 80));
             if (effectiveBank != null && !effectiveBank.isEmpty()) {
                 try {
                     Row r = Repo.one(c, ChequeLiquidityQueries.posPendingForBank(m, effectiveBank, today, includeY));

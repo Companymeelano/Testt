@@ -24,10 +24,15 @@ public final class ChequeLiquidityQueries {
     // Putchk — outstanding (جاری) — grouped by bank
     // ---------------------------------------------------------------
 
-    /** خلاصه چک‌های جاری به تفکیک بانک: bankRdf, bank, count, total */
+    /** خلاصه چک‌های جاری به تفکیک بانک: bankRdf, bank, count, total — فرمول صحیح تامین */
     public static Queries.Q putchkOutstandingByBank(Meta m) throws Queries.Missing {
-        MoneyQueries.Chq c = MoneyQueries.chq(m, false); // putchk
-        String bankRdf = c.bank; // bankrdf
+        return putchkOutstandingByBankUntil(m, null);
+    }
+
+    /** نسخه حرفه‌ای: فقط چک‌های با سررسید <= untilJalali (شامل فردا). null = همه جاری */
+    public static Queries.Q putchkOutstandingByBankUntil(Meta m, String untilJalali) throws Queries.Missing {
+        MoneyQueries.Chq c = MoneyQueries.chq(m, false);
+        String bankRdf = c.bank;
         if (bankRdf == null) throw new Queries.Missing("ستون بانک در «چک‌های پرداختی» پیدا نشد");
         String bankKey = m.col("BANK", "RDF", "rdf");
         String bankName = m.colFlex("BANK", "name", "bankname", "title", "onvan");
@@ -36,20 +41,28 @@ public final class ChequeLiquidityQueries {
                 : "COALESCE(" + Sql.txt("h", bankRdf, 80) + ",N'—')";
         String join = bankKey != null && m.table("BANK")
                 ? " LEFT JOIN dbo.BANK b ON TRY_CONVERT(nvarchar(60),b.[" + bankKey + "])=TRY_CONVERT(nvarchar(60),h.[" + bankRdf + "])" : "";
-
-        // Outstanding = putchk_status = '1' (جاری)
         String st = "LTRIM(RTRIM(TRY_CONVERT(nvarchar(40),h.[" + c.st + "])))";
+        java.util.List<Object> binds = new java.util.ArrayList<>();
         String where = " WHERE " + st + "=N'1'";
-        // Exclude placeholder dates? No need to filter; amount must be >0
+        if (untilJalali != null && !untilJalali.trim().isEmpty() && c.sardate != null) {
+            String dkey = Sql.dateKey(Sql.date10("h", c.sardate));
+            where += " AND " + dkey + " <= ?";
+            binds.add(untilJalali.trim());
+            where += " AND " + dkey + " NOT LIKE N'--%'";
+        }
         return new Queries.Q("SELECT " + Sql.txt("h", bankRdf, 80) + " AS bankRdf, " + label + " AS bank"
                 + ", COUNT_BIG(1) AS count, ISNULL(SUM(" + Sql.num("h", c.amount) + "),0) AS total"
                 + " FROM " + c.from + " h" + join + where
                 + " GROUP BY " + Sql.txt("h", bankRdf, 80) + ", " + label
-                + " ORDER BY total DESC", new ArrayList<>());
+                + " ORDER BY total DESC", binds);
     }
 
-    /** لیست چک‌های جاری یک بانک (یا همه بانک‌ها اگر bankRdf == null/empty): rdf, num, bankRdf, bank, amount, sardate, getdate, customer, girande, sayad, descrip, st */
+    /** لیست چک‌های جاری (قدیمی: همه جاری) — سازگاری */
     public static Queries.Q putchkOutstandingList(Meta m, String bankRdfFilter, String search, int page, int top) throws Queries.Missing {
+        return putchkOutstandingListUntil(m, bankRdfFilter, search, null, page, top);
+    }
+    /** لیست دقیق تامین: فقط چک‌های با سررسید <= untilJalali (فردا). null = همه */
+    public static Queries.Q putchkOutstandingListUntil(Meta m, String bankRdfFilter, String search, String untilJalali, int page, int top) throws Queries.Missing {
         MoneyQueries.Chq c = MoneyQueries.chq(m, false);
         String bankRdf = c.bank;
         if (bankRdf == null) throw new Queries.Missing("ستون بانک در «چک‌های پرداختی» پیدا نشد");
@@ -64,7 +77,12 @@ public final class ChequeLiquidityQueries {
 
         String st = "LTRIM(RTRIM(TRY_CONVERT(nvarchar(40),h.[" + c.st + "])))";
         conds.add(st + "=N'1'");
-
+        if (untilJalali != null && !untilJalali.trim().isEmpty() && c.sardate != null) {
+            String dkey = Sql.dateKey(Sql.date10("h", c.sardate));
+            conds.add(dkey + " <= ?");
+            binds.add(untilJalali.trim());
+            conds.add(dkey + " NOT LIKE N'--%'");
+        }
         if (bankRdfFilter != null && !bankRdfFilter.trim().isEmpty()) {
             conds.add("TRY_CONVERT(nvarchar(60),h.[" + bankRdf + "])=?");
             binds.add(bankRdfFilter.trim());

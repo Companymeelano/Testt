@@ -297,20 +297,20 @@ public final class Theme {
             VIOLET = 0xFFB8A5FF;
             STEEL = 0xFF8B9AB3;
         } else if (light) {
-            // «ایوری رویال»: صدفی لوکس با طلای کلاسیک — جهانی
-            BG = 0xFFFBF6EA;
+            // Pearl Royal Light — پیش‌فرض لاکچری روشن: مرواریدی با طلای ورقه‌ای
+            BG = 0xFFFFF8EE;
             SURFACE = 0xFFFFFFFF;
-            SURFACE2 = 0xFFF4ECD6;
-            GOLD = 0xFF8A6418;
-            GOLD_SOFT = 0xFFC9A24A;
-            TEXT = 0xFF1A1207;
-            MUTED = 0xFF6B5D3A;
-            SUCCESS = 0xFF15803D;
-            DANGER = 0xFFB3261E;
-            WARNING = 0xFF9A5B00;
-            INFO = 0xFF2D6A5A;
-            VIOLET = 0xFF7C3AED;
-            STEEL = 0xFF546177;
+            SURFACE2 = 0xFFF0E6CC;
+            GOLD = 0xFFB78A1F;
+            GOLD_SOFT = 0xFFD4A84B;
+            TEXT = 0xFF1E1607;
+            MUTED = 0xFF7A6B4A;
+            SUCCESS = 0xFF0F7A3A;
+            DANGER = 0xFFC0392B;
+            WARNING = 0xFF8A5A00;
+            INFO = 0xFF1A6B5A;
+            VIOLET = 0xFF6B3FA0;
+            STEEL = 0xFF8A7D6B;
         } else {
             // «ابسیدین و طلا»: near-black obsidian surfaces, glass cards and a bright polished gold.
             BG = 0xFF07090E;
@@ -530,6 +530,19 @@ public final class Theme {
                 glow.setGradientCenter(0.5f, 0.0f);
                 glow.setGradientRadius(dp(600));
                 return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base, glow});
+            } catch (Exception e) { return base; }
+        }
+        if (light) {
+            try {
+                GradientDrawable glow = new GradientDrawable();
+                glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+                glow.setColors(new int[]{alpha(GOLD, 22), alpha(GOLD, 0)});
+                glow.setGradientCenter(0.5f, 0.08f);
+                glow.setGradientRadius(dp(700));
+                GradientDrawable vein = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        new int[]{alpha(GOLD, 10), 0x00FFFFFF, alpha(GOLD, 8)});
+                vein.setCornerRadius(0);
+                return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base, glow, vein});
             } catch (Exception e) { return base; }
         }
         if (!light) {
@@ -777,13 +790,13 @@ public final class Theme {
         return d;
     }
 
-    /** Header tool row: solid ivory panel in light mode so labels read over the artwork. */
+    /** Header tool row: روشن لاکچری — شیشه مرواریدی با لبه طلائی ورقه‌ای */
     public static android.graphics.drawable.Drawable toolbarPanel() {
         if (!light) return ghostButton(GOLD);
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(dp(18));
-        d.setColor(0xF2FFFFFF);
-        d.setStroke(dp(1), alpha(GOLD, 110));
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFFFFFFF, 0xFFFFF8EE});
+        d.setCornerRadius(dp(20));
+        d.setStroke(dp(1.2f), alpha(GOLD, 125));
         return d;
     }
 
@@ -792,17 +805,26 @@ public final class Theme {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF1E1A2E, 0xFF15121E});
         d.setCornerRadius(dp(28));
-        d.setStroke(dp(1), alpha(GOLD, 140));
+        d.setStroke(dp(1.2f), alpha(GOLD, 155));
         return d;
     }
 
+    /** داک پایین — لاکچری روشن: مرواریدی با لبه ورقه‌ای */
     public static GradientDrawable bottomBar() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                light ? new int[]{0xFFFFFFFF, 0xFFF4ECD6} : new int[]{0xFF0E121A, 0xFF07090E});
-        // Rounded top edge with a gold hairline: the bar reads as a floating luxury dock.
-        float r = dp(22);
+                light ? new int[]{0xFFFFFFFF, 0xFFF6E6B8} : new int[]{0xFF0E121A, 0xFF07090E});
+        float r = dp(24);
         d.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        d.setStroke(dp(1), alpha(GOLD, light ? 140 : 120));
+        d.setStroke(dp(1.2f), alpha(GOLD, light ? 155 : 130));
+        return d;
+    }
+
+    /** داک روشن لاکچری با سایه طلائی برجسته */
+    public static GradientDrawable lightLuxDock() {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFFFFFFFF, 0xFFFFF4E0});
+        d.setCornerRadius(dp(28));
+        d.setStroke(dp(1.2f), alpha(GOLD, 145));
         return d;
     }
 

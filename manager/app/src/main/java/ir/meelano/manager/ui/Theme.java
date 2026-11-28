@@ -396,23 +396,22 @@ public final class Theme {
     /** Dark system-bar icons on light skins (time, battery, nav keys); light icons on dark skins. */
     public static void lightBars(android.view.Window w) {
         try {
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.view.WindowInsetsController c = w.getInsetsController();
-                if (c != null) {
-                    int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    if (light) c.setAppearanceLightStatusBars(true);
-                    else c.setAppearanceLightStatusBars(false);
-                    // Navigation bar light appearance mirrors status bar for consistency.
-                    try { c.setAppearanceLightNavigationBars(light); } catch (Exception ignored) { }
-                    return;
-                }
-            }
             android.view.View dv = w.getDecorView();
             int vis = dv.getSystemUiVisibility();
             if (light) vis |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             else vis &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             dv.setSystemUiVisibility(vis);
+            // On API 30+ also update the WindowInsetsController via reflection-safe call (compileSdk 34 compat).
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                try {
+                    Object c = w.getClass().getMethod("getInsetsController").invoke(w);
+                    if (c != null) {
+                        int lightOn = light ? 1 : 0;
+                        try { c.getClass().getMethod("setAppearanceLightStatusBars", boolean.class).invoke(c, light); } catch (Exception ignored) { }
+                        try { c.getClass().getMethod("setAppearanceLightNavigationBars", boolean.class).invoke(c, light); } catch (Exception ignored) { }
+                    }
+                } catch (Exception ignored) { }
+            }
         } catch (Exception ignored) { }
     }
 

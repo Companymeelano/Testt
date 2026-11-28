@@ -77,4 +77,14 @@ class WindowsServerDiscoveryTest {
         assertTrue(WindowsServerDiscovery.listDatabases("", 1433, "user", "pass").isEmpty());
         assertTrue(WindowsServerDiscovery.listDatabases("192.0.2.1", 0, "user", "pass").isEmpty());
     }
+    @Test void invalidExplicitPortsNeverFallBackToAnotherPort() {
+        assertEquals(0, WindowsServerDiscovery.resolvePort("70000", "server"));
+        assertEquals(0, WindowsServerDiscovery.resolvePort("abc", "server"));
+        assertEquals(0, WindowsServerDiscovery.resolvePort("1433", "server:70000"));
+        assertEquals(0, WindowsServerDiscovery.resolvePort("1433", "server:"));
+        assertEquals(0, WindowsServerDiscovery.resolvePort("1433", "server:abc"));
+        assertEquals(5050, WindowsServerDiscovery.resolvePort("1433", "server:۵۰۵۰"));
+        assertEquals(1433, WindowsServerDiscovery.resolvePort("", "server"));
+    }
+
 }

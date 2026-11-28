@@ -135,6 +135,16 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
             preScene.getStylesheets().add(ManagerSectionView.class.getResource("/styles.css").toExternalForm());
             preScene.getRoot().setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
             pre.setScene(preScene);
+            pre.setOnCloseRequest(event -> {
+                javafx.scene.control.Alert confirm = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION);
+                confirm.initOwner(pre);
+                confirm.setTitle("بستن پیش‌فاکتور");
+                confirm.setHeaderText("آیا تغییرات پیش‌فاکتور در دفترچه محلی ذخیره شده‌اند؟");
+                confirm.setContentText("تغییرات ذخیره‌نشده با بستن پنجره از بین می‌روند. این دفترچه به آتیران ارسال نمی‌شود.");
+                javafx.scene.control.ButtonType close = new javafx.scene.control.ButtonType("بستن پنجره", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+                confirm.getButtonTypes().setAll(javafx.scene.control.ButtonType.CANCEL, close);
+                if (confirm.showAndWait().filter(close::equals).isEmpty()) event.consume();
+            });
             pre.show();
             return pre;
         }

@@ -69,6 +69,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     private final AtiranGateway gateway;
     /** Signed-in Atiran identity; null means environment/demo mode with the full menu set. */
     private final AtiranLogin.Session session;
+    private final java.util.function.Consumer<AtiranLogin.Session> sessionChanged;
     private final String role;
     private final ExecutorService io = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "meelano-atiran-io");
@@ -117,8 +118,14 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     }
 
     public InvoiceDeskView(AtiranGateway gateway, String startupWarning, AtiranLogin.Session session) {
+        this(gateway, startupWarning, session, null);
+    }
+
+    public InvoiceDeskView(AtiranGateway gateway, String startupWarning, AtiranLogin.Session session,
+                           java.util.function.Consumer<AtiranLogin.Session> sessionChanged) {
         this.gateway = gateway;
         this.session = session;
+        this.sessionChanged = sessionChanged;
         this.role = session == null ? AtiranRoles.ADMIN : session.appRole;
         this.startupWarning = startupWarning == null ? "" : startupWarning;
         setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
@@ -253,7 +260,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             setMessage("سامانهٔ مودیان در نسخهٔ دسکتاپ فعال نیست؛ ارسال مالیاتی را از Manager اندروید انجام بده.", true);
             return;
         }
-        if (!SectionCatalog.isDesktopSection(menuId)) {
+        if (!SectionCatalog.isWindowSection(menuId)) {
             pendingSection(menuId);
             return;
         }
@@ -292,16 +299,33 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         });
     }
 
-    /** Signs in as another Atiran account; menus follow the new role after a restart of the desk. */
+    /** Apply a newly authenticated user immediately, but never silently discard an invoice draft. */
     private void switchAtiranUser() {
-        if (getScene() == null) return;
+        if (getScene() == null || isSubmitting()) return;
+        if (hasOpenPreinvoice()) {
+            setMessage("ابتدا پنجرهٔ پیش‌فاکتور را ذخیره کرده و ببندید، سپس کاربر را تغییر دهید.", true);
+            return;
+        }
         List<WindowsSqlSettings.Endpoint> endpoints = WindowsSqlSettings.candidates();
         if (endpoints.isEmpty()) {
             openConnectionSetup();
             return;
         }
-        AtiranLoginDialog.show(getScene().getWindow(), endpoints).ifPresent(signed ->
-                setMessage("ورود «" + signed.title() + "» تأیید شد؛ منوها پس از بازکردن دوبارهٔ برنامه به‌روز می‌شوند.", false));
+        if (sessionChanged == null) {
+            setMessage("تغییر کاربر در این نما در دسترس نیست؛ برنامه را دوباره باز کن.", true);
+            return;
+        }
+        if (hasInvoiceDraftChanges()) {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+            confirm.initOwner(getScene().getWindow());
+            confirm.setTitle("پیش‌نویس ثبت‌نشده");
+            confirm.setHeaderText("با تغییر کاربر، پیش‌نویس فعلی از بین می‌رود.");
+            confirm.setContentText("پیش از تغییر کاربر، از ثبت یا دورریختن پیش‌نویس مطمئن شوید.");
+            ButtonType discard = new ButtonType("دورریختن و تغییر کاربر", ButtonBar.ButtonData.OK_DONE);
+            confirm.getButtonTypes().setAll(ButtonType.CANCEL, discard);
+            if (confirm.showAndWait().filter(discard::equals).isEmpty()) return;
+        }
+        AtiranLoginDialog.show(getScene().getWindow(), endpoints).ifPresent(sessionChanged);
     }
 
     private Button navButton(String iconName, String text, boolean active, Runnable action, String shortcutHint) {
@@ -1615,6 +1639,11 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     }
 
     public boolean isSubmitting() { return submitting.get(); }
+
+    public boolean hasOpenPreinvoice() {
+        Stage preinvoice = sectionStages.get(WindowsRoleMenus.PREINVOICE);
+        return preinvoice != null && preinvoice.isShowing();
+    }
 
     @Override public void close() {
         if (customerCenterStage != null && customerCenterStage.isShowing()) customerCenterStage.close();

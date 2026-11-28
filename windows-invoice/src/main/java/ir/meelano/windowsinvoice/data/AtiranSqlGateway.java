@@ -75,11 +75,13 @@ public final class AtiranSqlGateway implements AtiranGateway {
     private final String atiranUsername;
     private final int warehouseId;
     private final boolean writesAllowed;
+    // Null only for the legacy environment-configured gateway, which has no Atiran session.
+    private final String sessionRole;
     private volatile boolean connectionAvailable;
 
     private AtiranSqlGateway(String jdbcUrl, String sqlUser, String sqlPassword,
                              int systemUserId, int visitorId, String atiranUsername,
-                             int warehouseId, boolean writesAllowed) {
+                             int warehouseId, boolean writesAllowed, String sessionRole) {
         this.jdbcUrl = jdbcUrl;
         this.sqlUser = sqlUser;
         this.sqlPassword = sqlPassword;
@@ -88,6 +90,7 @@ public final class AtiranSqlGateway implements AtiranGateway {
         this.atiranUsername = atiranUsername;
         this.warehouseId = warehouseId;
         this.writesAllowed = writesAllowed;
+        this.sessionRole = sessionRole;
     }
 
     /** Empty means the app should visibly start in demo mode; partial config is an error, not a silent fallback. */
@@ -122,7 +125,7 @@ public final class AtiranSqlGateway implements AtiranGateway {
         int warehouse = nonNegativeIntEnv("ATIRAN_WAREHOUSE_ID", 0);
         boolean writes = "true".equalsIgnoreCase(env("ATIRAN_ALLOW_INVOICE_WRITES"));
         return Optional.of(new AtiranSqlGateway(url, user, password, sysUser, visitor,
-                auditName, warehouse, writes));
+                auditName, warehouse, writes, null));
     }
 
     /**
@@ -135,8 +138,8 @@ public final class AtiranSqlGateway implements AtiranGateway {
                                               boolean writesAllowed) {
         if (endpoint == null || !endpoint.complete())
             throw new IllegalStateException("اتصال SQL ذخیره‌شده کامل نیست؛ سرور، پورت، دیتابیس و ورود SQL را تنظیم کن.");
-        if (session == null)
-            throw new IllegalStateException("برای استفاده از دادهٔ زنده، ابتدا با حساب آتیران وارد شو.");
+        if (session == null || !session.matches(endpoint))
+            throw new IllegalStateException("برای این سرور و پایگاه داده دوباره با حساب آتیران وارد شو.");
         String url = SqlServerUrl.build(endpoint.host, endpoint.port, endpoint.database,
                 !SqlServerUrl.requiresEncryption(endpoint.host));
         if (!SqlServerUrl.urlIsAcceptable(url, endpoint.host))
@@ -144,7 +147,8 @@ public final class AtiranSqlGateway implements AtiranGateway {
         return new AtiranSqlGateway(url, endpoint.username, endpoint.password,
                 Math.max(0, session.userId), Math.max(0, session.visitorId),
                 session.username == null ? "" : session.username,
-                Math.max(0, session.warehouseId), writesAllowed);
+                Math.max(0, session.warehouseId), writesAllowed,
+                session.appRole == null ? "" : session.appRole);
     }
 
     /** Host part of a JDBC SQL Server URL ("" when it cannot be parsed). */
@@ -180,10 +184,14 @@ public final class AtiranSqlGateway implements AtiranGateway {
 
     @Override public boolean live() { return true; }
     @Override public boolean connected() { return connectionAvailable; }
-    @Override public boolean writeEnabled() { return writesAllowed && connectionAvailable; }
+    private boolean maySubmitInvoice() {
+        return sessionRole == null || (AtiranRoles.isKnown(sessionRole)
+                && WindowsRoleMenus.canSubmitInvoice(sessionRole));
+    }
+    @Override public boolean writeEnabled() { return writesAllowed && connectionAvailable && maySubmitInvoice(); }
     @Override public String connectionStatus() {
         if (!connectionAvailable) return "SQL Server پیکربندی شده · اتصال هنوز آزموده نشده";
-        return writesAllowed ? "اتصال آتیران برقرار · ثبت با تأیید کاربر" : "اتصال آتیران برقرار · فقط‌خواندنی";
+        return writesAllowed && maySubmitInvoice() ? "اتصال آتیران برقرار · ثبت با تأیید کاربر" : "اتصال آتیران برقرار · فقط‌خواندنی";
     }
 
     @Override public void testConnection() throws SQLException {
@@ -697,9 +705,9 @@ public final class AtiranSqlGateway implements AtiranGateway {
         if (!SectionCatalog.isDesktopSection(sectionId))
             throw new IllegalArgumentException("بخش «" + WindowsRoleMenus.labelOf(sectionId)
                     + "» در نسخهٔ دسکتاپ پیاده‌سازی نشده است.");
-        if (!WindowsRoleMenus.allows(request.role(), sectionId))
-            throw new IllegalArgumentException("این گزارش برای نقش «"
-                    + (request.role().isEmpty() ? "نامشخص" : request.role()) + "» فعال نیست.");
+        String effectiveRole = sessionRole == null ? request.role() : sessionRole;
+        if (!AtiranRoles.isKnown(effectiveRole) || !WindowsRoleMenus.allows(effectiveRole, sectionId))
+            throw new IllegalArgumentException("این گزارش برای نقش نشست فعلی فعال نیست.");
         VariantSpec spec = SectionCatalog.spec(sectionId, request.variantId());
         String today = PersianDate.today();
         try (Connection c = open()) {
@@ -854,6 +862,7 @@ public final class AtiranSqlGateway implements AtiranGateway {
 
     @Override public InvoiceResult submit(InvoiceDraft draft) throws Exception {
         if (!writesAllowed) throw new IllegalStateException("ثبت واقعی خاموش است؛ فقط پس از آزمون روی نسخهٔ بی‌خطر، ATIRAN_ALLOW_INVOICE_WRITES را فعال کن.");
+        if (!maySubmitInvoice()) throw new IllegalStateException("نقش نشست فعلی اجازهٔ ثبت فاکتور ندارد.");
         validateDraft(draft);
         InvoiceMath.Totals totals = InvoiceMath.calculate(draft.lines(), draft.globalDiscount(), draft.freight());
         if (draft.globalDiscount().compareTo(totals.linesGross().subtract(totals.lineDiscounts())) > 0) {

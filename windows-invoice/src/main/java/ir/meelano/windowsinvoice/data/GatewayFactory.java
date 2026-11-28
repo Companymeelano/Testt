@@ -4,12 +4,11 @@ import ir.meelano.windowsinvoice.AtiranGateway;
 import ir.meelano.windowsinvoice.DemoAtiranGateway;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Gateway selection order: the SQL profile saved on this Windows account together with the
- * signed-in Atiran session, then the local environment configuration, then demo mode.
- * Partial live environment settings never silently fall back to demo.
+ * signed-in Atiran session. Without a session the application stays in demo mode;
+ * an authenticated session is bound to the endpoint on which it was verified.
  */
 public final class GatewayFactory {
     private GatewayFactory() { }
@@ -21,6 +20,7 @@ public final class GatewayFactory {
 
     /** Live gateway from the saved endpoint profile; demo while no Atiran session is signed in. */
     public static AtiranGateway create(AtiranLogin.Session session) {
+        if (session == null) return new DemoAtiranGateway();
         return create(WindowsSqlSettings.candidates(), session);
     }
 
@@ -36,8 +36,7 @@ public final class GatewayFactory {
                 }
             }
         }
-        Optional<AtiranSqlGateway> configured = AtiranSqlGateway.fromEnvironment();
-        return configured.<AtiranGateway>map(g -> g).orElseGet(DemoAtiranGateway::new);
+        throw new IllegalStateException("سرور ورود آتیران دیگر در تنظیمات اتصال وجود ندارد؛ دوباره وارد شوید.");
     }
 
     /** Real invoice writes stay behind the explicit local switch. */

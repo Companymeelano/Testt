@@ -81,7 +81,7 @@ public final class PreinvoicePane extends VBox {
         drafts.setOnAction(e -> openDraft(drafts.getSelectionModel().getSelectedIndex()));
         Button fresh = button("سند تازه (F2)", false);
         fresh.setOnAction(e -> newDraft());
-        Button save = button("ثبت در سامانه (F4)", true);
+        Button save = button("ذخیره در دفترچه محلی (F4)", true);
         save.setOnAction(e -> save());
         Button export = button("خروجی فایل (F5)", false);
         export.setOnAction(e -> exportMenu());
@@ -397,12 +397,14 @@ public final class PreinvoicePane extends VBox {
         for (int i = 0; i < 8; i++) totals[i].setText(vals[i]);
     }
 
-    private boolean isDirtyWin() { return !draft.lines.isEmpty() || !draft.supplierName.trim().isEmpty() || !draft.docNo.trim().isEmpty(); }
+    // Conservatively confirm even for a seemingly empty form: fields not represented in this
+    // quick check may still contain edits, and silent loss is worse than an extra confirmation.
+    private boolean isDirtyWin() { return true; }
     private void confirmDiscardWin(Runnable ok) {
         if (!isDirtyWin()) { ok.run(); return; }
         javafx.scene.control.Alert a = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION);
         a.initOwner(stage); a.setTitle("توجه"); a.setHeaderText("تغییرات ذخیره‌نشده از دست برود؟");
-        a.setContentText("برای نگه‌داشتن، ابتدا «ثبت در سامانه (F4)» را بزنید.");
+        a.setContentText("برای نگه‌داشتن، ابتدا «ذخیره در دفترچه محلی (F4)» را بزنید.");
         if (a.showAndWait().orElse(javafx.scene.control.ButtonType.CANCEL) == javafx.scene.control.ButtonType.OK) ok.run();
     }
 

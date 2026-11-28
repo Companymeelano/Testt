@@ -100,7 +100,7 @@ public final class MainApp extends Application {
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         double sceneWidth = Math.min(1450, Math.max(760, screen.getWidth() - 48));
         double sceneHeight = Math.min(940, Math.max(560, screen.getHeight() - 64));
-        view = new InvoiceDeskView(gateway, warning, session);
+        view = new InvoiceDeskView(gateway, warning, session, this::applySession);
         Scene scene = new Scene(view, sceneWidth, sceneHeight);
         scene.getStylesheets().add(MainApp.class.getResource("/styles.css").toExternalForm());
         scene.getRoot().setNodeOrientation(javafx.geometry.NodeOrientation.RIGHT_TO_LEFT);
@@ -114,7 +114,14 @@ public final class MainApp extends Application {
         stage.setMinHeight(Math.min(660, sceneHeight));
         stage.setScene(scene);
         stage.setOnCloseRequest(e -> {
-            if (view != null && view.isSubmitting()) {
+            if (view != null && view.hasOpenPreinvoice()) {
+                e.consume();
+                Alert openDraft = new Alert(Alert.AlertType.WARNING);
+                openDraft.initOwner(stage);
+                openDraft.setTitle("پیش‌فاکتور باز است");
+                openDraft.setHeaderText("ابتدا پنجرهٔ پیش‌فاکتور را ذخیره و ببندید.");
+                openDraft.showAndWait();
+            } else if (view != null && view.isSubmitting()) {
                 e.consume();
                 Alert pending = new Alert(Alert.AlertType.WARNING);
                 pending.setTitle("ثبت فاکتور در حال انجام است");
@@ -139,6 +146,22 @@ public final class MainApp extends Application {
                 closeView();
             }
         });
+    }
+
+    /** Rebuild the desk only after a gateway for the verified session is ready. */
+    private void applySession(AtiranLogin.Session session) {
+        try {
+            AtiranGateway gateway = GatewayFactory.create(session);
+            install(primaryStage, gateway, session, "");
+            view.focusInitialField();
+        } catch (RuntimeException ex) {
+            Alert error = new Alert(Alert.AlertType.ERROR);
+            error.initOwner(primaryStage);
+            error.setTitle("تغییر کاربر انجام نشد");
+            error.setHeaderText("اتصال نشست جدید آماده نیست؛ نشست قبلی حفظ شد.");
+            error.setContentText("اتصال و سرور ورود را بررسی کنید و دوباره تلاش کنید.");
+            error.showAndWait();
+        }
     }
 
     private static void loadFonts() {

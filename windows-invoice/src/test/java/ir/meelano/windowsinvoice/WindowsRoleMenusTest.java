@@ -102,4 +102,12 @@ class WindowsRoleMenusTest {
         }
         assertEquals(WindowsRoleMenus.allIds().size(), WindowsRoleMenus.itemsFor("admin").size());
     }
+    @Test void localPreinvoiceIsLaunchableButUnsupportedTaxMenuIsNot() {
+        assertTrue(SectionCatalog.isWindowSection(WindowsRoleMenus.PREINVOICE));
+        assertFalse(SectionCatalog.isDesktopSection(WindowsRoleMenus.PREINVOICE));
+        assertTrue(SectionCatalog.isWindowSection(WindowsRoleMenus.CHEQUES));
+        assertFalse(SectionCatalog.isWindowSection(WindowsRoleMenus.MOADIAN));
+        assertTrue(WindowsRoleMenus.allows("warehouse", WindowsRoleMenus.PREINVOICE));
+        assertFalse(WindowsRoleMenus.allows("visitor", WindowsRoleMenus.PREINVOICE));
+    }
 }

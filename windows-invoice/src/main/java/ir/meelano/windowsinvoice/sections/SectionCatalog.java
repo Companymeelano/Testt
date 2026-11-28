@@ -870,6 +870,11 @@ public final class SectionCatalog {
         return menuId != null && VARIANTS.containsKey(menuId.trim().toLowerCase(Locale.ROOT));
     }
 
+    /** Report windows plus the separately implemented local purchase-preinvoice window. */
+    public static boolean isWindowSection(String menuId) {
+        return isDesktopSection(menuId) || WindowsRoleMenus.PREINVOICE.equals(menuId);
+    }
+
     public static List<String> sectionIds() {
         return Collections.unmodifiableList(new ArrayList<>(VARIANTS.keySet()));
     }

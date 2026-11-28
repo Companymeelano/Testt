@@ -200,8 +200,17 @@ public final class WindowsServerDiscovery {
 
     /** Ports probed for a typed address: an explicit host:port always wins. */
     public static int resolvePort(String portText, String typedAddress) {
-        int typed = typedPort(typedAddress);
-        return typed > 0 ? typed : WindowsSqlSettings.parsePort(portText);
+        String address = WindowsSqlSettings.clean(typedAddress);
+        int scheme = address.indexOf("://");
+        if (scheme >= 0) address = address.substring(scheme + 3);
+        int slash = address.indexOf('/');
+        if (slash >= 0) address = address.substring(0, slash);
+        int colon = address.lastIndexOf(':');
+        if (colon > 0 && address.indexOf(':') == colon) {
+            String explicit = address.substring(colon + 1).trim();
+            return explicit.isEmpty() ? 0 : WindowsSqlSettings.parsePortInput(explicit);
+        }
+        return WindowsSqlSettings.parsePortInput(portText);
     }
 
     /** Port embedded in a typed address ("1.2.3.4:5050"), or 0 when there is none. */

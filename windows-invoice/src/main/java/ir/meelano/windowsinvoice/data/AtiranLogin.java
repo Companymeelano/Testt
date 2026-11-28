@@ -50,9 +50,23 @@ public final class AtiranLogin {
         public final int visitorId;
         public final int warehouseId;
         public final String source;
+        private final String endpointHost;
+        private final int endpointPort;
+        private final String endpointDatabase;
+        private final String endpointUser;
 
         Session(String username, String displayName, String roleName, String appRole,
                 int userId, int visitorId, int warehouseId, String source) {
+            this(username, displayName, roleName, appRole, userId, visitorId, warehouseId, source, null);
+        }
+
+        private Session(String username, String displayName, String roleName, String appRole,
+                        int userId, int visitorId, int warehouseId, String source,
+                        WindowsSqlSettings.Endpoint endpoint) {
+            this.endpointHost = endpoint == null ? "" : endpoint.host;
+            this.endpointPort = endpoint == null ? 0 : endpoint.port;
+            this.endpointDatabase = endpoint == null ? "" : endpoint.database;
+            this.endpointUser = endpoint == null ? "" : endpoint.username;
             this.username = username;
             this.displayName = displayName;
             this.roleName = roleName;
@@ -61,6 +75,18 @@ public final class AtiranLogin {
             this.visitorId = visitorId;
             this.warehouseId = warehouseId;
             this.source = source;
+        }
+
+        Session bindTo(WindowsSqlSettings.Endpoint endpoint) {
+            return new Session(username, displayName, roleName, appRole, userId, visitorId,
+                    warehouseId, source, endpoint);
+        }
+
+        boolean matches(WindowsSqlSettings.Endpoint endpoint) {
+            return endpoint != null && endpointHost != null && endpointHost.equalsIgnoreCase(endpoint.host)
+                    && endpointPort == endpoint.port && endpointDatabase != null
+                    && endpointDatabase.equalsIgnoreCase(endpoint.database) && endpointUser != null
+                    && endpointUser.equals(endpoint.username);
         }
 
         public String title() {
@@ -98,7 +124,7 @@ public final class AtiranLogin {
                 merged = new Session(visitor.username, visitor.displayName, visitor.roleName,
                         visitor.appRole, visitor.userId, visitor.userId, visitor.warehouseId,
                         visitor.source);
-            return merged;
+            return merged.bindTo(endpoint);
         }
     }
 

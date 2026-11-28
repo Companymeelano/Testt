@@ -124,8 +124,9 @@ public final class ConnectionSetupDialog {
             int typedPort = WindowsServerDiscovery.resolvePort(port.getText(), host.getText());
             String typedUser = user.getText().trim();
             String typedPass = password.getText();
-            if (!WindowsSqlSettings.validHost(typedHost) || typedUser.isEmpty() || typedPass.isEmpty()) {
-                status.setText("نام یا IP سرور، نام کاربری SQL و رمز را وارد کن.");
+            if (!WindowsSqlSettings.validHost(typedHost) || !WindowsSqlSettings.validPort(typedPort)
+                    || typedUser.isEmpty() || typedPass.isEmpty()) {
+                status.setText("نام سرور، پورت معتبر بین ۱ تا ۶۵۵۳۵، نام کاربری و رمز SQL را وارد کن.");
                 return;
             }
             list.setDisable(true);
@@ -158,8 +159,8 @@ public final class ConnectionSetupDialog {
             final String database = picked == null || picked.isBlank() ? draft.database : picked;
             String chosenRoute = route.getSelectionModel().getSelectedIndex() == 1 ? "lan"
                     : route.getSelectionModel().getSelectedIndex() == 2 ? "wan" : "auto";
-            if (!WindowsSqlSettings.validHost(typedHost) || !WindowsSqlSettings.validDatabase(database)
-                    || typedUser.isEmpty() || typedPass.isEmpty()) {
+            if (!WindowsSqlSettings.validHost(typedHost) || !WindowsSqlSettings.validPort(typedPort)
+                    || !WindowsSqlSettings.validDatabase(database) || typedUser.isEmpty() || typedPass.isEmpty()) {
                 status.setText("سرور، پورت، دیتابیس، نام کاربری و رمز SQL را کامل وارد کن.");
                 return;
             }

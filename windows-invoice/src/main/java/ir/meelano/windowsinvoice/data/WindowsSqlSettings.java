@@ -192,6 +192,19 @@ public final class WindowsSqlSettings {
 
     public static boolean validPort(int port) { return port > 0 && port <= 65535; }
 
+    /** User input: blank means the default; malformed or out-of-range ports must not silently
+     * connect to a different server port. Zero is the invalid-input sentinel. */
+    public static int parsePortInput(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty()) return DEFAULT_PORT;
+        try {
+            int parsed = Integer.parseInt(foldDigits(text));
+            return validPort(parsed) ? parsed : 0;
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
     public static int parsePort(String value) {
         try {
             int parsed = Integer.parseInt(foldDigits(value == null ? "" : value.trim()));

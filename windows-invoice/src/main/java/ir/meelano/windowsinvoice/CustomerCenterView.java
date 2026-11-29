@@ -34,6 +34,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -178,15 +179,15 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
     private Node buildHeader() {
         VBox header = new VBox(12);
         header.setPadding(new Insets(7, 6, 14, 6));
-        FlowPane row = new FlowPane(8, 8);
-        row.setAlignment(Pos.CENTER_RIGHT);
         VBox titleBlock = new VBox(3);
+        titleBlock.setAlignment(Pos.CENTER_RIGHT);
         Label eyebrow = new Label("MEELANO  /  WINDOWS");
         eyebrow.getStyleClass().add("customer-eyebrow");
         Label title = new Label("مرکز مشتریان");
         title.getStyleClass().add("customer-title");
         Label caption = new Label("جست‌وجو، مانده و گردش حساب · دسترسی فقط‌خواندنی");
         caption.getStyleClass().add("customer-caption");
+        caption.setWrapText(true);
         titleBlock.getChildren().addAll(eyebrow, title, caption);
         modeLabel.setText(gateway.live() ? "آتیران · فقط‌خواندنی" : "دادهٔ نمونه · نمایشی");
         modeLabel.getStyleClass().add(gateway.live() ? "customer-mode-live" : "customer-mode-demo");
@@ -197,27 +198,39 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
         refresh.setOnAction(event -> { customerPageIndex = 0; reloadCustomers(); if (selectedCustomer != null) reloadLedger(0); });
         Button close = button("بستن", false);
         close.setOnAction(event -> stage.close());
-        row.getChildren().addAll(titleBlock, modeLabel, test, refresh, close);
-        header.getChildren().addAll(row, new Separator());
+        FlowPane actions = new FlowPane(8, 8, modeLabel, test, refresh, close);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        header.getChildren().addAll(titleBlock, actions, new Separator());
         return header;
     }
 
     private Node buildWorkspace() {
-        SplitPane split = new SplitPane(buildDirectoryPane(), buildStatementPane());
+        SplitPane split = new SplitPane(scrollWorkspace(buildDirectoryPane()), scrollWorkspace(buildStatementPane()));
         split.setOrientation(Orientation.HORIZONTAL);
-        split.setDividerPositions(.38);
+        split.setDividerPositions(.43);
         split.widthProperty().addListener((observable, oldWidth, newWidth) -> {
             if (newWidth.doubleValue() < 1200 && split.getOrientation() != Orientation.VERTICAL) {
                 split.setOrientation(Orientation.VERTICAL);
                 split.setDividerPositions(.40);
             } else if (newWidth.doubleValue() >= 1200 && split.getOrientation() != Orientation.HORIZONTAL) {
                 split.setOrientation(Orientation.HORIZONTAL);
-                split.setDividerPositions(.38);
+                split.setDividerPositions(.43);
             }
         });
         SplitPane.setResizableWithParent(split.getItems().get(0), true);
         VBox.setVgrow(split, Priority.ALWAYS);
         return split;
+    }
+
+    private static ScrollPane scrollWorkspace(Node content) {
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setFitToHeight(true);
+        scroll.setMinSize(0, 0);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.getStyleClass().add("customer-workspace-scroll");
+        return scroll;
     }
 
     private Node buildDirectoryPane() {
@@ -242,7 +255,7 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
         search.setOnAction(event -> { searchDelay.stop(); customerPageIndex = 0; reloadCustomers(); });
         searchRow.getChildren().addAll(searchField, search);
 
-        HBox quickFilters = new HBox(7);
+        FlowPane quickFilters = new FlowPane(7, 7);
         quickFilters.setAlignment(Pos.CENTER_RIGHT);
         balanceFilter.setPromptText("مانده");
         statusFilter.setPromptText("وضعیت");
@@ -276,7 +289,7 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
         customerPrev.setOnAction(event -> changeCustomerPage(-1));
         customerNext.setOnAction(event -> changeCustomerPage(1));
 
-        Label hint = new Label("روی مشتری کلیک کن یا ردیف را انتخاب و Enter بزن تا گردش حساب باز شود.");
+        Label hint = new Label("برای دیدن گردش، مشتری را انتخاب کنید؛ ستون‌های فروش و آخرین خرید از منوی گوشه جدول قابل نمایش‌اند.");
         hint.getStyleClass().add("customer-hint");
         hint.setWrapText(true);
         pane.getChildren().addAll(titleRow, searchRow, quickFilters, smartFilters, customerTable, pageRow, hint);
@@ -367,6 +380,10 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
         detailScroll.setPrefViewportHeight(145);
         detailScroll.setMaxHeight(175);
         detailScroll.getStyleClass().add("customer-detail-scroll");
+        Label noDocument = new Label("برای مشاهده جزئیات، یک ردیف گردش را انتخاب کنید.");
+        noDocument.getStyleClass().add("customer-muted");
+        noDocument.setWrapText(true);
+        detailsContent.getChildren().setAll(noDocument);
         detailsBox.getChildren().addAll(detailsTitle, detailScroll);
         detailsBox.setMinHeight(95);
 
@@ -425,6 +442,7 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
     private void configureCustomerTable() {
         customerTable.setItems(customers);
         customerTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        customerTable.setTableMenuButtonVisible(true);
         customerTable.getStyleClass().add("customer-table");
         customerTable.setPlaceholder(new Label("مشتری‌ای برای این فیلتر پیدا نشد."));
         customerTable.setRowFactory(table -> {
@@ -435,14 +453,17 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
             });
             return row;
         });
+        TableColumn<CustomerDirectoryRow, String> salesColumn = customerColumn("فروش", 1.0, row -> formatMoney(row.salesTotal()));
+        TableColumn<CustomerDirectoryRow, String> lastPurchaseColumn = customerColumn("آخرین خرید", .86, row -> row.lastSaleDate().isBlank() ? "—" : digits(row.lastSaleDate()));
+        salesColumn.setVisible(false);
+        lastPurchaseColumn.setVisible(false);
         customerTable.getColumns().addAll(
                 customerColumn("مشتری", 1.65, row -> row.customer().name()),
                 customerColumn("کد", .72, row -> digits(Long.toString(row.customer().code()))),
                 customerColumn("تلفن", 1.0, row -> row.customer().phone()),
                 customerColumn("مانده", 1.05, row -> formatMoney(row.customer().balance())),
                 customerColumn("وضعیت", .72, CustomerDirectoryRow::statusLabel),
-                customerColumn("فروش", 1.0, row -> formatMoney(row.salesTotal())),
-                customerColumn("آخرین خرید", .86, row -> row.lastSaleDate().isBlank() ? "—" : digits(row.lastSaleDate()))
+                salesColumn, lastPurchaseColumn
         );
     }
 
@@ -450,6 +471,7 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
                                                                       java.util.function.Function<CustomerDirectoryRow, String> value) {
         TableColumn<CustomerDirectoryRow, String> column = new TableColumn<>(title);
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        column.setCellFactory(col -> textCell());
         column.setPrefWidth(width * 112);
         column.setMinWidth(Math.max(64, width * 68));
         return column;
@@ -482,9 +504,21 @@ public final class CustomerCenterView extends BorderPane implements AutoCloseabl
                                                            java.util.function.Function<LedgerEntry, String> value) {
         TableColumn<LedgerEntry, String> column = new TableColumn<>(title);
         column.setCellValueFactory(cell -> new ReadOnlyStringWrapper(value.apply(cell.getValue())));
+        column.setCellFactory(col -> textCell());
         column.setPrefWidth(width * 105);
         column.setMinWidth(Math.max(66, width * 56));
         return column;
+    }
+
+    /** Full content remains accessible when a column is too narrow to display it. */
+    private static <T> TableCell<T, String> textCell() {
+        return new TableCell<>() {
+            @Override protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null || item.isBlank()) { setText(null); setTooltip(null); }
+                else { setText(item); setTooltip(new Tooltip(item)); }
+            }
+        };
     }
 
     private void applyDirectoryFilters() {

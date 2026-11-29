@@ -423,3 +423,38 @@
 .connection-form .text-field, .connection-form .choice-box, .connection-form .list-view {
     -fx-background-color: #fffdf6; -fx-border-color: #d5bd79; -fx-border-radius: 7; -fx-background-radius: 7;
 }
+
+/* Readability pass: emerald ink, warm-gold outlines and larger Persian text. */
+.nav-button { -fx-font-size: 13px; -fx-padding: 9 10 9 10; -fx-graphic-text-gap: 9; }
+.sidebar-section-label, .sidebar-footnote { -fx-font-size: 12px; }
+.customer-center-root .customer-title { -fx-font-size: 27px; }
+.customer-center-root .customer-caption { -fx-font-size: 13px; -fx-text-fill: #486052; }
+.customer-center-root .customer-section-title { -fx-font-size: 16px; }
+.customer-center-root .customer-eyebrow, .customer-center-root .customer-muted,
+.customer-center-root .customer-hint, .customer-center-root .customer-field-label,
+.customer-center-root .customer-status-message, .customer-center-root .customer-detail-value,
+.customer-center-root .customer-filter-pane > .title { -fx-font-size: 12px; -fx-text-fill: #465e50; }
+.customer-center-root .text-field, .customer-center-root .combo-box-base { -fx-font-size: 13px; -fx-pref-height: 40px; }
+.customer-center-root .customer-mode-live, .customer-center-root .customer-mode-demo { -fx-font-size: 12px; }
+.customer-table .column-header .label { -fx-font-size: 12px; -fx-text-fill: #244334; }
+.customer-table .table-cell { -fx-font-size: 12px; -fx-text-fill: #203d2e; }
+.customer-table .table-row-cell { -fx-cell-size: 42px; }
+.customer-table .table-row-cell:empty { -fx-background-color: #fffdf8; -fx-border-color: transparent; }
+.customer-table .table-row-cell:empty .table-cell { -fx-border-color: transparent; }
+.customer-table .table-row-cell:selected { -fx-background-color: #dfece0; }
+.customer-center-root .split-pane { -fx-background-color: transparent; -fx-padding: 0; }
+.customer-center-root .split-pane > .split-pane-divider { -fx-background-color: #e0d0a4; -fx-padding: 0 2 0 2; }
+
+.field-shortcut, .table-hint, .status-privacy { -fx-font-size: 11px; -fx-text-fill: #63532d; }
+.section-caption, .summary-caption, .selected-customer-detail, .result-detail,
+.status-message, .connection-label, .safety-note { -fx-font-size: 12px; -fx-text-fill: #465d50; }
+.summary-row-label { -fx-font-size: 13px; -fx-text-fill: #3c5647; }
+.summary-row-value { -fx-font-size: 14px; }
+.invoice-table .column-header .label { -fx-font-size: 13px; -fx-text-fill: #244334; }
+.invoice-table .table-cell { -fx-font-size: 13px; }
+.invoice-table .table-row-cell:empty { -fx-background-color: #fffdf8; -fx-border-color: transparent; }
+.invoice-table .table-row-cell:empty .table-cell { -fx-border-color: transparent; }
+
+.customer-workspace-scroll, .customer-workspace-scroll > .viewport {
+    -fx-background-color: transparent; -fx-background: transparent; -fx-border-color: transparent; -fx-padding: 2;
+}

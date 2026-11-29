@@ -136,8 +136,8 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         navigation.setFitToWidth(true);
         navigation.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         navigation.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        navigation.setPrefWidth(224);
-        navigation.setMinWidth(200);
+        navigation.setPrefWidth(270);
+        navigation.setMinWidth(250);
         // BorderPane mirrors its left/right slots under RTL: left is the physical right edge.
         setLeft(navigation);
         setCenter(buildMainPanel());
@@ -150,9 +150,9 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     private Node buildSidebar() {
         VBox sidebar = new VBox(9);
         sidebar.getStyleClass().add("sidebar");
-        sidebar.setPrefWidth(224);
-        sidebar.setMinWidth(224);
-        sidebar.setPadding(new Insets(24, 16, 18, 16));
+        sidebar.setPrefWidth(270);
+        sidebar.setMinWidth(250);
+        sidebar.setPadding(new Insets(24, 14, 18, 14));
 
         HBox brand = new HBox(11);
         brand.setAlignment(Pos.CENTER_RIGHT);
@@ -182,8 +182,6 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         VBox.setVgrow(spacer, Priority.ALWAYS);
         sidebar.getChildren().add(spacer);
         sidebar.getChildren().add(new Separator());
-        sidebar.getChildren().add(navButton("settings", "اتصال و تنظیمات سرور", false,
-                this::openConnectionSetup, "تنظیم SQL Server و انتخاب دیتابیس"));
         sidebar.getChildren().add(navButton("users", "تغییر کاربر آتیران", false,
                 this::switchAtiranUser, "ورود با حساب دیگر"));
         sidebar.getChildren().add(navButton("settings", "راهنمای اتصال", false,
@@ -196,7 +194,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         sound.setTooltip(new Tooltip("روشن یا خاموش کردن صداهای برنامه"));
         sound.setOnAction(event -> InteractionSounds.setEnabled(sound.isSelected()));
         sidebar.getChildren().add(sound);
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۷");
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۸");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);
@@ -470,11 +468,14 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         medallion.setMouseTransparent(true);
         b.setGraphic(medallion);
         b.setMaxWidth(Double.MAX_VALUE);
+        b.setMinWidth(0);
+        b.setWrapText(true);
+        b.setTextAlignment(javafx.scene.text.TextAlignment.RIGHT);
         b.setAlignment(Pos.CENTER_RIGHT);
         b.getStyleClass().add("nav-button");
         if (active) b.getStyleClass().add("nav-button-active");
         b.setAccessibleText(text + " · " + shortcutHint);
-        b.setTooltip(new Tooltip(shortcutHint));
+        b.setTooltip(new Tooltip(text + " · " + shortcutHint));
         b.disableProperty().bind(submitting);
         b.setOnAction(e -> action.run());
         return b;
@@ -610,7 +611,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         body.setPadding(Insets.EMPTY);
         bodyScroll = new ScrollPane(body);
         bodyScroll.setFitToWidth(true);
-        bodyScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        bodyScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         bodyScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         bodyScroll.getStyleClass().add("body-scroll");
 

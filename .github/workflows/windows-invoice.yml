@@ -128,6 +128,22 @@ jobs:
           if ($installer.Length -le 0) { throw 'The Windows installer .exe was not created.' }
           Get-FileHash -Path $installer.FullName -Algorithm SHA256 | Format-List
 
+      - name: Smoke-test install and uninstall on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'meelano-install-check'
+          $installer = (Resolve-Path 'windows-invoice/build/installer/MEELANO-Setup-1.0.3.exe').Path
+          $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"")
+          $process = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exit code: $($process.ExitCode)" }
+          if (!(Test-Path (Join-Path $target 'MEELANO-Factor.exe'))) { throw 'Installed application is missing.' }
+          $uninstaller = Join-Path $target 'unins000.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Uninstaller is missing.' }
+          $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Uninstaller exit code: $($process.ExitCode)" }
+          if (Test-Path (Join-Path $target 'MEELANO-Factor.exe')) { throw 'Uninstall left the application executable behind.' }
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7.0.1
         with:

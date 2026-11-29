@@ -14,6 +14,7 @@ import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -50,12 +51,17 @@ public final class ConnectionSetupDialog {
         host.setPromptText("نام سرور یا IP (مثلاً 192.168.1.10 یا 5.120.30.40)");
         TextField port = new TextField(String.valueOf(initialPort > 0 ? initialPort : WindowsSqlSettings.DEFAULT_PORT));
         port.setPromptText("پورت SQL — پیش‌فرض ۱۴۳۳، یا پورت فورواردشده مثل ۵۰۵۰");
-        port.setPrefColumnCount(8);
+        port.setPrefColumnCount(7);
+        port.setMinWidth(95);
+        port.setPrefWidth(110);
+        port.setMaxWidth(140);
         TextField user = new TextField(draft.username);
         user.setPromptText("نام کاربری SQL");
         PasswordField password = new PasswordField();
         password.setPromptText("رمز SQL — فقط یک‌بار روی این کامپیوتر ذخیره می‌شود");
         if (!draft.password.isEmpty()) password.setText(draft.password);
+        password.setMinWidth(190);
+        password.setPromptText("رمز عبور SQL");
         ChoiceBox<String> route = new ChoiceBox<>(
                 FXCollections.observableArrayList("تشخیص خودکار", "سرور داخل شبکه (LAN)", "IP عمومی / خارج شبکه"));
         route.getSelectionModel().select(0);
@@ -103,8 +109,9 @@ public final class ConnectionSetupDialog {
         scan.setOnAction(e -> {
             scan.setDisable(true);
             status.setText("در حال جست‌وجوی پورت‌های ۱۴۳۳ و ۵۰۵۰ در شبکهٔ محلی…");
+            String hostHint = host.getText();
             worker.execute(() -> {
-                List<WindowsServerDiscovery.Candidate> result = WindowsServerDiscovery.discover(host.getText());
+                List<WindowsServerDiscovery.Candidate> result = WindowsServerDiscovery.discover(hostHint);
                 Platform.runLater(() -> {
                     scan.setDisable(false);
                     foundServers.clear();
@@ -199,10 +206,15 @@ public final class ConnectionSetupDialog {
             });
         });
 
+        scan.getStyleClass().add("secondary-button");
+        list.getStyleClass().add("secondary-button");
+        save.getStyleClass().add("primary-button");
+        cancel.getStyleClass().add("secondary-button");
         cancel.setOnAction(e -> stage.close());
         stage.setOnHidden(e -> worker.shutdownNow());
 
-        VBox form = new VBox(10);
+        VBox form = new VBox(12);
+        form.getStyleClass().add("connection-form");
         form.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
         form.setPadding(new Insets(20));
         form.getChildren().addAll(
@@ -225,7 +237,14 @@ public final class ConnectionSetupDialog {
         HBox.setHgrow(save, Priority.NEVER);
         form.getChildren().add(buttons);
 
-        Scene scene = new Scene(form, 620, 760);
+        ScrollPane scroll = new ScrollPane(form);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
+        scroll.getStyleClass().add("connection-scroll");
+        Scene scene = new Scene(scroll, 720, 760);
+        stage.setMinWidth(560);
+        stage.setMinHeight(430);
         try {
             scene.getStylesheets().add(ConnectionSetupDialog.class.getResource("/styles.css").toExternalForm());
         } catch (Exception ignored) { }

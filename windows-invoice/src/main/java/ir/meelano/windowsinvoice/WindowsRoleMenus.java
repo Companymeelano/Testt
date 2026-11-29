@@ -73,7 +73,7 @@ public final class WindowsRoleMenus {
         CATALOG.put(PRODUCTION, new Item(PRODUCTION, "تولید و شمارش", "Ctrl+Shift+9 · تولید"));
         CATALOG.put(PERSONNEL, new Item(PERSONNEL, "پرسنل و مأموریت‌ها", "Ctrl+Shift+0 · پرسنل"));
         CATALOG.put(USERS, new Item(USERS, "مدیریت کاربران و دسترسی", "Ctrl+Shift+U · دسترسی"));
-        CATALOG.put(MOADIAN, new Item(MOADIAN, "سامانه مودیان", "ارسال مالیاتی"));
+        CATALOG.put(MOADIAN, new Item(MOADIAN, "پیش‌نویس اطلاعات مودیان", "اکسل دستی · بدون ارسال مالیاتی"));
         CATALOG.put(HANDOFF, new Item(HANDOFF, "انتقال فایل و اشتراک ویندوز", "اشتراک بومی ویندوز"));
         CATALOG.put(CONNECTION, new Item(CONNECTION, "اتصال و تنظیمات سرور", "تنظیم SQL Server"));
     }

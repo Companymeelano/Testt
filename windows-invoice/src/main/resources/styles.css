@@ -415,3 +415,11 @@
 .sound-toggle { -fx-text-fill: #f2dfaa; -fx-padding: 8 8 2 0; -fx-font-size: 11px; }
 .sound-toggle .box { -fx-background-color: #092e23; -fx-border-color: #c5a45a; -fx-border-radius: 3; }
 .sound-toggle:selected .mark { -fx-background-color: #efd68d; }
+
+/* SQL connection uses the same emerald and gold visual language and scrolls on small screens. */
+.connection-form { -fx-background-color: linear-gradient(to bottom, #faf7ed, #eee7d4); }
+.connection-scroll, .connection-scroll > .viewport { -fx-background-color: #f7f2e4; }
+.connection-form .field-label { -fx-text-fill: #174332; -fx-font-size: 12px; }
+.connection-form .text-field, .connection-form .choice-box, .connection-form .list-view {
+    -fx-background-color: #fffdf6; -fx-border-color: #d5bd79; -fx-border-radius: 7; -fx-background-radius: 7;
+}

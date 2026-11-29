@@ -138,7 +138,8 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         navigation.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         navigation.setPrefWidth(224);
         navigation.setMinWidth(200);
-        setRight(navigation);
+        // BorderPane mirrors its left/right slots under RTL: left is the physical right edge.
+        setLeft(navigation);
         setCenter(buildMainPanel());
         updateConnectionBadge();
         refreshTotals();
@@ -195,7 +196,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         sound.setTooltip(new Tooltip("روشن یا خاموش کردن صداهای برنامه"));
         sound.setOnAction(event -> InteractionSounds.setEnabled(sound.isSelected()));
         sidebar.getChildren().add(sound);
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۶");
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۷");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);
@@ -296,6 +297,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         switch (menuId == null ? "" : menuId) {
             case WindowsRoleMenus.HOME: openHome(); break;
             case WindowsRoleMenus.PAYMENT_REMINDERS: openPaymentReminders(); break;
+            case WindowsRoleMenus.MOADIAN: openTaxHandoff(); break;
             case WindowsRoleMenus.INVOICE: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMERS: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMER_CENTER: openCustomerCenter(); break;
@@ -329,6 +331,25 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         } catch (RuntimeException ex) {
             setMessage("باز کردن این گزارش ممکن نشد؛ دوباره تلاش کنید.", true);
         }
+    }
+
+    private void openTaxHandoff() {
+        if (getScene() == null || !WindowsRoleMenus.allows(role, WindowsRoleMenus.MOADIAN)) return;
+        String id = WindowsRoleMenus.MOADIAN;
+        Stage existing = sectionStages.get(id);
+        if (existing != null && existing.isShowing()) { existing.toFront(); existing.requestFocus(); return; }
+        Stage opened = TaxHandoffView.open(getScene().getWindow(), role, !gateway.live(), () -> {
+            updateSubmitState();
+            if (!currentValidationMessage.isBlank()) throw new IllegalArgumentException(currentValidationMessage);
+            if (selectedCustomer == null || rows.isEmpty()) throw new IllegalArgumentException("ابتدا مشتری و کالاها را در فاکتور انتخاب کنید.");
+            return new InvoiceDraft(selectedCustomer, invoiceLines(), normalizeDigits(dateField.getText()).trim(),
+                    noteField.getText(), parseAmount(invoiceDiscountField.getText()), parseAmount(freightField.getText()),
+                    parseInt(settlementField.getText(), 0), parseInt(warehouseField.getText(), 0), draftUniqueId);
+        });
+        sectionStages.put(id, opened);
+        opened.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> {
+            if (sectionStages.get(id) == opened) sectionStages.remove(id);
+        });
     }
 
     private void openPaymentReminders() {
@@ -371,10 +392,6 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
      */
     private void openSection(String menuId) {
         if (getScene() == null) return;
-        if (WindowsRoleMenus.MOADIAN.equals(menuId)) {
-            setMessage("سامانهٔ مودیان در نسخهٔ دسکتاپ فعال نیست؛ ارسال مالیاتی را از Manager اندروید انجام بده.", true);
-            return;
-        }
         if (!SectionCatalog.isWindowSection(menuId)) {
             pendingSection(menuId);
             return;

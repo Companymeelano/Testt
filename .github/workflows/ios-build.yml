@@ -69,6 +69,7 @@ jobs:
           xcodebuild -project Meelano.xcodeproj -scheme MEELANO -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/meelano-derived CODE_SIGNING_ALLOWED=NO build 2>&1 | tee -a /tmp/ios-build.log
           test -d /tmp/meelano-derived/Build/Products/Debug-iphonesimulator/MEELANO.app
       - name: Smoke-test simulator install and launch
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           APP=/tmp/meelano-derived/Build/Products/Debug-iphonesimulator/MEELANO.app
@@ -98,5 +99,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ios-preinvoice-sources
-          path: ios-invoice
+          path: |
+            ios-invoice/Package.swift
+            ios-invoice/README-fa.md
+            ios-invoice/Meelano.xcodeproj
+            ios-invoice/Sources
+            ios-invoice/Tests
           retention-days: 7

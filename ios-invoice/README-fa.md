@@ -1,35 +1,15 @@
-# میلو — پیش‌فاکتور خرید (iOS / آیفون)
+# MEELANO — نمونه پیش‌فاکتور خرید iOS
 
-**وضعیت:** اسکلت حرفه‌ای آمادهٔ بیلد — موتور حسابداری ۱۰۰٪ یکسان با Manager اندروید و کلاینت ویندوز.
+این پوشه یک بسته Swift و رابط SwiftUI محدود برای پیش‌فاکتور خرید است، **نه اپ کامل MEELANO و نه محصول آماده انتشار**. قابلیت‌های مشتریان، فاکتور فروش، انبار، گزارش‌ها و دیگر بخش‌های Android/Windows در این پوشه پیاده‌سازی نشده‌اند.
 
-## چرا iOS جدا نیست؟
-منطق حسابداری (۶ نوع تخفیف پله‌ای، مالیات افزوده/شامل، عوارض، گردکردن، اختلاف لحظه‌ای) در `PreinvoiceEngine.swift` **خط‌به‌خط** برابر با `PurchasePreinvoice.java` است. تست‌های `PreinvoiceEngineTests.swift` همان ۱۰ سناریو را با tolerance یکسان پاس می‌کنند — هر سه کلاینت یک عدد نشان می‌دهند.
+## وضعیت ساخت
 
-| کلاینت | دفترچهٔ محلی | خروجی |
-|---|---|---|
-| اندروید Manager | `SharedPreferences` | PDF/PNG/CSV/XLS/DOC + شیت اندروید |
-| ویندوز | `~/Meelano/preinvoice-ledger.txt` | CSV/XLS/DOC + چاپ |
-| **آیفون (این پوشه)** | `UserDefaults` + iCloud `NSUbiquitousKeyValueStore` (اختیاری) | PDF (UIGraphicsPDFRenderer) + CSV/XLS/DOC + **شیت iOS** (AirDrop, واتساپ، تلگرام، بلوتوث، Mail) |
+`Package.swift` حداقل iOS 16 و Swift tools 5.10 را تعریف می‌کند. سورس شامل target موتور، target رابط و تست‌های موتور است؛ در حال حاضر پروژه `.xcodeproj`، پیکربندی نهایی اپ، امضا و provisioning در مخزن وجود ندارد. دستور `swift test` صرفاً تست‌های قابل ساخت بسته را اجرا می‌کند؛ موفقیت آن نشان‌دهنده ساخت، نصب یا اجرای اپ iOS نیست. ساخت برای شبیه‌ساز و دستگاه و آزمون رابط باید در محیط macOS/Xcode انجام شود. IPA امضاشده‌ای در این پوشه ارائه نشده است.
 
-## طراحی — درخشان ۲.۰ روی iOS
-- `Color.creamVelvet` / `Color.emeraldNight` — همان «مخمل کرم» و «شب زمرد» اندروید
-- کارت سنگ دوپله + hairline، یک Primary طلایی در هر صفحه، ۴۴pt hit-target
-- Shimmer یک‌بار در نشست (900ms)، ورود کارت‌ها 420ms با سقف 700ms
-- `prefers-reduced-motion` → همهٔ انیمیشن‌ها fade
+Workflow `ios-build.yml` برای تست و بررسی SwiftPM است و **IPA تولید نمی‌کند**. برای انتشار بعدی، پروژه App و bundle configuration، آزمایش شبیه‌ساز/دستگاه، حساب توسعه‌دهنده Apple و گواهی و provisioning معتبر لازم‌اند. این اطلاعات نباید در مخزن ثبت شوند.
 
-## بیلد IPA
-```bash
-# روی مک با Xcode 15+
-xcodebuild -project Meelano.xcodeproj -scheme Meelano -destination 'generic/platform=iOS' archive \
-  -archivePath build/Meelano.xcarchive CODE_SIGNING_ALLOWED=NO
-xcodebuild -exportArchive -archivePath build/Meelano.xcarchive -exportPath build/ipa -exportOptionsPlist ExportOptions.plist
-```
-یا: `Product → Archive` در Xcode → Distribute → TestFlight / Ad Hoc.
+## داده و محاسبات
 
-Workflow گیت‌هاب `ios-build.yml` روی `macos-14` همین را به‌صورت unsigned IPA به‌عنوان Artifact می‌سازد (برای TestFlight باید `APPLE_TEAM_ID` و `APPLE_CERT` را در Secrets بگذارید — راهنمای داخل workflow).
+دفترچه موجود محلی و مبتنی بر `UserDefaults` است؛ کد موجود بخشی از index را با iCloud همگام می‌کند، اما همگام‌سازی محتوای کامل اسناد تضمین نشده است. پیش‌فاکتورها به آتیران ارسال نمی‌شوند. موتور موجود از `Double` استفاده می‌کند؛ برابری دقیق نتایج و قواعد آن با Windows و Android هنوز با تست‌های مرجع مشترک تأیید نشده است. برای داده واقعی تا زمان تکمیل و آزمون، به این نمونه اتکا نکنید.
 
-## کیبورد حرفه‌ای آیفون
-- نوار ابزار بالای کیبورد: `‹ قبلی | بعدی › | تمام` — بین فیلدها با 44pt دکمه
-- `Return` → فیلد بعدی (ترتیب طبیعی فرم)، `Done` → بستن
-- ورودی عددی با `keyboardType: .decimalPad` + دکمهٔ «٫» فارسی
-- اختلاف با مرجع با هر کلید زنده، با رنگ سبز/قرمز
+تغییر سند در رابط باید قبل از کنار گذاشتن ورودی‌های ذخیره‌نشده تأیید بگیرد؛ این تغییر هنوز به آزمون رابط روی iOS نیاز دارد. وضعیت تم، صادرات، دسترس‌پذیری و تمام حالت‌های خطا نیز نیازمند ساخت و آزمون دستگاه است.

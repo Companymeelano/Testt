@@ -15,7 +15,7 @@ public final class RialFormatter {
 
     /** عدد ریالی (long) → «۱۲٬۵۰۰٬۰۰۰ ریال» با ارقام فارسی */
     public static String formatRial(long rial) {
-        return formatRial((double) rial, true);
+        return Money.fa(fmtGrouped(rial)) + " ریال";
     }
 
     public static String formatRial(double rial) {

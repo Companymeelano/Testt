@@ -458,3 +458,18 @@
 .customer-workspace-scroll, .customer-workspace-scroll > .viewport {
     -fx-background-color: transparent; -fx-background: transparent; -fx-border-color: transparent; -fx-padding: 2;
 }
+
+/* Connection dialog: fixed actions and clear, scrollable steps. */
+.connection-root, .connection-header, .connection-footer { -fx-background-color: #f7f2e4; }
+.connection-header { -fx-border-color: transparent transparent #e4d5ad transparent; }
+.connection-footer { -fx-border-color: #d5bd79 transparent transparent transparent; }
+.connection-title { -fx-font-size: 21px; -fx-font-weight: 800; -fx-text-fill: #103e2d; }
+.connection-block {
+    -fx-background-color: #fffdf6;
+    -fx-background-radius: 11; -fx-border-radius: 11;
+    -fx-border-color: #ddc995; -fx-padding: 12;
+}
+.connection-block-title { -fx-font-size: 14px; -fx-font-weight: 800; -fx-text-fill: #164632; }
+.connection-caption, .connection-placeholder { -fx-font-size: 12px; -fx-text-fill: #4b6253; }
+.connection-footer .status-label { -fx-font-size: 12px; -fx-text-fill: #254d38; }
+.connection-form .list-view { -fx-background-color: #faf8ef; }

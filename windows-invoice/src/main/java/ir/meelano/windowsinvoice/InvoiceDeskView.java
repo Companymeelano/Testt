@@ -194,7 +194,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         sound.setTooltip(new Tooltip("روشن یا خاموش کردن صداهای برنامه"));
         sound.setOnAction(event -> InteractionSounds.setEnabled(sound.isSelected()));
         sidebar.getChildren().add(sound);
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۸");
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۹");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);

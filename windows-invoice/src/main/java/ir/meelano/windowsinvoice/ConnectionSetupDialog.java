@@ -16,10 +16,12 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -60,20 +62,34 @@ public final class ConnectionSetupDialog {
         PasswordField password = new PasswordField();
         password.setPromptText("رمز SQL — فقط یک‌بار روی این کامپیوتر ذخیره می‌شود");
         if (!draft.password.isEmpty()) password.setText(draft.password);
-        password.setMinWidth(190);
+        password.setMinWidth(140);
+        password.setPrefWidth(230);
         password.setPromptText("رمز عبور SQL");
+        host.setAccessibleText("نام یا آدرس سرور SQL");
+        port.setAccessibleText("پورت SQL");
+        user.setAccessibleText("نام کاربری SQL");
+        password.setAccessibleText("رمز عبور SQL");
+        host.setNodeOrientation(NodeOrientation.LEFT_TO_RIGHT);
+        port.setNodeOrientation(NodeOrientation.LEFT_TO_RIGHT);
+        user.setNodeOrientation(NodeOrientation.LEFT_TO_RIGHT);
+        password.setNodeOrientation(NodeOrientation.LEFT_TO_RIGHT);
         ChoiceBox<String> route = new ChoiceBox<>(
                 FXCollections.observableArrayList("تشخیص خودکار", "سرور داخل شبکه (LAN)", "IP عمومی / خارج شبکه"));
         route.getSelectionModel().select(0);
+        route.setAccessibleText("نوع آدرس سرور");
 
         ObservableList<String> servers = FXCollections.observableArrayList();
         ObservableList<String> databases = FXCollections.observableArrayList();
         ListView<String> serverList = new ListView<>(servers);
         ListView<String> databaseList = new ListView<>(databases);
-        serverList.setPrefHeight(132);
-        databaseList.setPrefHeight(132);
-        serverList.setPlaceholder(new Label("برای یافتن سرورهای شبکهٔ محلی، «جست‌وجوی سرور» را بزن."));
-        databaseList.setPlaceholder(new Label("پس از واردکردن نام کاربری و رمز SQL، فهرست دیتابیس‌ها را دریافت کن."));
+        serverList.setPrefHeight(90);
+        databaseList.setPrefHeight(90);
+        serverList.setMinHeight(70);
+        databaseList.setMinHeight(70);
+        serverList.setAccessibleText("سرورهای یافته‌شده");
+        databaseList.setAccessibleText("دیتابیس‌های قابل انتخاب");
+        serverList.setPlaceholder(placeholder("در صورت نیاز، شبکه محلی را جست‌وجو کنید."));
+        databaseList.setPlaceholder(placeholder("پس از ورود مشخصات SQL، فهرست دیتابیس‌ها را دریافت کنید."));
 
         Label status = new Label("آماده");
         status.getStyleClass().add("status-label");
@@ -216,35 +232,53 @@ public final class ConnectionSetupDialog {
         VBox form = new VBox(12);
         form.getStyleClass().add("connection-form");
         form.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
-        form.setPadding(new Insets(20));
+        form.setPadding(new Insets(14, 20, 16, 20));
         form.getChildren().addAll(
-                titled("سرور", "نام یا IP سرور SQL را وارد کن؛ پورت پیش‌فرض ۱۴۳۳ است و پورت فورواردشده (مثل ۵۰۵۰) قابل تنظیم است."),
-                row(host, port),
-                titled("نوع آدرس", "برای ذخیره در پروفایل درست (داخل شبکه / IP عمومی)."),
-                route,
-                titled("ورود SQL", "نام کاربری و رمز فقط یک‌بار وارد و در حساب همین کاربر ویندوز ذخیره می‌شود."),
-                row(user, password),
-                titled("یافتن سرور", "جست‌وجوی محلی روی پورت‌های ۱۴۳۳ و ۵۰۵۰."),
-                scan,
-                serverList,
-                titled("دیتابیس", "فهرست دیتابیس‌های سرور را دریافت و یکی را انتخاب کن."),
-                list,
-                databaseList,
-                status);
-
-        HBox buttons = new HBox(10, save, cancel);
-        buttons.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(save, Priority.NEVER);
-        form.getChildren().add(buttons);
+                block("۱ · مشخصات سرور", "نام یا IP سرور و پورت را وارد کنید. پورت پیش‌فرض SQL عدد ۱۴۳۳ است.",
+                        inputRow(host, "نام یا IP سرور", port, "پورت", false),
+                        caption("نوع آدرس برای ذخیره در پروفایل"), route),
+                block("۲ · حساب SQL", "رمز در صورت ذخیره اتصال، فقط در حساب همین کاربر ویندوز محافظت می‌شود.",
+                        inputRow(user, "نام کاربری SQL", password, "رمز عبور SQL", true)),
+                block("۳ · جست‌وجوی شبکه محلی", "اختیاری؛ می‌توانید آدرس سرور را به‌صورت دستی وارد کنید.",
+                        scan, serverList),
+                block("۴ · انتخاب دیتابیس", "پس از واردکردن مشخصات، فهرست را دریافت و یک دیتابیس انتخاب کنید.",
+                        list, databaseList));
 
         ScrollPane scroll = new ScrollPane(form);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
         scroll.getStyleClass().add("connection-scroll");
-        Scene scene = new Scene(scroll, 720, 760);
-        stage.setMinWidth(560);
-        stage.setMinHeight(430);
+
+        Label heading = new Label("اتصال به سرور آتیران");
+        heading.getStyleClass().add("connection-title");
+        Label introduction = new Label("مشخصات اتصال SQL را تکمیل کنید؛ سپس اتصال را آزمایش و ذخیره کنید.");
+        introduction.setWrapText(true);
+        introduction.getStyleClass().add("connection-caption");
+        VBox header = new VBox(4, heading, introduction);
+        header.setPadding(new Insets(18, 22, 12, 22));
+        header.getStyleClass().add("connection-header");
+
+        HBox buttons = new HBox(10, save, cancel);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
+        VBox footer = new VBox(8, status, buttons);
+        footer.setPadding(new Insets(10, 20, 15, 20));
+        footer.getStyleClass().add("connection-footer");
+        status.setMaxWidth(Double.MAX_VALUE);
+        status.setText("آماده · ابتدا مشخصات اتصال و دیتابیس را انتخاب کنید.");
+
+        BorderPane root = new BorderPane();
+        root.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
+        root.getStyleClass().add("connection-root");
+        root.setTop(header);
+        root.setCenter(scroll);
+        root.setBottom(footer);
+        var screens = owner == null ? List.<Screen>of() : Screen.getScreensForRectangle(
+                owner.getX(), owner.getY(), Math.max(1, owner.getWidth()), Math.max(1, owner.getHeight()));
+        var bounds = (screens.isEmpty() ? Screen.getPrimary() : screens.get(0)).getVisualBounds();
+        Scene scene = new Scene(root, Math.min(740, bounds.getWidth()), Math.min(760, bounds.getHeight()));
+        stage.setMinWidth(Math.min(560, bounds.getWidth()));
+        stage.setMinHeight(Math.min(430, bounds.getHeight()));
         try {
             scene.getStylesheets().add(ConnectionSetupDialog.class.getResource("/styles.css").toExternalForm());
         } catch (Exception ignored) { }
@@ -254,17 +288,46 @@ public final class ConnectionSetupDialog {
         return Optional.ofNullable(saved[0]);
     }
 
-    private static Label titled(String title, String caption) {
-        Label label = new Label(title + " — " + caption);
+    private static Label placeholder(String text) {
+        Label label = new Label(text);
         label.setWrapText(true);
-        label.getStyleClass().add("field-label");
+        label.setMaxWidth(430);
+        label.getStyleClass().add("connection-placeholder");
         return label;
     }
 
-    private static HBox row(javafx.scene.Node first, javafx.scene.Node second) {
-        HBox box = new HBox(10, first, second);
+    private static VBox block(String heading, String description, javafx.scene.Node... controls) {
+        Label title = new Label(heading);
+        title.getStyleClass().add("connection-block-title");
+        Label caption = new Label(description);
+        caption.setWrapText(true);
+        caption.getStyleClass().add("connection-caption");
+        VBox section = new VBox(8, title, caption);
+        section.getStyleClass().add("connection-block");
+        section.getChildren().addAll(controls);
+        return section;
+    }
+
+    private static Label caption(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("connection-caption");
+        label.setWrapText(true);
+        return label;
+    }
+
+    private static HBox inputRow(TextField first, String firstLabel, TextField second, String secondLabel, boolean equal) {
+        VBox firstBox = new VBox(5, caption(firstLabel), first);
+        VBox secondBox = new VBox(5, caption(secondLabel), second);
+        firstBox.setMinWidth(0);
+        secondBox.setMinWidth(equal ? 140 : 95);
+        first.setMinWidth(0);
+        first.setMaxWidth(Double.MAX_VALUE);
+        second.setMaxWidth(Double.MAX_VALUE);
+        secondBox.setPrefWidth(equal ? 230 : 110);
+        HBox box = new HBox(10, firstBox, secondBox);
         box.setAlignment(Pos.CENTER_RIGHT);
-        HBox.setHgrow(first, Priority.ALWAYS);
+        HBox.setHgrow(firstBox, Priority.ALWAYS);
+        if (equal) HBox.setHgrow(secondBox, Priority.ALWAYS);
         return box;
     }
 }

@@ -1,6 +1,6 @@
 ﻿; Modern per-user Windows installer. The Java runtime and Persian fonts are inside the app image.
 #define AppName "MEELANO Manager"
-#define AppVersion "1.0.8"
+#define AppVersion "1.0.9"
 #define AppExe "MEELANO-Factor.exe"
 
 [Setup]

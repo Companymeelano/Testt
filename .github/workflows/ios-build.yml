@@ -62,6 +62,22 @@ jobs:
           set -o pipefail
           cd ios-invoice
           xcodebuild -scheme MeelanoApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/ios-build.log
+      - name: Build unsigned simulator app
+        run: |
+          set -o pipefail
+          cd ios-invoice
+          xcodebuild -project Meelano.xcodeproj -scheme MEELANO -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/meelano-derived CODE_SIGNING_ALLOWED=NO build 2>&1 | tee -a /tmp/ios-build.log
+          test -d /tmp/meelano-derived/Build/Products/Debug-iphonesimulator/MEELANO.app
+      - name: Smoke-test simulator install and launch
+        run: |
+          set -euo pipefail
+          APP=/tmp/meelano-derived/Build/Products/Debug-iphonesimulator/MEELANO.app
+          DEVICE=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d["udid"] for group in data["devices"].values() for d in group if d.get("isAvailable") and d["name"].startswith("iPhone")]; print(devices[-1] if devices else "")')
+          test -n "$DEVICE" || { echo '::error::No available iPhone simulator'; exit 1; }
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" ir.meelano.preinvoice
       - name: Summarize iOS build errors
         if: failure()
         run: |

@@ -105,7 +105,8 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
     private long requestVersion;
     private int pageIndex;
 
-    private ManagerSectionView(Stage stage, AtiranGateway gateway, String sectionId, String role) {
+    private ManagerSectionView(Stage stage, AtiranGateway gateway, String sectionId, String role,
+                               String initialVariant, String fromDate, String toDate) {
         this.stage = Objects.requireNonNull(stage);
         this.gateway = Objects.requireNonNull(gateway);
         this.sectionId = sectionId == null ? "" : sectionId;
@@ -116,7 +117,9 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
         setTop(buildHeader());
         setCenter(buildWorkspace());
         setBottom(buildStatusBar());
-        configureControls();
+        configureControls(initialVariant);
+        if (fromDate != null) fromField.setText(fromDate);
+        if (toDate != null) toField.setText(toDate);
         if (!WindowsRoleMenus.allows(this.role, this.sectionId)) {
             setMessage("این بخش برای نقش «" + SectionCatalog.desktopRoleLabel(this.role) + "» فعال نیست.", true);
         } else {
@@ -126,6 +129,11 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
 
     /** Opens (or reuses) the section window; the caller keeps one stage per section id. */
     public static Stage open(Window owner, AtiranGateway gateway, String sectionId, String role) {
+        return open(owner, gateway, sectionId, role, "", "", "");
+    }
+
+    public static Stage open(Window owner, AtiranGateway gateway, String sectionId, String role,
+                             String initialVariant, String fromDate, String toDate) {
         if (WindowsRoleMenus.PREINVOICE.equals(sectionId)) {
             Stage pre = new Stage();
             if (owner != null) pre.initOwner(owner);
@@ -151,7 +159,7 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
         Stage stage = new Stage();
         if (owner != null) stage.initOwner(owner);
         stage.setTitle("MEELANO · " + SectionCatalog.titleOf(sectionId));
-        ManagerSectionView view = new ManagerSectionView(stage, gateway, sectionId, role);
+        ManagerSectionView view = new ManagerSectionView(stage, gateway, sectionId, role, initialVariant, fromDate, toDate);
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
         double width = Math.min(1620, Math.max(760, screen.getWidth() * .92));
         double height = Math.min(980, Math.max(520, screen.getHeight() * .90));
@@ -303,14 +311,18 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
 
     // ------------------------------------------------------------------ behaviour
 
-    private void configureControls() {
+    private void configureControls(String initialVariant) {
         List<VariantSpec> specs = SectionCatalog.specsFor(sectionId);
         variantCombo.getItems().setAll(specs);
         variantCombo.setConverter(new StringConverter<>() {
             @Override public String toString(VariantSpec spec) { return spec == null ? "" : spec.label(); }
             @Override public VariantSpec fromString(String value) { return null; }
         });
-        if (!specs.isEmpty()) variantCombo.setValue(specs.get(0));
+        if (!specs.isEmpty()) {
+            VariantSpec selected = specs.stream().filter(spec -> spec.id().equals(initialVariant))
+                    .findFirst().orElse(specs.get(0));
+            variantCombo.setValue(selected);
+        }
         variantCombo.valueProperty().addListener((observable, oldValue, newValue) -> {
             if (newValue != null && !Objects.equals(oldValue, newValue)) {
                 applySpecUi(newValue);
@@ -347,7 +359,7 @@ public final class ManagerSectionView extends BorderPane implements AutoCloseabl
             }
         });
 
-        if (!specs.isEmpty()) applySpecUi(specs.get(0));
+        if (variantCombo.getValue() != null) applySpecUi(variantCombo.getValue());
         table.setItems(rows);
     }
 

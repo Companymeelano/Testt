@@ -18,6 +18,10 @@ public final class HomeDashboardData {
             requests.add(new SectionRequest(WindowsRoleMenus.CASH, "daily", role, daily));
         if (WindowsRoleMenus.allows(role, WindowsRoleMenus.CHEQUES))
             requests.add(new SectionRequest(WindowsRoleMenus.CHEQUES, "due", role, SectionFilter.defaults()));
+        if (WindowsRoleMenus.allows(role, WindowsRoleMenus.PROFIT))
+            requests.add(new SectionRequest(WindowsRoleMenus.PROFIT, "daily", role, daily));
+        if (WindowsRoleMenus.allows(role, WindowsRoleMenus.STOCK_LEDGER))
+            requests.add(new SectionRequest(WindowsRoleMenus.STOCK_LEDGER, "alerts", role, SectionFilter.defaults()));
         return List.copyOf(requests);
     }
 }

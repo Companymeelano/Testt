@@ -35,6 +35,7 @@ public final class HomeDashboardView extends VBox implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final VBox cards = new VBox(12);
     private final Label status = new Label();
+    private final java.util.List<Stage> reportStages = new java.util.ArrayList<>();
     private final Timeline timer = new Timeline(new KeyFrame(Duration.seconds(60), e -> refresh()));
 
     private HomeDashboardView(AtiranGateway gateway, String role) {
@@ -104,10 +105,23 @@ public final class HomeDashboardView extends VBox implements AutoCloseable {
         String title = WindowsRoleMenus.labelOf(result.request.sectionId());
         if ("due".equals(result.request.variantId())) title = "چک‌های دریافتی با سررسید پیش‌رو";
         else if ("sales_daily".equals(result.request.variantId())) title = "فروش امروز";
-        else if ("daily".equals(result.request.variantId())) title = "صندوق امروز";
+        else if (WindowsRoleMenus.CASH.equals(result.request.sectionId())) title = "صندوق امروز";
+        else if (WindowsRoleMenus.PROFIT.equals(result.request.sectionId())) title = "سود ناخالص امروز";
+        else if (WindowsRoleMenus.STOCK_LEDGER.equals(result.request.sectionId())) title = "هشدار موجودی و سفارش";
         Label heading = new Label(title);
         heading.getStyleClass().add("customer-section-title");
         box.getChildren().add(heading);
+        Button details = new Button("مشاهده گزارش کامل");
+        details.getStyleClass().add("secondary-button");
+        details.setOnAction(event -> {
+            if (getScene() == null || closed.get()) return;
+            SectionRequest request = result.request;
+            Stage detail = ManagerSectionView.open(getScene().getWindow(), gateway, request.sectionId(), role,
+                    request.variantId(), request.filter().fromJalali(), request.filter().toJalali());
+            reportStages.add(detail);
+            detail.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, e -> reportStages.remove(detail));
+        });
+        box.getChildren().add(details);
         SectionReport report = result.report;
         if (report == null) {
             box.getChildren().add(new Label("دریافت این گزارش ممکن نشد؛ اتصال یا ساختار آتیران را بررسی کنید."));
@@ -134,6 +148,8 @@ public final class HomeDashboardView extends VBox implements AutoCloseable {
     @Override public void close() {
         closed.set(true);
         timer.stop();
+        for (Stage report : new java.util.ArrayList<>(reportStages)) report.close();
+        reportStages.clear();
         worker.shutdownNow();
     }
 }

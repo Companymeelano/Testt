@@ -186,11 +186,52 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
                 this::switchAtiranUser, "ورود با حساب دیگر"));
         sidebar.getChildren().add(navButton("settings", "راهنمای اتصال", false,
                 this::showConnectionHelp, "راهنمای اتصال و تنظیمات"));
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰");
+        sidebar.getChildren().add(navButton("info", "درباره سازنده", false,
+                this::showDeveloperInfo, "اطلاعات سازنده و راه‌های ارتباط"));
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۳");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);
         return sidebar;
+    }
+
+    private void showDeveloperInfo() {
+        Stage dialog = new Stage();
+        if (getScene() != null) dialog.initOwner(getScene().getWindow());
+        dialog.setTitle("MEELANO · درباره سازنده");
+        VBox panel = new VBox(14);
+        panel.setPadding(new Insets(28));
+        panel.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
+        panel.getStyleClass().add("customer-center-root");
+        Label title = new Label("میلانو · درباره سازنده");
+        title.getStyleClass().add("customer-title");
+        Label maker = new Label("طراحی و برنامه‌نویسی: Milad Yaghoobi");
+        maker.getStyleClass().add("customer-section-title");
+        Label phone = new Label("شماره تماس: 09120219593");
+        phone.setTextFill(Color.web("#174d3c"));
+        javafx.scene.control.Hyperlink website = new javafx.scene.control.Hyperlink("www.meelano.ir");
+        website.setOnAction(event -> {
+            try {
+                if (java.awt.Desktop.isDesktopSupported())
+                    java.awt.Desktop.getDesktop().browse(new java.net.URI("https://www.meelano.ir"));
+            } catch (Exception ex) {
+                setMessage("بازکردن سایت ممکن نشد؛ آدرس www.meelano.ir را در مرورگر وارد کنید.", true);
+            }
+        });
+        Button copy = new Button("کپی شماره تماس");
+        copy.getStyleClass().add("secondary-button");
+        copy.setOnAction(event -> {
+            javafx.scene.input.ClipboardContent data = new javafx.scene.input.ClipboardContent();
+            data.putString("09120219593");
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(data);
+        });
+        Label caption = new Label("نرم‌افزار مدیریت میلانو · رابط فارسی و راست‌به‌چپ");
+        caption.getStyleClass().add("customer-caption");
+        panel.getChildren().addAll(title, caption, maker, phone, website, copy);
+        Scene scene = new Scene(panel, 540, 320);
+        scene.getStylesheets().add(InvoiceDeskView.class.getResource("/styles.css").toExternalForm());
+        dialog.setScene(scene);
+        dialog.show();
     }
 
     /** Persian label of the signed-in role for the sidebar heading and the status bar. */

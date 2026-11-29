@@ -24,16 +24,17 @@
 - Windows 10/11 x64 برای ساخت نصب‌کنندهٔ `.exe`؛
 - JDK 17؛
 - Gradle 8.14 یا نسخهٔ سازگار با پلاگین‌های پروژه؛
-- برای بسته‌بندی نصب‌کنندهٔ Windows، WiX Toolset در `PATH` (در صورت درخواست `jpackage`).
+- برای بسته‌بندی نصب‌کنندهٔ Windows، Inno Setup 6.5 یا جدیدتر.
 
 ساخت محلی در PowerShell، از ریشهٔ مخزن:
 
 ```powershell
 Set-Location .\windows-invoice
-gradle clean test jpackage
+gradle clean test jpackageImage
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" .\installer\MEELANO.iss
 ```
 
-فایل نصب‌کننده و runtime بسته‌بندی‌شده در `windows-invoice\build\jpackage\` قرار می‌گیرند. برای فقط اجرای تست‌ها:
+فایل نصب‌کننده در `windows-invoice\build\installer\` و تصویر برنامه با runtime همراه در `windows-invoice\build\jpackage\` قرار می‌گیرند. برای ساخت نصب‌کننده، Inno Setup نسخه ۶٫۵ یا جدیدتر لازم است. برای فقط اجرای تست‌ها:
 
 ```powershell
 gradle test
@@ -115,3 +116,7 @@ workflow ویندوزی مخزن نیز با اجرای دستی، push یا pul
 - ثبت واقعی فاکتور تنها مسیری است که در آتیران می‌نویسد و همان کنترل‌های پیشین (مجوز، توکن یکتا، تأیید کاربر) را دارد؛ بخش‌های مدیریتی هیچ نوشتنی ندارند.
 
 هیچ credential، آدرس پایگاه داده یا دادهٔ واقعی مشتری را به issue یا log اضافه نکنید.
+
+## نصب‌کننده و اطلاعات سازنده
+
+نصب‌کننده Inno Setup با متن فارسی، تصویر اختصاصی، انتخاب پوشه، گزینه میانبر دسکتاپ و اجرای برنامه بعد از نصب ساخته می‌شود. اطلاعات سازنده Milad Yaghoobi، تلفن 09120219593 و www.meelano.ir در نصب‌کننده و پنجره «درباره سازنده» داخل برنامه نمایش داده می‌شود. ترجمه فارسی در `installer/Farsi.isl` و متن مجوز مربوط در `installer/INNO-SETUP-LICENSE.txt` است.

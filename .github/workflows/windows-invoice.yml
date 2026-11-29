@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          & gradle -p windows-invoice clean test jpackage --stacktrace --console=plain 2>&1 |
+          & gradle -p windows-invoice clean test jpackageImage --stacktrace --console=plain 2>&1 |
             Tee-Object -FilePath 'windows-invoice-build.log'
           $buildExitCode = $LASTEXITCODE
           if ($buildExitCode -ne 0) {
@@ -109,17 +109,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Verify installer output
+      - name: Build branded Windows installer
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -Path 'windows-invoice/build/jpackage' -Filter 'MEELANO-Factor-1.0.2.exe' -File -Recurse | Select-Object -First 1
-          if ($null -eq $installer -or $installer.Length -le 0) { throw 'The Windows installer .exe was not created.' }
+          $ErrorActionPreference = 'Stop'
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --version=6.5.4 --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup.' }
+          }
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found.' }
+          if (!(Test-Path 'windows-invoice/build/jpackage/MEELANO-Factor/MEELANO-Factor.exe')) {
+            throw 'The self-contained application image is missing.'
+          }
+          & $iscc 'windows-invoice/installer/MEELANO.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+          $installer = Get-Item 'windows-invoice/build/installer/MEELANO-Setup-1.0.3.exe'
+          if ($installer.Length -le 0) { throw 'The Windows installer .exe was not created.' }
           Get-FileHash -Path $installer.FullName -Algorithm SHA256 | Format-List
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7.0.1
         with:
           name: meelano-windows-invoice
-          path: windows-invoice/build/jpackage/**/MEELANO-Factor-1.0.2.exe
+          path: windows-invoice/build/installer/MEELANO-Setup-1.0.3.exe
           if-no-files-found: error
           retention-days: 14

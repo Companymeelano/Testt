@@ -26,6 +26,7 @@ public final class WindowsRoleMenus {
     public static final String CHEQUE_DUES = "cheque_dues";
     public static final String BOUNCED_CHEQUES = "bounced_cheques";
     public static final String RECEIVABLE_AGING = "receivable_aging";
+    public static final String PAYMENT_REMINDERS = "payment_reminders";
     public static final String CASH = "cash";
     public static final String CHEQUES = "cheques";
     public static final String PREINVOICE = "preinvoice";
@@ -60,6 +61,7 @@ public final class WindowsRoleMenus {
         CATALOG.put(PRODUCTS, new Item(PRODUCTS, "جست‌وجوی کالا", "Ctrl+2 · کالا و بارکد"));
         CATALOG.put(STOCK_LEDGER, new Item(STOCK_LEDGER, "گردش و موجودی انبار", "Ctrl+Shift+4 · انبار"));
         CATALOG.put(STOCK_ALERTS, new Item(STOCK_ALERTS, "هشدار موجودی", "اقلام کم‌موجود و نیازمند سفارش"));
+        CATALOG.put(PAYMENT_REMINDERS, new Item(PAYMENT_REMINDERS, "یادآوری پرداخت‌ها", "پیگیری محلی پرداخت‌ها و اولویت‌ها"));
         CATALOG.put(CASH, new Item(CASH, "صندوق و دریافتی‌ها", "Ctrl+Shift+5 · صندوق"));
         CATALOG.put(CHEQUES, new Item(CHEQUES, "چک‌های دریافتی و پرداختی", "Ctrl+Shift+6 · چک‌ها"));
         CATALOG.put(CHEQUE_DUES, new Item(CHEQUE_DUES, "سررسید چک‌ها", "چک‌های دریافتی با سررسید پیش‌رو"));
@@ -109,6 +111,9 @@ public final class WindowsRoleMenus {
             Collections.addAll(out, INVOICE, CUSTOMERS, CUSTOMER_CENTER, PRODUCTS,
                     CASH, REPORTS, HANDOFF, CONNECTION);
         }
+        // Local finance planning is limited to admin and accountant; it is not a SQL permission.
+        if ((AtiranRoles.ADMIN.equals(effective) || AtiranRoles.ACCOUNTANT.equals(effective))
+                && !out.contains(PAYMENT_REMINDERS)) out.add(PAYMENT_REMINDERS);
         if (out.contains(STOCK_LEDGER) && !out.contains(STOCK_ALERTS)) out.add(STOCK_ALERTS);
         if (out.contains(CHEQUES) && !out.contains(CHEQUE_DUES)) out.add(CHEQUE_DUES);
         if (out.contains(CHEQUES) && !out.contains(BOUNCED_CHEQUES)) out.add(BOUNCED_CHEQUES);

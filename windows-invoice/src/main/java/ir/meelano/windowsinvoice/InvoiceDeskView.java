@@ -195,7 +195,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         sound.setTooltip(new Tooltip("روشن یا خاموش کردن صداهای برنامه"));
         sound.setOnAction(event -> InteractionSounds.setEnabled(sound.isSelected()));
         sidebar.getChildren().add(sound);
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۵");
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۶");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);
@@ -268,6 +268,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             case WindowsRoleMenus.PRODUCTS: return "box";
             case WindowsRoleMenus.STOCK_LEDGER: return "warehouse";
             case WindowsRoleMenus.STOCK_ALERTS: return "stock-alert";
+            case WindowsRoleMenus.PAYMENT_REMINDERS: return "reminder";
             case WindowsRoleMenus.CASH: return "wallet";
             case WindowsRoleMenus.CHEQUES: return "cheque";
             case WindowsRoleMenus.CHEQUE_DUES: return "dues";
@@ -294,6 +295,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         }
         switch (menuId == null ? "" : menuId) {
             case WindowsRoleMenus.HOME: openHome(); break;
+            case WindowsRoleMenus.PAYMENT_REMINDERS: openPaymentReminders(); break;
             case WindowsRoleMenus.INVOICE: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMERS: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMER_CENTER: openCustomerCenter(); break;
@@ -327,6 +329,18 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         } catch (RuntimeException ex) {
             setMessage("باز کردن این گزارش ممکن نشد؛ دوباره تلاش کنید.", true);
         }
+    }
+
+    private void openPaymentReminders() {
+        if (getScene() == null || !WindowsRoleMenus.allows(role, WindowsRoleMenus.PAYMENT_REMINDERS)) return;
+        String id = WindowsRoleMenus.PAYMENT_REMINDERS;
+        Stage existing = sectionStages.get(id);
+        if (existing != null && existing.isShowing()) { existing.toFront(); existing.requestFocus(); return; }
+        Stage opened = PaymentRemindersView.open(getScene().getWindow(), role);
+        sectionStages.put(id, opened);
+        opened.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> {
+            if (sectionStages.get(id) == opened) sectionStages.remove(id);
+        });
     }
 
     private void openHome() {

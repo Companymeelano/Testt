@@ -130,7 +130,14 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         this.startupWarning = startupWarning == null ? "" : startupWarning;
         setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
         getStyleClass().add("app-root");
-        setRight(buildSidebar());
+        ScrollPane navigation = new ScrollPane(buildSidebar());
+        navigation.getStyleClass().add("sidebar-scroll");
+        navigation.setFitToWidth(true);
+        navigation.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        navigation.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        navigation.setPrefWidth(224);
+        navigation.setMinWidth(200);
+        setRight(navigation);
         setCenter(buildMainPanel());
         updateConnectionBadge();
         refreshTotals();

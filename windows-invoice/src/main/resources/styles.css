@@ -40,6 +40,13 @@
     -fx-background-color: linear-gradient(to bottom, #f8f7f1, #f4f3ed 38%, #f1efe6);
 }
 
+/* Keep every navigation item reachable on shorter screens and at larger DPI scales. */
+.sidebar-scroll, .sidebar-scroll > .viewport {
+    -fx-background-color: #123f33;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
 /* Deep-green navigation, with a visible keyboard focus ring. */
 .sidebar {
     -fx-background-color: linear-gradient(to bottom, #123f33, #0d332a);

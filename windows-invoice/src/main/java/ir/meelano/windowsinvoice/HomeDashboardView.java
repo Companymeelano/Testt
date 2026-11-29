@@ -66,11 +66,13 @@ public final class HomeDashboardView extends VBox implements AutoCloseable {
         if (owner != null) stage.initOwner(owner);
         stage.setTitle("MEELANO · خانه");
         HomeDashboardView view = new HomeDashboardView(gateway, role);
-        Scene scene = new Scene(view, 900, 640);
+        javafx.geometry.Rectangle2D screen = javafx.stage.Screen.getPrimary().getVisualBounds();
+        Scene scene = new Scene(view, Math.min(1000, screen.getWidth()), Math.min(760, screen.getHeight()));
         scene.getStylesheets().add(HomeDashboardView.class.getResource("/styles.css").toExternalForm());
         stage.setScene(scene);
         stage.setOnHidden(e -> view.close());
         stage.show();
+        stage.centerOnScreen();
         return stage;
     }
 
@@ -108,6 +110,7 @@ public final class HomeDashboardView extends VBox implements AutoCloseable {
         else if (WindowsRoleMenus.CASH.equals(result.request.sectionId())) title = "صندوق امروز";
         else if (WindowsRoleMenus.PROFIT.equals(result.request.sectionId())) title = "سود ناخالص امروز";
         else if (WindowsRoleMenus.STOCK_LEDGER.equals(result.request.sectionId())) title = "هشدار موجودی و سفارش";
+        else if (WindowsRoleMenus.PRODUCTION.equals(result.request.sectionId())) title = "تولید امروز";
         Label heading = new Label(title);
         heading.getStyleClass().add("customer-section-title");
         box.getChildren().add(heading);

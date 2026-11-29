@@ -49,6 +49,7 @@ public final class MainApp extends Application {
             initialGateway = new DemoAtiranGateway();
         }
         install(stage, initialGateway, null, startupWarning);
+        stage.setMaximized(true);
         stage.show();
         Platform.runLater(() -> {
             if (view != null) view.focusInitialField();
@@ -98,8 +99,8 @@ public final class MainApp extends Application {
     private void install(Stage stage, AtiranGateway gateway, AtiranLogin.Session session, String warning) {
         closeView();
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
-        double sceneWidth = Math.min(1450, Math.max(760, screen.getWidth() - 48));
-        double sceneHeight = Math.min(940, Math.max(560, screen.getHeight() - 64));
+        double sceneWidth = Math.max(1, screen.getWidth());
+        double sceneHeight = Math.max(1, screen.getHeight());
         view = new InvoiceDeskView(gateway, warning, session, this::applySession);
         Scene scene = new Scene(view, sceneWidth, sceneHeight);
         scene.getStylesheets().add(MainApp.class.getResource("/styles.css").toExternalForm());
@@ -108,7 +109,7 @@ public final class MainApp extends Application {
         stage.setTitle(session == null ? "MEELANO · ثبت فاکتور فروش"
                 : "MEELANO · " + session.title());
         try (InputStream icon = MainApp.class.getResourceAsStream("/icons/meelano-invoice.png")) {
-            if (icon != null) stage.getIcons().add(new javafx.scene.image.Image(icon));
+            if (icon != null) stage.getIcons().setAll(new javafx.scene.image.Image(icon));
         } catch (Exception ignored) { }
         stage.setMinWidth(Math.min(1100, sceneWidth));
         stage.setMinHeight(Math.min(660, sceneHeight));

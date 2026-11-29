@@ -22,6 +22,8 @@ public final class HomeDashboardData {
             requests.add(new SectionRequest(WindowsRoleMenus.PROFIT, "daily", role, daily));
         if (WindowsRoleMenus.allows(role, WindowsRoleMenus.STOCK_LEDGER))
             requests.add(new SectionRequest(WindowsRoleMenus.STOCK_LEDGER, "alerts", role, SectionFilter.defaults()));
+        if (WindowsRoleMenus.allows(role, WindowsRoleMenus.PRODUCTION))
+            requests.add(new SectionRequest(WindowsRoleMenus.PRODUCTION, "documents", role, daily));
         return List.copyOf(requests);
     }
 }

@@ -24,9 +24,7 @@ jobs:
           set -o pipefail
           cd ios-invoice
           swift --version
-          # Only the pure engine target is built on Linux; MeelanoApp (SwiftUI/UIKit)
-          # is iOS-only and deliberately excluded here — it is verified by `swift build`
-          # on macOS in the `build` job.
+          # This runs on macOS; SwiftPM may also compile other package targets.
           swift test --filter MeelanoPreinvoiceTests --verbose 2>&1 | tee /tmp/ios-test.log | cat
           echo "=== swift test exit: $PIPESTATUS ==="
 
@@ -36,6 +34,10 @@ jobs:
           echo '### Swift compilation/test diagnostics' >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -E -m 35 'error:|fatal error:|failed|error generated' /tmp/ios-test.log >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E -m 10 'error:|fatal error:' /tmp/ios-test.log | while IFS= read -r line; do
+            line=${line//'%'/'%25'}
+            echo "::error::$line"
+          done || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Swift test log
         if: always()

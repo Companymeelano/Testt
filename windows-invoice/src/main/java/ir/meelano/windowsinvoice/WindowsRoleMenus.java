@@ -24,6 +24,8 @@ public final class WindowsRoleMenus {
     public static final String STOCK_LEDGER = "stock_ledger";
     public static final String STOCK_ALERTS = "stock_alerts";
     public static final String CHEQUE_DUES = "cheque_dues";
+    public static final String BOUNCED_CHEQUES = "bounced_cheques";
+    public static final String RECEIVABLE_AGING = "receivable_aging";
     public static final String CASH = "cash";
     public static final String CHEQUES = "cheques";
     public static final String PREINVOICE = "preinvoice";
@@ -61,8 +63,10 @@ public final class WindowsRoleMenus {
         CATALOG.put(CASH, new Item(CASH, "صندوق و دریافتی‌ها", "Ctrl+Shift+5 · صندوق"));
         CATALOG.put(CHEQUES, new Item(CHEQUES, "چک‌های دریافتی و پرداختی", "Ctrl+Shift+6 · چک‌ها"));
         CATALOG.put(CHEQUE_DUES, new Item(CHEQUE_DUES, "سررسید چک‌ها", "چک‌های دریافتی با سررسید پیش‌رو"));
+        CATALOG.put(BOUNCED_CHEQUES, new Item(BOUNCED_CHEQUES, "چک‌های برگشتی", "گزارش چک‌های برگشتی دریافتی"));
         CATALOG.put(PREINVOICE, new Item(PREINVOICE, "پیش‌فاکتور خرید", "پیش‌فاکتور خرید · ثبت از منو"));
         CATALOG.put(REPORTS, new Item(REPORTS, "گزارش‌های فروش و مالی", "Ctrl+Shift+7 · گزارش"));
+        CATALOG.put(RECEIVABLE_AGING, new Item(RECEIVABLE_AGING, "سن‌سنجی مطالبات", "گزارش فقط‌خواندنی مطالبات"));
         CATALOG.put(PROFIT, new Item(PROFIT, "سود و بهای تمام‌شده", "Ctrl+Shift+8 · سود"));
         CATALOG.put(PRODUCTION, new Item(PRODUCTION, "تولید و شمارش", "Ctrl+Shift+9 · تولید"));
         CATALOG.put(PERSONNEL, new Item(PERSONNEL, "پرسنل و مأموریت‌ها", "Ctrl+Shift+0 · پرسنل"));
@@ -107,6 +111,8 @@ public final class WindowsRoleMenus {
         }
         if (out.contains(STOCK_LEDGER) && !out.contains(STOCK_ALERTS)) out.add(STOCK_ALERTS);
         if (out.contains(CHEQUES) && !out.contains(CHEQUE_DUES)) out.add(CHEQUE_DUES);
+        if (out.contains(CHEQUES) && !out.contains(BOUNCED_CHEQUES)) out.add(BOUNCED_CHEQUES);
+        if (out.contains(REPORTS) && !out.contains(RECEIVABLE_AGING)) out.add(RECEIVABLE_AGING);
         if (!out.contains(HOME)) out.add(0, HOME);
         if (!out.contains(CONNECTION)) out.add(CONNECTION);
         return Collections.unmodifiableList(out);

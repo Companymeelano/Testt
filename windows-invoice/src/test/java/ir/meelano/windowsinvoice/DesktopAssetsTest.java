@@ -14,4 +14,16 @@ class DesktopAssetsTest {
             }
         }
     }
+    @Test void soundCuesAreValidShortStereoPcm() throws Exception {
+        for (String cue : new String[]{"click", "navigation", "added", "success", "warning"}) {
+            try (InputStream resource = getClass().getResourceAsStream("/sounds/" + cue + ".wav")) {
+                assertNotNull(resource, cue);
+                try (javax.sound.sampled.AudioInputStream audio = javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.BufferedInputStream(resource))) {
+                    assertEquals(2, audio.getFormat().getChannels());
+                    assertTrue(audio.getFrameLength() > 0);
+                    assertTrue(audio.getFrameLength() < audio.getFormat().getFrameRate());
+                }
+            }
+        }
+    }
 }

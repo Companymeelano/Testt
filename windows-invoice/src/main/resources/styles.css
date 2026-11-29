@@ -8,9 +8,7 @@
     -fx-faint-focus-color: rgba(201,169,86,0.18);
     -fx-font-smoothing-type: gray;
 
-    /* «درخشان ۲.۰» stage-1 tokens — looked-up colors.
-       Source of truth: manager/.../ui/DerakhshanTokens.java and design/derakhshan-tokens.json.
-       Later stages consume these; nothing repaints by defining them. */
+    /* Palette aligned to the emerald-and-gold installer mark. */
     -drk-obsidian-emerald: #04120D;
     -drk-emerald-800: #062A20;
     -drk-emerald-700: #0E4C39;
@@ -25,7 +23,7 @@
     -drk-success: #2E7D5B;
     -drk-warning: #C98A2E;
     -drk-danger: #B4434B;
-    -drk-info: #4C6E8A;
+    -drk-info: #1B6047;
     -drk-ink-light: #1F180C;
     -drk-ink-secondary-light: #4E422C;
     -drk-gold-ink-light: #856310;
@@ -400,3 +398,20 @@
     -fx-text-fill: #12432f;
     -fx-background-color: linear-gradient(to bottom, #fffdf5, #f5edda);
 }
+
+/* The same emerald-and-gold treatment replaces all earlier coloured icon bubbles. */
+.icon-bubble-green, .icon-bubble-blue, .icon-bubble-teal, .icon-bubble-coral,
+.icon-bubble-gold, .icon-bubble-muted {
+    -fx-background-color: linear-gradient(to bottom right, #fff8df, #e8d5a2);
+    -fx-border-color: #e8d5a2 #a8863a #80621f #f7e8b7;
+}
+.nav-medallion {
+    -fx-background-color: linear-gradient(to bottom right, #205843, #06291f 60%, #031b15);
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: #ddbc6b #8c6a22 #604819 #caa455;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,.4), 4, .05, 0, 2);
+}
+.sound-toggle { -fx-text-fill: #f2dfaa; -fx-padding: 8 8 2 0; -fx-font-size: 11px; }
+.sound-toggle .box { -fx-background-color: #092e23; -fx-border-color: #c5a45a; -fx-border-radius: 3; }
+.sound-toggle:selected .mark { -fx-background-color: #efd68d; }

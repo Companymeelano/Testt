@@ -37,6 +37,7 @@ public final class MainApp extends Application {
     @Override public void start(Stage stage) {
         primaryStage = stage;
         loadFonts();
+        InteractionSounds.install();
 
         String startupWarning = "";
         AtiranGateway initialGateway;

@@ -119,4 +119,14 @@ class WindowsRoleMenusTest {
         assertEquals("due", SectionCatalog.spec(WindowsRoleMenus.CHEQUES, "due").id());
         assertEquals("alerts", SectionCatalog.spec(WindowsRoleMenus.STOCK_LEDGER, "alerts").id());
     }
+    @Test void additionalReportShortcutsFollowSourceRoleAndVariant() {
+        for (String role : List.of("admin", "accountant", "warehouse", "visitor", "seller")) {
+            assertEquals(WindowsRoleMenus.allows(role, WindowsRoleMenus.CHEQUES),
+                    WindowsRoleMenus.allows(role, WindowsRoleMenus.BOUNCED_CHEQUES));
+            assertEquals(WindowsRoleMenus.allows(role, WindowsRoleMenus.REPORTS),
+                    WindowsRoleMenus.allows(role, WindowsRoleMenus.RECEIVABLE_AGING));
+        }
+        assertEquals("bounced", SectionCatalog.spec(WindowsRoleMenus.CHEQUES, "bounced").id());
+        assertEquals("aging", SectionCatalog.spec(WindowsRoleMenus.REPORTS, "aging").id());
+    }
 }

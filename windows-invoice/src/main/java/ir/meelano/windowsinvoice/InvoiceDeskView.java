@@ -28,6 +28,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -188,7 +189,13 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
                 this::showConnectionHelp, "راهنمای اتصال و تنظیمات"));
         sidebar.getChildren().add(navButton("info", "درباره سازنده", false,
                 this::showDeveloperInfo, "اطلاعات سازنده و راه‌های ارتباط"));
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۴");
+        CheckBox sound = new CheckBox("صدای واکنش‌ها");
+        sound.getStyleClass().add("sound-toggle");
+        sound.setSelected(InteractionSounds.isEnabled());
+        sound.setTooltip(new Tooltip("روشن یا خاموش کردن صداهای برنامه"));
+        sound.setOnAction(event -> InteractionSounds.setEnabled(sound.isSelected()));
+        sidebar.getChildren().add(sound);
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۵");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);
@@ -264,14 +271,16 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             case WindowsRoleMenus.CASH: return "wallet";
             case WindowsRoleMenus.CHEQUES: return "cheque";
             case WindowsRoleMenus.CHEQUE_DUES: return "dues";
+            case WindowsRoleMenus.BOUNCED_CHEQUES: return "bounced";
+            case WindowsRoleMenus.RECEIVABLE_AGING: return "aging";
             case WindowsRoleMenus.PREINVOICE: return "note";
             case WindowsRoleMenus.REPORTS: return "reports";
             case WindowsRoleMenus.PROFIT: return "profit";
             case WindowsRoleMenus.PRODUCTION: return "production";
-            case WindowsRoleMenus.PERSONNEL: return "users";
+            case WindowsRoleMenus.PERSONNEL: return "personnel";
             case WindowsRoleMenus.USERS: return "access";
             case WindowsRoleMenus.MOADIAN: return "tax";
-            case WindowsRoleMenus.HANDOFF: return "print";
+            case WindowsRoleMenus.HANDOFF: return "handoff";
             case WindowsRoleMenus.CONNECTION: return "settings";
             default: return "settings";
         }
@@ -291,6 +300,8 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             case WindowsRoleMenus.PRODUCTS: focusProductSearch(); break;
             case WindowsRoleMenus.STOCK_ALERTS: openReportShortcut(menuId, WindowsRoleMenus.STOCK_LEDGER, "alerts"); break;
             case WindowsRoleMenus.CHEQUE_DUES: openReportShortcut(menuId, WindowsRoleMenus.CHEQUES, "due"); break;
+            case WindowsRoleMenus.BOUNCED_CHEQUES: openReportShortcut(menuId, WindowsRoleMenus.CHEQUES, "bounced"); break;
+            case WindowsRoleMenus.RECEIVABLE_AGING: openReportShortcut(menuId, WindowsRoleMenus.REPORTS, "aging"); break;
             case WindowsRoleMenus.HANDOFF: showPrintPreview(); break;
             case WindowsRoleMenus.CONNECTION: openConnectionSetup(); break;
             default: openSection(menuId); break;
@@ -420,7 +431,13 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
 
     private Button navButton(String iconName, String text, boolean active, Runnable action, String shortcutHint) {
         Button b = new Button(text);
-        b.setGraphic(IconFactory.icon(iconName, 20, active ? Color.web("#f4d990") : Color.web("#c3d4c9")));
+        StackPane medallion = new StackPane(IconFactory.icon(iconName, 19, Color.web("#f4d990")));
+        medallion.getStyleClass().add("nav-medallion");
+        medallion.setMinSize(32, 32);
+        medallion.setPrefSize(32, 32);
+        medallion.setMaxSize(32, 32);
+        medallion.setMouseTransparent(true);
+        b.setGraphic(medallion);
         b.setMaxWidth(Double.MAX_VALUE);
         b.setAlignment(Pos.CENTER_RIGHT);
         b.getStyleClass().add("nav-button");
@@ -1233,6 +1250,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
 
     private void addProduct(Product product) {
         if (!product.hasUnambiguousPrice()) {
+            InteractionSounds.play("warning");
             setMessage("نرخ یکتای این کالا از آتیران تأیید نشد؛ افزودن مسدود است.", true);
             return;
         }
@@ -1242,6 +1260,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
                 existing.setQuantity(newQty.stripTrailingZeros().toPlainString());
                 invoiceTable.refresh();
                 refreshTotals();
+                InteractionSounds.play("added");
                 setMessage("مقدار کالای موجود یک واحد افزایش یافت.", false);
                 return;
             }
@@ -1249,6 +1268,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         rows.add(new Row(product));
         invoiceTable.getSelectionModel().selectLast();
         refreshTotals();
+        InteractionSounds.play("added");
         setMessage("«" + product.name() + "» به فاکتور اضافه شد.", false);
     }
 
@@ -1388,6 +1408,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         done.setTitle("نتیجهٔ فاکتور");
         done.setHeaderText("شمارهٔ فاکتور " + digits(result.invoiceNumber()));
         done.setContentText(status + "\nمبلغ: " + money(result.total()) + "\nماندهٔ مشتری: " + money(result.customerBalance()));
+        InteractionSounds.play(result.confirmed() ? "success" : "warning");
         done.showAndWait();
         if (result.confirmed()) resetDraft();
         setMessage(result.confirmed() ? "ثبت و قطعی‌سازی موفق بود." : "ثبت انجام شد؛ وضعیت قطعی‌سازی را در آتیران بررسی کن.", !result.confirmed());

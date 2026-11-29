@@ -30,6 +30,22 @@ jobs:
           swift test --filter MeelanoPreinvoiceTests --verbose 2>&1 | tee /tmp/ios-test.log | cat
           echo "=== swift test exit: $PIPESTATUS ==="
 
+      - name: Summarize Swift errors
+        if: failure()
+        run: |
+          echo '### Swift compilation/test diagnostics' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E -m 35 'error:|fatal error:|failed|error generated' /tmp/ios-test.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Swift test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-swift-test-log
+          path: /tmp/ios-test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   build:
     runs-on: macos-latest
     needs: test

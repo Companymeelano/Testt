@@ -165,11 +165,9 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         sidebar.getChildren().add(section);
         // The Manager menu set is filtered by the signed-in Atiran role; the first entry stays active.
         List<WindowsRoleMenus.Item> menus = WindowsRoleMenus.itemsFor(role);
-        boolean first = true;
         for (WindowsRoleMenus.Item item : menus) {
-            sidebar.getChildren().add(navButton(iconOf(item.id), item.label, first,
-                    () -> openMenu(item.id), item.shortcut));
-            first = false;
+            sidebar.getChildren().add(navButton(iconOf(item.id), item.label,
+                    WindowsRoleMenus.INVOICE.equals(item.id), () -> openMenu(item.id), item.shortcut));
         }
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
@@ -208,6 +206,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
 
     private static String iconOf(String menuId) {
         switch (menuId == null ? "" : menuId) {
+            case WindowsRoleMenus.HOME: return "home";
             case WindowsRoleMenus.INVOICE: return "invoice";
             case WindowsRoleMenus.CUSTOMERS: return "users";
             case WindowsRoleMenus.CUSTOMER_CENTER: return "users";
@@ -234,6 +233,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             return;
         }
         switch (menuId == null ? "" : menuId) {
+            case WindowsRoleMenus.HOME: openHome(); break;
             case WindowsRoleMenus.INVOICE: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMERS: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMER_CENTER: openCustomerCenter(); break;
@@ -242,6 +242,22 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             case WindowsRoleMenus.CONNECTION: openConnectionSetup(); break;
             default: openSection(menuId); break;
         }
+    }
+
+    private void openHome() {
+        if (getScene() == null) return;
+        Stage existing = sectionStages.get(WindowsRoleMenus.HOME);
+        if (existing != null && existing.isShowing()) {
+            existing.toFront();
+            existing.requestFocus();
+            return;
+        }
+        Stage opened = HomeDashboardView.open(getScene().getWindow(), gateway, role);
+        sectionStages.put(WindowsRoleMenus.HOME, opened);
+        opened.addEventHandler(WindowEvent.WINDOW_HIDDEN, event -> {
+            if (sectionStages.get(WindowsRoleMenus.HOME) == opened)
+                sectionStages.remove(WindowsRoleMenus.HOME);
+        });
     }
 
     private void pendingSection(String menuId) {

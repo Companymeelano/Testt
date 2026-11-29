@@ -18,6 +18,7 @@ import java.util.Map;
 /** Semantic, layered vector icons with a small bevel and shadow for the desktop UI. */
 public final class IconFactory {
     private static final Map<String, String> PATHS = Map.ofEntries(
+            Map.entry("home", "M3 11 12 3l9 8 M5 10v10h5v-6h4v6h5V10"),
             Map.entry("invoice", "M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z M14 3.5V8h4 M9 12h6 M9 15.5h6 M9 19h3"),
             Map.entry("box", "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z M4.5 7.5 12 12l7.5-4.5 M12 12v9"),
             Map.entry("users", "M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20 M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7 M17 11a3 3 0 1 0-.4-6 M17 14.5a4 4 0 0 1 4 4V20"),
@@ -43,6 +44,7 @@ public final class IconFactory {
     );
 
     private static final Map<String, Color> ACCENTS = Map.ofEntries(
+            Map.entry("home", Color.web("#d7a943")),
             Map.entry("invoice", Color.web("#d7a943")),
             Map.entry("box", Color.web("#42b79a")),
             Map.entry("users", Color.web("#589bd2")),

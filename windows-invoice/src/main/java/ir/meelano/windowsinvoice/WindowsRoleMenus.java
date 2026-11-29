@@ -16,6 +16,7 @@ import java.util.Map;
 public final class WindowsRoleMenus {
     private WindowsRoleMenus() { }
 
+    public static final String HOME = "home";
     public static final String INVOICE = "invoice";
     public static final String CUSTOMERS = "customers";
     public static final String CUSTOMER_CENTER = "customer_center";
@@ -48,6 +49,7 @@ public final class WindowsRoleMenus {
     private static final Map<String, Item> CATALOG = new LinkedHashMap<>();
 
     static {
+        CATALOG.put(HOME, new Item(HOME, "خانه", "نمای کلی گزارش‌های مجاز"));
         CATALOG.put(INVOICE, new Item(INVOICE, "ثبت فاکتور", "Ctrl+1 · شروع از مشتری"));
         CATALOG.put(CUSTOMERS, new Item(CUSTOMERS, "انتخاب مشتری", "Ctrl+F · جست‌وجوی مشتری"));
         CATALOG.put(CUSTOMER_CENTER, new Item(CUSTOMER_CENTER, "مرکز مشتریان", "F11 · فهرست و گردش حساب"));
@@ -99,6 +101,7 @@ public final class WindowsRoleMenus {
             Collections.addAll(out, INVOICE, CUSTOMERS, CUSTOMER_CENTER, PRODUCTS,
                     CASH, REPORTS, HANDOFF, CONNECTION);
         }
+        if (!out.contains(HOME)) out.add(0, HOME);
         if (!out.contains(CONNECTION)) out.add(CONNECTION);
         return Collections.unmodifiableList(out);
     }

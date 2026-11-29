@@ -1,5 +1,5 @@
 MEELANO Manager v36.52.0 (versionCode 86)
 Package: ir.meelano.manager.debug
-Build run: 46240571204
-Commit: 1049dba
-SHA-256: c6c8851028a5ed8ed06d27b1d9ec45a3b9ba80d9ad757a47ee2e4549691db65a
+Build run: 46240712025
+Commit: 28ed090
+SHA-256: cbaa2f5239fbe2726b4d015a9c247577f9096131bc8365abbb642eb0fb9b2813

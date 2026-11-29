@@ -17,3 +17,5 @@ Workflow `ios-build.yml` برای تست SwiftPM و ساخت و بررسی نم�
 ### ساخت توسعه‌ای روی macOS
 
 در macOS با Xcode پروژه `Meelano.xcodeproj` را باز کنید، scheme `MEELANO` و یک شبیه‌ساز iPhone با iOS 16 یا جدیدتر را انتخاب و Build/Run کنید. برای دستگاه واقعی باید در تنظیمات Signing & Capabilities تیم و شناسه یکتای مجاز خود را تنظیم کنید. این پروژه آزمایشی جایگزین آزمون رابط، بررسی داده، Archive و امضای معتبر نیست.
+
+آزمون تعاملی پیشنهادی در `UITests/DraftProtectionUITests.swift` وجود دارد، اما build آن در CI با خطای resolve ماژول موتور شکست خورده و هنوز اجرا نشده است. بنابراین محافظ پیش‌نویس تأییدشده نیست.

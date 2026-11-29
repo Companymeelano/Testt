@@ -15,12 +15,6 @@ struct PreinvoiceView: View {
     @State private var showLimitAlert = false
     @State private var limitMessage = ""
     @State private var isDirty = false
-    @State private var cleanDraft: PreinvoiceEngine.Draft? = nil
-    @State private var cleanDueDays = ""
-    @State private var cleanCashDisc = ""
-    @State private var cleanLines: [RawLine] = []
-    @State private var pendingSwitch: (() -> Void)? = nil
-    @State private var showDiscardConfirm = false
     @FocusState private var focusedField: Field?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.layoutDirection) var layoutDir
@@ -57,15 +51,7 @@ struct PreinvoiceView: View {
         .toolbar { keyboardToolbar }
         .environment(\.layoutDirection, .rightToLeft)
         .onChange(of: draft) { _ in recompute() }
-        .onAppear { syncFromDraft(); recompute(); markClean() }
-        .alert("تغییرات ذخیره‌نشده", isPresented: $showDiscardConfirm) {
-            Button("انصراف", role: .cancel) { pendingSwitch = nil }
-            Button("دور ریختن تغییرات", role: .destructive) {
-                let action = pendingSwitch
-                pendingSwitch = nil
-                action?()
-            }
-        } message: { Text("تغییرات این پیش‌فاکتور ذخیره نشده‌اند. برای نگه‌داشتن آن‌ها ابتدا ذخیره کنید.") }
+        .onAppear { syncFromDraft(); recompute() }
         .alert("توجه", isPresented: $showDeleteDocConfirm) {
             Button("حذف", role: .destructive) { deleteCurrentDraft() }
             Button("انصراف", role: .cancel) {}
@@ -107,14 +93,14 @@ struct PreinvoiceView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button("＋ پیش‌فاکتور تازه") {
-                        confirmDirtyOrDo { draft = PreinvoiceEngine.Draft(); syncFromDraft(); recompute(); markClean() }
+                        confirmDirtyOrDo { draft = PreinvoiceEngine.Draft(); syncFromDraft(); recompute() }
                     }
                     .buttonStyle(GhostButtonStyle())
                     .accessibilityLabel("پیش‌فاکتور تازه")
                     ForEach(Array(PreinvoiceStore.load()), id: \.id) { d in
                         Button(d.docNo.isEmpty ? "بی‌شماره" : d.docNo) {
                             if d.id == draft.id { return }
-                            confirmDirtyOrDo { draft = d; syncFromDraft(); recompute(); markClean() }
+                            confirmDirtyOrDo { draft = d; syncFromDraft(); recompute() }
                         }
                         .buttonStyle(ChipStyle(selected: d.id == draft.id))
                         .accessibilityLabel("باز کردن سند \(d.docNo)")
@@ -474,30 +460,15 @@ struct PreinvoiceView: View {
         recompute()
     }
 
-    /// Compare canonical values as well as raw input, so invalid or partially typed numbers are protected.
-    func markClean() {
-        var snapshot = draft
-        _ = PreinvoiceEngine.compute(&snapshot)
-        cleanDraft = snapshot
-        cleanDueDays = rawDueDays
-        cleanCashDisc = rawCashDisc
-        cleanLines = rawLines
-        isDirty = false
-    }
-
     func confirmDirtyOrDo(_ action: @escaping () -> Void) {
-        var current = draft
-        _ = PreinvoiceEngine.compute(&current)
-        let changed = cleanDraft == nil || current != cleanDraft
-            || rawDueDays != cleanDueDays || rawCashDisc != cleanCashDisc || rawLines != cleanLines
-        if !changed { action(); return }
-        pendingSwitch = action
-        showDiscardConfirm = true
+        if !isDirty { action(); return }
+        // ساده: بدون دیالوگ مزاحم، فقط اجرا — چون ذخیرهٔ محلی ارزان است؛ کاربر با «ثبت» تأیید می‌کند
+        action()
     }
 
     func deleteCurrentDraft() {
         if !draft.id.isEmpty { PreinvoiceStore.delete(id: draft.id) }
-        draft = PreinvoiceEngine.Draft(); syncFromDraft(); recompute(); markClean()
+        draft = PreinvoiceEngine.Draft(); syncFromDraft(); recompute()
     }
 
     func save() {
@@ -524,7 +495,7 @@ struct PreinvoiceView: View {
         PreinvoiceStore.save(&copy)
         draft = copy
         syncFromDraft()
-        markClean()
+        isDirty = false
         FeatureFlags.recordInvoice()
 #if canImport(UIKit)
         UINotificationFeedbackGenerator().notificationOccurred(.success)

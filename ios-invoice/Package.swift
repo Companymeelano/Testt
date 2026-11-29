@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
         .library(name: "MeelanoPreinvoice", targets: ["MeelanoPreinvoice"]),
+        .library(name: "MeelanoApp", targets: ["MeelanoApp"]),
     ],
     targets: [
         .target(name: "MeelanoPreinvoice", path: "Sources/MeelanoPreinvoice"),

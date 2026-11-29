@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -736,3 +737,5 @@ extension Color {
     static let danger = Color(red: 0.71, green: 0.26, blue: 0.29)
     static let success = Color(red: 0.18, green: 0.49, blue: 0.36)
 }
+
+#endif

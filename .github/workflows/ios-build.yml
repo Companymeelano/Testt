@@ -55,14 +55,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app || sudo xcode-select -s /Applications/Xcode_15.4.app || true
-      - name: Build SwiftPM package (not an iOS app or IPA)
+      - name: Compile iOS SwiftPM UI for simulator (not an app or IPA)
         run: |
+          set -o pipefail
           cd ios-invoice
-          # SwiftPM build is not an iOS application build; for a real IPA create
-          # Meelano.xcodeproj (Xcode → New Project → App → SwiftUI, bundle id ir.meelano.preinvoice)
-          # and point its sources to Sources/MeelanoPreinvoice + Sources/MeelanoApp.
-          swift build -c release
-          echo "SwiftPM build OK — open ios-invoice in Xcode and Archive for a signed IPA."
+          xcodebuild -scheme MeelanoApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/ios-build.log
+      - name: Summarize iOS build errors
+        if: failure()
+        run: |
+          grep -E -m 15 'error:|fatal error:' /tmp/ios-build.log | while IFS= read -r line; do
+            line=${line//'%'/'%25'}
+            echo "::error::$line"
+          done || true
+      - name: Upload iOS build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-compile-log
+          path: /tmp/ios-build.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload iOS sources (not an IPA)
         if: always()
         uses: actions/upload-artifact@v4

@@ -13,7 +13,7 @@ public enum PreinvoiceEngine {
         case invoicePercent = "INVOICE_PERCENT" // درصد کل فاکتور
         case promoPercent = "PROMO_PERCENT"     // کد تخفیف با سقف
 
-        var fa: String {
+        public var fa: String {
             switch self {
             case .rowPercent: return "درصد ردیف"
             case .rowPerUnit: return "ریالی هر واحد"
@@ -26,10 +26,14 @@ public enum PreinvoiceEngine {
     }
 
     public struct Disc: Codable, Equatable {
-        var type: DiscType
-        var v1: Double  // درصد یا مبلغ هر واحد
-        var v2: Double  // سقف ریالی (PROMO)
-        var spec: String // پله‌ها یا نام کد
+        public var type: DiscType
+        public var v1: Double  // درصد یا مبلغ هر واحد
+        public var v2: Double  // سقف ریالی (PROMO)
+        public var spec: String // پله‌ها یا نام کد
+
+        public init(type: DiscType, v1: Double, v2: Double, spec: String) {
+            self.type = type; self.v1 = v1; self.v2 = v2; self.spec = spec
+        }
 
         func pack() -> String {
             "\(type.rawValue):\(String(format: "%.2f", v1)):\(String(format: "%.2f", v2)):\(spec.replacingOccurrences(of: ",", with: "~"))"
@@ -43,19 +47,26 @@ public enum PreinvoiceEngine {
     }
 
     public struct Line: Codable, Equatable {
-        var code: String = ""
-        var name: String = ""
-        var unit: String = "عدد"
-        var qty: Double = 0
-        var price: Double = 0        // قیمت واحد خرید (ریال)
-        var refPrice: Double = 0     // قیمت مرجع برای اختلاف
-        var taxPct: Double = 10
-        var dutyPct: Double = 0
-        var discs: [Disc] = []
+        public init(code: String = "", name: String = "", unit: String = "عدد",
+                    qty: Double = 0, price: Double = 0, refPrice: Double = 0,
+                    taxPct: Double = 10, dutyPct: Double = 0, discs: [Disc] = []) {
+            self.code = code; self.name = name; self.unit = unit; self.qty = qty
+            self.price = price; self.refPrice = refPrice; self.taxPct = taxPct
+            self.dutyPct = dutyPct; self.discs = discs
+        }
+        public var code: String = ""
+        public var name: String = ""
+        public var unit: String = "عدد"
+        public var qty: Double = 0
+        public var price: Double = 0        // قیمت واحد خرید (ریال)
+        public var refPrice: Double = 0     // قیمت مرجع برای اختلاف
+        public var taxPct: Double = 10
+        public var dutyPct: Double = 0
+        public var discs: [Disc] = []
         // محاسبات (پس از compute):
-        var gross: Double = 0, rowDisc: Double = 0, invDisc: Double = 0
-        var net: Double = 0, taxAmt: Double = 0, dutyAmt: Double = 0
-        var total: Double = 0, diffAmt: Double = 0, diffPct: Double = 0
+        public var gross: Double = 0, rowDisc: Double = 0, invDisc: Double = 0
+        public var net: Double = 0, taxAmt: Double = 0, dutyAmt: Double = 0
+        public var total: Double = 0, diffAmt: Double = 0, diffPct: Double = 0
     }
 
     public static let taxAdd = "add"
@@ -63,26 +74,28 @@ public enum PreinvoiceEngine {
     public static let roundings = ["none", "rial", "toman", "hundred", "thousand"]
 
     public struct Draft: Codable, Equatable {
-        var id: String = ""
-        var docNo: String = ""
-        var dateTs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
-        var dueDays: Int = 0
-        var taxMode: String = taxAdd
-        var rounding: String = "none"
-        var cashDiscPct: Double = 0
-        var supplierName: String = "", supplierCode: String = "", supplierNatId: String = ""
-        var supplierPhone: String = "", supplierAddress: String = ""
-        var buyerName: String = "", buyerCode: String = ""
-        var note: String = "", status: String = "draft", savedBy: String = ""
-        var savedAt: Int64 = 0
-        var lines: [Line] = []
+        public init() {}
+        public var id: String = ""
+        public var docNo: String = ""
+        public var dateTs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        public var dueDays: Int = 0
+        public var taxMode: String = taxAdd
+        public var rounding: String = "none"
+        public var cashDiscPct: Double = 0
+        public var supplierName: String = "", supplierCode: String = "", supplierNatId: String = ""
+        public var supplierPhone: String = "", supplierAddress: String = ""
+        public var buyerName: String = "", buyerCode: String = ""
+        public var note: String = "", status: String = "draft", savedBy: String = ""
+        public var savedAt: Int64 = 0
+        public var lines: [Line] = []
     }
 
     public struct Totals {
-        var goods: Double = 0, rowDisc: Double = 0, invDisc: Double = 0
-        var discSum: Double = 0, discPct: Double = 0
-        var tax: Double = 0, duty: Double = 0, grand: Double = 0
-        var cashDisc: Double = 0, payable: Double = 0, diff: Double = 0
+        public init() {}
+        public var goods: Double = 0, rowDisc: Double = 0, invDisc: Double = 0
+        public var discSum: Double = 0, discPct: Double = 0
+        public var tax: Double = 0, duty: Double = 0, grand: Double = 0
+        public var cashDisc: Double = 0, payable: Double = 0, diff: Double = 0
     }
 
     // MARK: - گردکردن

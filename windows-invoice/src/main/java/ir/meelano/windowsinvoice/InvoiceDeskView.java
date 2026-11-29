@@ -84,6 +84,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     private final ListView<Product> productList = new ListView<>();
     private final TableView<Row> invoiceTable = new TableView<>(rows);
     private ScrollPane bodyScroll;
+    private boolean viewClosed;
     private long customerSearchVersion;
     private long productSearchVersion;
     private final TextField dateField = new TextField(PersianDate.today());
@@ -951,7 +952,8 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         customerList.getItems().clear();
         customerList.getSelectionModel().clearSelection();
         setCustomerResultsVisible(false);
-        runAsync("در حال جست‌وجوی مشتری…", () -> gateway.searchCustomers(query), results -> {
+        runAsync("در حال جست‌وجوی مشتری…", () -> gateway.searchCustomers(query),
+                () -> LatestSearch.isCurrent(requestVersion, customerSearchVersion, query, customerSearch.getText()), results -> {
             if (requestVersion != customerSearchVersion || !query.equals(customerSearch.getText().trim())) return;
             customerList.getItems().setAll(results);
             if (results.isEmpty()) {
@@ -988,7 +990,8 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         productList.getItems().clear();
         productList.getSelectionModel().clearSelection();
         setProductResultsVisible(false);
-        runAsync("در حال جست‌وجوی کالا و نرخ آتیران…", () -> gateway.searchProducts(query), results -> {
+        runAsync("در حال جست‌وجوی کالا و نرخ آتیران…", () -> gateway.searchProducts(query),
+                () -> LatestSearch.isCurrent(requestVersion, productSearchVersion, query, productSearch.getText()), results -> {
             if (requestVersion != productSearchVersion || !query.equals(productSearch.getText().trim())) return;
             productList.getItems().setAll(results);
             if (results.isEmpty()) {
@@ -1545,17 +1548,23 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     }
 
     private <T> void runAsync(String pending, Callable<T> work, Consumer<T> success) {
+        runAsync(pending, work, () -> true, success);
+    }
+
+    private <T> void runAsync(String pending, Callable<T> work, java.util.function.BooleanSupplier isCurrent, Consumer<T> success) {
         setMessage(pending, false);
         io.submit(() -> {
             try {
                 T result = work.call();
                 Platform.runLater(() -> {
+                    if (viewClosed || !isCurrent.getAsBoolean()) return;
                     success.accept(result);
                     updateConnectionBadge();
                 });
             } catch (Exception ex) {
                 String safe = safeMessage(ex);
                 Platform.runLater(() -> {
+                    if (viewClosed || !isCurrent.getAsBoolean()) return;
                     setMessage(safe, true);
                     updateConnectionBadge();
                 });
@@ -1789,6 +1798,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
     }
 
     @Override public void close() {
+        viewClosed = true;
         if (customerCenterStage != null && customerCenterStage.isShowing()) customerCenterStage.close();
         customerCenterStage = null;
         for (Stage section : new ArrayList<>(sectionStages.values())) {

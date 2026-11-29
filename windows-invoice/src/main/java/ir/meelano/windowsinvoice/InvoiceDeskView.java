@@ -188,7 +188,7 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
                 this::showConnectionHelp, "راهنمای اتصال و تنظیمات"));
         sidebar.getChildren().add(navButton("info", "درباره سازنده", false,
                 this::showDeveloperInfo, "اطلاعات سازنده و راه‌های ارتباط"));
-        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۳");
+        Label version = new Label("نسخهٔ دسکتاپ · ۱.۰.۴");
         version.getStyleClass().add("sidebar-footnote");
         VBox.setMargin(version, new Insets(10, 9, 0, 0));
         sidebar.getChildren().add(version);
@@ -256,18 +256,21 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
         switch (menuId == null ? "" : menuId) {
             case WindowsRoleMenus.HOME: return "home";
             case WindowsRoleMenus.INVOICE: return "invoice";
-            case WindowsRoleMenus.CUSTOMERS: return "users";
+            case WindowsRoleMenus.CUSTOMERS: return "customer";
             case WindowsRoleMenus.CUSTOMER_CENTER: return "users";
             case WindowsRoleMenus.PRODUCTS: return "box";
-            case WindowsRoleMenus.STOCK_LEDGER: return "box";
-            case WindowsRoleMenus.CASH: return "cart";
-            case WindowsRoleMenus.CHEQUES: return "invoice";
-            case WindowsRoleMenus.REPORTS: return "invoice";
-            case WindowsRoleMenus.PROFIT: return "invoice";
-            case WindowsRoleMenus.PRODUCTION: return "box";
+            case WindowsRoleMenus.STOCK_LEDGER: return "warehouse";
+            case WindowsRoleMenus.STOCK_ALERTS: return "stock-alert";
+            case WindowsRoleMenus.CASH: return "wallet";
+            case WindowsRoleMenus.CHEQUES: return "cheque";
+            case WindowsRoleMenus.CHEQUE_DUES: return "dues";
+            case WindowsRoleMenus.PREINVOICE: return "note";
+            case WindowsRoleMenus.REPORTS: return "reports";
+            case WindowsRoleMenus.PROFIT: return "profit";
+            case WindowsRoleMenus.PRODUCTION: return "production";
             case WindowsRoleMenus.PERSONNEL: return "users";
-            case WindowsRoleMenus.USERS: return "settings";
-            case WindowsRoleMenus.MOADIAN: return "invoice";
+            case WindowsRoleMenus.USERS: return "access";
+            case WindowsRoleMenus.MOADIAN: return "tax";
             case WindowsRoleMenus.HANDOFF: return "print";
             case WindowsRoleMenus.CONNECTION: return "settings";
             default: return "settings";
@@ -286,9 +289,32 @@ public final class InvoiceDeskView extends BorderPane implements AutoCloseable {
             case WindowsRoleMenus.CUSTOMERS: focusCustomerSearch(); break;
             case WindowsRoleMenus.CUSTOMER_CENTER: openCustomerCenter(); break;
             case WindowsRoleMenus.PRODUCTS: focusProductSearch(); break;
+            case WindowsRoleMenus.STOCK_ALERTS: openReportShortcut(menuId, WindowsRoleMenus.STOCK_LEDGER, "alerts"); break;
+            case WindowsRoleMenus.CHEQUE_DUES: openReportShortcut(menuId, WindowsRoleMenus.CHEQUES, "due"); break;
             case WindowsRoleMenus.HANDOFF: showPrintPreview(); break;
             case WindowsRoleMenus.CONNECTION: openConnectionSetup(); break;
             default: openSection(menuId); break;
+        }
+    }
+
+    /** Shortcut menus inherit the same role checks as the underlying read-only report. */
+    private void openReportShortcut(String menuId, String section, String variant) {
+        if (getScene() == null || !WindowsRoleMenus.allows(role, menuId)
+                || !WindowsRoleMenus.allows(role, section)) return;
+        Stage existing = sectionStages.get(menuId);
+        if (existing != null && existing.isShowing()) {
+            existing.toFront();
+            existing.requestFocus();
+            return;
+        }
+        try {
+            Stage opened = ManagerSectionView.open(getScene().getWindow(), gateway, section, role, variant, "", "");
+            sectionStages.put(menuId, opened);
+            opened.addEventHandler(WindowEvent.WINDOW_HIDDEN, event -> {
+                if (sectionStages.get(menuId) == opened) sectionStages.remove(menuId);
+            });
+        } catch (RuntimeException ex) {
+            setMessage("باز کردن این گزارش ممکن نشد؛ دوباره تلاش کنید.", true);
         }
     }
 

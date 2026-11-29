@@ -124,7 +124,7 @@ jobs:
           }
           & $iscc 'windows-invoice/installer/MEELANO.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-          $installer = Get-Item 'windows-invoice/build/installer/MEELANO-Setup-1.0.3.exe'
+          $installer = Get-Item 'windows-invoice/build/installer/MEELANO-Setup-1.0.4.exe'
           if ($installer.Length -le 0) { throw 'The Windows installer .exe was not created.' }
           Get-FileHash -Path $installer.FullName -Algorithm SHA256 | Format-List
 
@@ -133,7 +133,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $target = Join-Path $env:RUNNER_TEMP 'meelano-install-check'
-          $installer = (Resolve-Path 'windows-invoice/build/installer/MEELANO-Setup-1.0.3.exe').Path
+          $installer = (Resolve-Path 'windows-invoice/build/installer/MEELANO-Setup-1.0.4.exe').Path
           $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"")
           $process = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer exit code: $($process.ExitCode)" }
@@ -148,6 +148,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: meelano-windows-invoice
-          path: windows-invoice/build/installer/MEELANO-Setup-1.0.3.exe
+          path: windows-invoice/build/installer/MEELANO-Setup-1.0.4.exe
           if-no-files-found: error
           retention-days: 14

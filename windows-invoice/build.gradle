@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'ir.meelano'
-version = '1.0.3'
+version = '1.0.4'
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(17) }
@@ -58,7 +58,7 @@ jlink {
         imageName = 'MEELANO-Factor'
         installerName = 'MEELANO-Factor'
         installerType = 'exe'
-        appVersion = '1.0.3'
+        appVersion = '1.0.4'
         vendor = 'MEELANO'
         icon = 'src/main/resources/icons/meelano-invoice.ico'
         installerOptions = ['--win-per-user-install', '--win-dir-chooser', '--win-menu', '--win-shortcut']

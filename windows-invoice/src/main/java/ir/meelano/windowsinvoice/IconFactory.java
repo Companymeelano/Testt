@@ -19,6 +19,15 @@ import java.util.Map;
 public final class IconFactory {
     private static final Map<String, String> PATHS = Map.ofEntries(
             Map.entry("info", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 11v6 M12 7h.01"),
+            Map.entry("customer", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"),
+            Map.entry("stock-alert", "M3 7 12 3l9 4v9l-9 5-9-5V7 M3 7l9 5 9-5 M12 12v4 M12 18h.01"),
+            Map.entry("cheque", "M3 5h18v14H3z M6 9h8 M6 12h5 M16 14l2 2 3-4"),
+            Map.entry("dues", "M5 4h14v17H5z M8 2v4 M16 2v4 M5 9h14 M8 14l2 2 5-5"),
+            Map.entry("reports", "M4 3h16v18H4z M7 17v-4 M12 17V8 M17 17v-6"),
+            Map.entry("profit", "M3 20h18 M5 17l4-5 4 3 6-8 M15 7h4v4"),
+            Map.entry("production", "M3 20V9l5 3V9l5 3V5h4l1 7h3v8H3z M6 17h2 M11 17h2 M16 17h2"),
+            Map.entry("access", "M12 3 20 6v6c0 4-3 7-8 9-5-2-8-5-8-9V6l8-3 M9 12l2 2 4-4"),
+            Map.entry("tax", "M5 3h14v18H5z M8 7h8 M8 11h3 M14 11h2 M8 15h3 M14 15h2"),
             Map.entry("home", "M3 11 12 3l9 8 M5 10v10h5v-6h4v6h5V10"),
             Map.entry("invoice", "M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z M14 3.5V8h4 M9 12h6 M9 15.5h6 M9 19h3"),
             Map.entry("box", "m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z M4.5 7.5 12 12l7.5-4.5 M12 12v9"),
@@ -44,39 +53,19 @@ public final class IconFactory {
             Map.entry("money", "M4 7c0-2 3-3 8-3s8 1 8 3-3 3-8 3-8-1-8-3Z M4 7v5c0 2 3 3 8 3 M20 7v5 M4 12v5c0 2 3 3 8 3 M12 20c5 0 8-1 8-3v-5 M12 15c5 0 8-1 8-3")
     );
 
-    private static final Map<String, Color> ACCENTS = Map.ofEntries(
-            Map.entry("home", Color.web("#d7a943")),
-            Map.entry("invoice", Color.web("#d7a943")),
-            Map.entry("box", Color.web("#42b79a")),
-            Map.entry("users", Color.web("#589bd2")),
-            Map.entry("search", Color.web("#8b79d0")),
-            Map.entry("barcode", Color.web("#34aabf")),
-            Map.entry("cart", Color.web("#dd8058")),
-            Map.entry("chart", Color.web("#329c7a")),
-            Map.entry("print", Color.web("#658fc8")),
-            Map.entry("plus", Color.web("#d5a640")),
-            Map.entry("trash", Color.web("#cf5e59")),
-            Map.entry("check", Color.web("#45a66c")),
-            Map.entry("refresh", Color.web("#51a8ae")),
-            Map.entry("settings", Color.web("#8a9a91")),
-            Map.entry("calendar", Color.web("#738bd0")),
-            Map.entry("note", Color.web("#7d8eae")),
-            Map.entry("discount", Color.web("#ca8051")),
-            Map.entry("truck", Color.web("#4a9cb2")),
-            Map.entry("percent", Color.web("#b186ce")),
-            Map.entry("clock", Color.web("#7e91ab")),
-            Map.entry("warehouse", Color.web("#4e9b7b")),
-            Map.entry("wallet", Color.web("#d1a53d")),
-            Map.entry("money", Color.web("#39a77e"))
-    );
+    // Emerald-and-gold metalwork shared by all semantic icons, independent of section.
+    private static final Color METAL = Color.web("#9b7424");
+    private static final Color GOLD_LIGHT = Color.web("#f5d987");
+    private static final Color GOLD_DARK = Color.web("#86641c");
 
     private IconFactory() { }
 
     /** Builds a crisp vector glyph with an offset extrusion, metallic face gradient and soft cast shadow. */
     public static Node icon(String key, double size, Color requestedColor) {
         String content = PATHS.getOrDefault(key, PATHS.get("invoice"));
-        Color accent = ACCENTS.getOrDefault(key, Color.web("#6d9b7c"));
-        Color face = requestedColor == null ? accent : requestedColor.interpolate(accent.brighter(), 0.28);
+        Color accent = METAL;
+        // Pale glyphs remain readable on the dark dock; dark gold is used on ivory controls.
+        Color face = requestedColor != null && requestedColor.getBrightness() > 0.72 ? GOLD_LIGHT : GOLD_DARK;
         LinearGradient bevel = new LinearGradient(0, 0, 1, 1, true, CycleMethod.NO_CYCLE,
                 new Stop(0, face.brighter()),
                 new Stop(0.48, face),

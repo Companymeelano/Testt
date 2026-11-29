@@ -369,3 +369,34 @@
 .section-note { -fx-text-fill: #7b6a3d; -fx-font-size: 10px; }
 .customer-center-root .section-filter-bar .combo-box-base,
 .customer-center-root .section-filter-bar .text-field { -fx-pref-height: 32px; }
+
+/* MEELANO signature: emerald lacquer, champagne-gold edges and warm ivory content. */
+.sidebar, .sidebar-scroll, .sidebar-scroll > .viewport {
+    -fx-background-color: linear-gradient(to bottom, #07382d, #082a22 58%, #041b17);
+}
+.sidebar { -fx-border-color: transparent #a77d2b transparent transparent; }
+.nav-button:hover { -fx-background-color: rgba(215, 174, 86, .15); }
+.nav-button-active {
+    -fx-background-color: linear-gradient(to right, rgba(216,180,96,.32), rgba(142,100,31,.13));
+    -fx-border-color: #dbb861;
+    -fx-text-fill: #fff2c9;
+}
+.customer-center-root, .app-root, .main-panel, .page-header {
+    -fx-background-color: linear-gradient(to bottom, #faf7ed, #f5f1e4 50%, #f0ead9);
+}
+.customer-pane, .summary-card, .section-kpi {
+    -fx-border-color: #d5bd79;
+    -fx-background-color: linear-gradient(to bottom, #fffdf5, #fbf7e9);
+}
+.customer-title, .page-title, .summary-title, .customer-section-title {
+    -fx-text-fill: #123f2e;
+}
+.primary-button, .submit-button {
+    -fx-background-color: linear-gradient(to bottom, #165b43, #0a3b2d 58%, #062b22);
+    -fx-text-fill: #fff6da;
+}
+.secondary-button {
+    -fx-border-color: #c6a85f;
+    -fx-text-fill: #12432f;
+    -fx-background-color: linear-gradient(to bottom, #fffdf5, #f5edda);
+}

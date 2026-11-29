@@ -110,4 +110,13 @@ class WindowsRoleMenusTest {
         assertTrue(WindowsRoleMenus.allows("warehouse", WindowsRoleMenus.PREINVOICE));
         assertFalse(WindowsRoleMenus.allows("visitor", WindowsRoleMenus.PREINVOICE));
     }
+    @Test void shortcutReportsInheritTheUnderlyingPermissions() {
+        assertTrue(WindowsRoleMenus.allows("admin", WindowsRoleMenus.CHEQUE_DUES));
+        assertTrue(WindowsRoleMenus.allows("accountant", WindowsRoleMenus.CHEQUE_DUES));
+        assertFalse(WindowsRoleMenus.allows("warehouse", WindowsRoleMenus.CHEQUE_DUES));
+        assertTrue(WindowsRoleMenus.allows("warehouse", WindowsRoleMenus.STOCK_ALERTS));
+        assertFalse(WindowsRoleMenus.allows("accountant", WindowsRoleMenus.STOCK_ALERTS));
+        assertEquals("due", SectionCatalog.spec(WindowsRoleMenus.CHEQUES, "due").id());
+        assertEquals("alerts", SectionCatalog.spec(WindowsRoleMenus.STOCK_LEDGER, "alerts").id());
+    }
 }

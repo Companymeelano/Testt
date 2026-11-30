@@ -145,25 +145,31 @@ jobs:
           $app = Start-Process -FilePath (Join-Path $target 'MEELANO-Factor.exe') -PassThru
           try {
             $windowFound = $false
+            $childIds = @()
             for ($i = 0; $i -lt 90; $i++) {
               Start-Sleep -Seconds 1
               $app.Refresh()
-              if ($app.HasExited) { throw "Application exited before showing a window (exit $($app.ExitCode))." }
-              if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $windowFound = $true; break }
+              $childIds = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Select-Object -ExpandProperty ProcessId)
+              $candidates = @($app.Id) + $childIds
+              foreach ($candidateId in $candidates) {
+                $candidate = Get-Process -Id $candidateId -ErrorAction SilentlyContinue
+                if ($null -ne $candidate) {
+                  $candidate.Refresh()
+                  if ($candidate.MainWindowHandle -ne [IntPtr]::Zero) { $windowFound = $true; break }
+                }
+              }
+              if ($windowFound) { break }
+              if ($app.HasExited -and $childIds.Count -eq 0) { throw "Application exited before showing a window (exit $($app.ExitCode))." }
             }
             if (!$windowFound) {
               $related = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $app.Id -or $_.ParentProcessId -eq $app.Id } | ForEach-Object { "name=$($_.Name) pid=$($_.ProcessId) parent=$($_.ParentProcessId)" }) -join '; '
               Write-Output "::notice title=Windows process details::$related"
-              $threadDump = @(& jcmd $app.Id Thread.print 2>&1)
-              $dumpText = ($threadDump | Select-Object -First 35) -join "`n"
-              if ($dumpText.Length -gt 3500) { $dumpText = $dumpText.Substring(0, 3500) }
-              $dumpText = $dumpText.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
-              Write-Output "::notice title=Windows Java diagnostic::$dumpText"
-              throw 'No application window appeared within 90 seconds.'
+              throw 'No application window appeared within 90 seconds for launcher or child.'
             }
             Write-Output 'Installed application showed a window on the CI runner.'
           } finally {
-            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+            foreach ($childId in $childIds) { Stop-Process -Id $childId -Force -ErrorAction SilentlyContinue }
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
             $app.WaitForExit()
           }
           $uninstaller = Join-Path $target 'unins000.exe'

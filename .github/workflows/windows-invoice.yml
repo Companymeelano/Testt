@@ -134,6 +134,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          try {
           $target = Join-Path $env:RUNNER_TEMP 'meelano-install-check'
           $installer = (Resolve-Path 'windows-invoice/build/installer/MEELANO-Setup-1.0.9.exe').Path
           $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"")
@@ -161,11 +162,17 @@ jobs:
           $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Uninstaller exit code: $($process.ExitCode)" }
           if (Test-Path (Join-Path $target 'MEELANO-Factor.exe')) { throw 'Uninstall left the application executable behind.' }
+          } catch {
+            $message = $_.Exception.Message.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error title=Windows install/launch smoke failure::$message"
+            throw
+          }
 
       - name: Upload Windows installer
+        if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
           name: meelano-windows-invoice
           path: windows-invoice/build/installer/MEELANO-Setup-x64.exe
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14

@@ -126,7 +126,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
           $installer = Get-Item 'windows-invoice/build/installer/MEELANO-Setup-1.0.9.exe'
           if ($installer.Length -le 0) { throw 'The Windows installer .exe was not created.' }
-          Get-FileHash -Path $installer.FullName -Algorithm SHA256 | Format-List
+          $hash = (Get-FileHash -Path $installer.FullName -Algorithm SHA256).Hash
+          Copy-Item $installer.FullName 'windows-invoice/build/installer/MEELANO-Setup-x64.exe'
+          Write-Output "::notice title=Windows installer SHA256::$hash"
 
       - name: Smoke-test install and uninstall on Windows
         shell: pwsh
@@ -138,6 +140,22 @@ jobs:
           $process = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer exit code: $($process.ExitCode)" }
           if (!(Test-Path (Join-Path $target 'MEELANO-Factor.exe'))) { throw 'Installed application is missing.' }
+          # Launch only in the CI runner's isolated Windows account. No live DB is configured.
+          $app = Start-Process -FilePath (Join-Path $target 'MEELANO-Factor.exe') -PassThru
+          try {
+            $windowFound = $false
+            for ($i = 0; $i -lt 90; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Application exited before showing a window (exit $($app.ExitCode))." }
+              if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $windowFound = $true; break }
+            }
+            if (!$windowFound) { throw 'No application window appeared within 90 seconds.' }
+            Write-Output 'Installed application showed a window on the CI runner.'
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+            $app.WaitForExit()
+          }
           $uninstaller = Join-Path $target 'unins000.exe'
           if (!(Test-Path $uninstaller)) { throw 'Uninstaller is missing.' }
           $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
@@ -148,6 +166,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.1
         with:
           name: meelano-windows-invoice
-          path: windows-invoice/build/installer/MEELANO-Setup-1.0.9.exe
+          path: windows-invoice/build/installer/MEELANO-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14

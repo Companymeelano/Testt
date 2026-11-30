@@ -45,6 +45,19 @@ class PaymentRemindersTest {
         assertThrows(IOException.class, () -> store.save(b));
         assertTrue(Files.readString(file).contains("invalid"));
     }
+    @Test void malformedEncodedTextIsNeverSilentlyOverwritten() throws Exception {
+        Path file = dir.resolve("invalid-utf8.txt");
+        var store = new PaymentReminders.Store(file);
+        var entry = item("نمونه", "1405/01/01", PaymentReminders.Priority.NORMAL);
+        // /w== is valid Base64 but not a valid UTF-8 string.
+        String corrupt = "MEELANO-PAYMENT-REMINDERS-1\n" + entry.id()
+                + "|/w==||1405/01/01|NORMAL|1000|0|0|\n";
+        Files.writeString(file, corrupt);
+        assertThrows(IOException.class, store::load);
+        assertThrows(IOException.class, () -> store.save(entry));
+        assertThrows(IOException.class, () -> store.delete(entry.id()));
+        assertEquals(corrupt, Files.readString(file));
+    }
     @Test void menuIsLimitedToFinanceRoles() {
         assertTrue(WindowsRoleMenus.allows("admin", WindowsRoleMenus.PAYMENT_REMINDERS));
         assertTrue(WindowsRoleMenus.allows("accountant", WindowsRoleMenus.PAYMENT_REMINDERS));

@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -129,6 +132,16 @@ final class PaymentReminders {
             } finally { Files.deleteIfExists(temp); }
         }
         private static String encode(String s) { return Base64.getEncoder().encodeToString(s.getBytes(StandardCharsets.UTF_8)); }
-        private static String decode(String s) { return new String(Base64.getDecoder().decode(s), StandardCharsets.UTF_8); }
+        private static String decode(String s) {
+            try {
+                // Never silently replace invalid bytes and later overwrite a damaged reminder file.
+                return StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(Base64.getDecoder().decode(s))).toString();
+            } catch (CharacterCodingException e) {
+                throw new IllegalArgumentException("Invalid UTF-8 in reminder file", e);
+            }
+        }
     }
 }

@@ -1,0 +1,65 @@
+name: Visitor Android debug build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/visitor-build.yml'
+permissions:
+  contents: read
+jobs:
+  visitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Unit tests and debug APK
+        run: |
+          set -o pipefail
+          gradle testVisitorDebugUnitTest assembleVisitorDebug --no-daemon --stacktrace 2>&1 | tee visitor-build.log
+      - name: Verify APK identity and signature
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/visitor/debug/app-visitor-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" | tee visitor-identity.txt
+          grep -F "package: name='ir.meelano.android.debug'" visitor-identity.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > visitor-signature.txt
+          grep -q 'Verifies' visitor-signature.txt
+          HASH=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "::notice title=Visitor debug APK SHA256::$HASH"
+          mkdir -p visitor-delivery
+          cp "$APK" visitor-delivery/MEELANO-Visitor-debug.apk
+          cp visitor-identity.txt visitor-signature.txt visitor-delivery/
+          printf '%s  MEELANO-Visitor-debug.apk\n' "$HASH" > visitor-delivery/SHA256SUMS.txt
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: meelano-visitor-debug
+          path: visitor-delivery/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visitor-build-diagnostics
+          path: |
+            visitor-build.log
+            app/build/test-results/testVisitorDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -26,7 +26,7 @@ jobs:
         working-directory: sales-manager
         run: |
           set -o pipefail
-          gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace 2>&1 | tee preview-build.log
+          gradle testDebugUnitTest assembleDebug --no-daemon --stacktrace 2>&1 | tee preview-build.log || { grep -E -A 5 'error:|What went wrong:|Could not resolve|FAILED' preview-build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
       - name: Verify preview identity and connection permission
         run: |
           set -euo pipefail

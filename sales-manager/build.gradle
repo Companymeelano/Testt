@@ -1,0 +1,9 @@
+plugins { id 'com.android.application' version '8.10.1' }
+android {
+    namespace 'ir.meelano.salesmanager'
+    compileSdk 36
+    defaultConfig { applicationId 'ir.meelano.salesmanager.preview'; minSdk 26; targetSdk 36; versionCode 1; versionName '0.1-preview' }
+    buildTypes { debug { applicationIdSuffix '.debug' }; release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }

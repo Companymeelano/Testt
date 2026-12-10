@@ -1,5 +1,5 @@
 MEELANO License Seller v1.9.1 (versionCode 11)
 Package: ir.meelano.admin.debug
-Build run: 48572969149
-Commit: 296f1de
-SHA-256: 55aff19ce38793ff4ca81c66adca8ef4fea5af48308852e04a795bfd66f38310
+Build run: 48574769288
+Commit: 013a7b9
+SHA-256: 748fdb23c1061b71c8651d26a7c6cd45aea9cc241ca163a024115eb27e5cd3ed

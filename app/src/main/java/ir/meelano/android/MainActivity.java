@@ -14311,7 +14311,7 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         int accent = navAccent("visitor_more");
         LinearLayout hero = card(); hero.setBackground(themedSectionBg("visitor_more", 32));
-        hero.addView(visitorSectionTitle("جعبه ابزار ویزیتور", "☰", accent), new LinearLayout.LayoutParams(-1, -2));
+        hero.addView(visitorDashboardTitle("جعبه ابزار ویزیتور", "☰", accent, "dock_more"), new LinearLayout.LayoutParams(-1, -2));
         hero.addView(text("همهٔ ابزارها در یک جا.", 10.6f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.setMargins(0, dp(14), 0, dp(12)); content.addView(hero, hp);
 
@@ -14372,9 +14372,32 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean useVisitorMoreArtwork() {
+        return isStandaloneVisitor() && "visitor_more".equals(activePage);
+    }
+
+    private int visitorMoreArtwork(String title) {
+        if (!useVisitorMoreArtwork()) return 0;
+        String name = null;
+        if ("گزارش‌ها".equals(title) || "گزارش‌ها و پیش‌فاکتور".equals(title)) name = "tool_reports";
+        else if ("پیش‌فاکتورهای من".equals(title) || "گزارش PDF".equals(title) || "پیش‌نویس‌ها".equals(title) || "دریافت و وصول".equals(title) || "دریافت وجه / پیش‌دریافت".equals(title)) name = "tool_invoice";
+        else if ("پایان روز".equals(title) || "حضور".equals(title)) name = "tool_time";
+        else if ("مسیر امروز".equals(title)) name = "tool_route";
+        else if ("صف آفلاین".equals(title)) name = "tool_sync";
+        else if ("مشتریان".equals(title) || "انتخاب مشتری".equals(title) || "مشتری و کالا".equals(title)) name = "tool_customer";
+        else if ("کالا".equals(title)) name = "dock_products";
+        else if ("کدخوان".equals(title)) name = "tool_search";
+        else if ("گفتگو".equals(title)) name = "tool_chat";
+        else if ("تنظیمات".equals(title) || "ابزارهای کمکی".equals(title)) name = "tool_settings";
+        else if ("تحویل بار".equals(title)) name = "tool_delivery";
+        return name == null ? 0 : getResources().getIdentifier(name, "drawable", getPackageName());
+    }
+
     private void addVisitorMoreGroup(String title, String sub, VisitorToolSpec[] tools) {
         LinearLayout c = card(); c.setBackground(themedSectionBg("visitor_more", 28));
-        c.addView(text(title, 15.2f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+        int groupArtwork = visitorMoreArtwork(title);
+        if (groupArtwork != 0) c.addView(visitorDashboardTitle(title, "◆", GOLD, getResources().getResourceEntryName(groupArtwork)), new LinearLayout.LayoutParams(-1, -2));
+        else c.addView(text(title, 15.2f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text(sub, 10.0f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout row = null;
         int visible = 0;
@@ -14395,12 +14418,23 @@ public class MainActivity extends Activity {
         LinearLayout tile = new LinearLayout(this); tile.setOrientation(LinearLayout.HORIZONTAL); tile.setGravity(Gravity.CENTER_VERTICAL); tile.setPadding(dp(8), dp(7), dp(8), dp(7));
         tile.setClickable(true); tile.setFocusable(true); tile.setBackground(roundedStroke(alpha(tool.accent, isLightTheme() ? 16 : 26), 20, alpha(tool.accent, 62))); applyTouchFeedback(tile);
         tile.setOnClickListener(v -> { if (tool.action != null) tool.action.run(); });
-        TextView icon = text(tool.glyph, 14, onColorFor(tool.accent), Typeface.BOLD); icon.setGravity(Gravity.CENTER); icon.setBackground(luxuryButtonBg(tool.accent, true, 999)); tile.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        boolean visitorMore = useVisitorMoreArtwork();
+        int artwork = visitorMoreArtwork(tool.title);
+        if (artwork != 0) {
+            ImageView icon = new ImageView(this); icon.setImageResource(artwork);
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            icon.setBackground(rounded(SURFACE_2, 12)); icon.setClipToOutline(true);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        } else {
+            TextView icon = text(tool.glyph, 14, onColorFor(tool.accent), Typeface.BOLD); icon.setGravity(Gravity.CENTER); icon.setBackground(luxuryButtonBg(tool.accent, true, 999)); tile.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        }
         LinearLayout copy = new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.setPadding(dp(7), 0, dp(4), 0);
-        TextView tt = text(tool.title, 10.9f, TEXT, Typeface.BOLD); tt.setSingleLine(true); copy.addView(tt, new LinearLayout.LayoutParams(-1, -2));
-        TextView ss = text(tool.sub, 8.7f, MUTED, Typeface.BOLD); ss.setSingleLine(true); copy.addView(ss, new LinearLayout.LayoutParams(-1, -2));
+        TextView tt = text(tool.title, 10.9f, TEXT, Typeface.BOLD); if (!visitorMore) tt.setSingleLine(true); copy.addView(tt, new LinearLayout.LayoutParams(-1, -2));
+        TextView ss = text(tool.sub, 8.7f, MUTED, Typeface.BOLD); if (!visitorMore) ss.setSingleLine(true); copy.addView(ss, new LinearLayout.LayoutParams(-1, -2));
         tile.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), 1f); lp.setMargins(dp(4), 0, dp(4), 0); parent.addView(tile, lp);
+        if (visitorMore) tile.setMinimumHeight(dp(66));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, visitorMore ? -2 : dp(58), 1f); lp.setMargins(dp(4), 0, dp(4), 0); parent.addView(tile, lp);
     }
 
     private void addVisitorAtiranHeader(JSONObject data) {

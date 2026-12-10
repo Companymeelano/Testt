@@ -3793,7 +3793,7 @@ public class MainActivity extends Activity {
         float dockScale = visitorDockScale();
         int bubbleSize = dp(48f * dockScale);
         int wrapW = dp(64f * dockScale);
-        int wrapH = dp(42f * dockScale);
+        int wrapH = dp((isStandaloneVisitor() ? 48f : 42f) * dockScale);
         int itemH = dp(76f * dockScale);
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
@@ -3816,7 +3816,7 @@ public class MainActivity extends Activity {
             iv.setImageResource(iconRes);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             if (artworkRes != 0) {
-                iv.setBackground(rounded(SURFACE_2, 8));
+                iv.setBackground(rounded(SURFACE_2, 13));
                 iv.setClipToOutline(true);
                 iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             } else {
@@ -3831,7 +3831,7 @@ public class MainActivity extends Activity {
         }
         // Material-style active indicator: a soft pill behind the icon, no gradients or shadows.
         if (active && artworkRes != 0) {
-            GradientDrawable selected = rounded(alpha(accent, isLightTheme() ? 46 : 70), 14);
+            GradientDrawable selected = rounded(alpha(accent, isLightTheme() ? 42 : 66), 16);
             selected.setStroke(dp(1), alpha(accent, isLightTheme() ? 150 : 190));
             iconWrap.setBackground(selected);
         } else if (active) {
@@ -3841,7 +3841,7 @@ public class MainActivity extends Activity {
                 if (motionAllowed()) { bubbleView.setScaleX(0.85f); bubbleView.setScaleY(0.85f); bubbleView.animate().scaleX(1f).scaleY(1f).setDuration(150).start(); }
             } else bubbleView.setBackground(rounded(alpha(accent, isLightTheme() ? 40 : 64), 999));
         }
-        iconWrap.addView(bubbleView, new FrameLayout.LayoutParams(dp((artworkRes != 0 ? 36f : 60f) * dockScale), dp((artworkRes != 0 ? 36f : 34f) * dockScale), Gravity.CENTER));
+        iconWrap.addView(bubbleView, new FrameLayout.LayoutParams(dp((artworkRes != 0 ? 42f : 60f) * dockScale), dp((artworkRes != 0 ? 42f : 34f) * dockScale), Gravity.CENTER));
         if ("cart".equals(key) && cartHasItems()) {
             TextView badge = text(cartCountText(), 9.0f, onColorFor(GOLD), Typeface.BOLD);
             badge.setGravity(Gravity.CENTER);

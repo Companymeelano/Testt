@@ -3745,6 +3745,19 @@ public class MainActivity extends Activity {
         return 0;
     }
 
+    /** Visitor-only artwork is looked up at runtime so other product flavors remain buildable. */
+    private int visitorDockArtwork(String key) {
+        if (!isStandaloneVisitor()) return 0;
+        String name;
+        if ("visitor_dashboard".equals(key)) name = "dock_home";
+        else if ("visit".equals(key)) name = "dock_visit";
+        else if ("showcase".equals(key)) name = "dock_products";
+        else if ("cart".equals(key)) name = "dock_cart";
+        else if ("visitor_more".equals(key)) name = "dock_more";
+        else return 0;
+        return getResources().getIdentifier(name, "drawable", getPackageName());
+    }
+
     /** Which dock tab represents a page. Sub-pages (settings, reports, chat …) belong to «بیشتر» (B8). */
     private String dockKeyFor(String page) {
         if (page == null) return MANAGER_EDITION ? "dashboard" : STAFF_EDITION ? "staff_home" : STORE_EDITION ? "store_home" : "visitor_dashboard";
@@ -3794,15 +3807,22 @@ public class MainActivity extends Activity {
         FrameLayout iconWrap = new FrameLayout(this);
         iconWrap.setClipChildren(false);
         iconWrap.setClipToPadding(false);
-        int iconRes = visitorDockIconResource(key, active);
+        int artworkRes = visitorDockArtwork(key);
+        int iconRes = artworkRes != 0 ? artworkRes : visitorDockIconResource(key, active);
         View bubbleView;
         int iconColor = active ? tc(accent) : (MANAGER_EDITION ? tc(INFO) : MUTED);
         if (iconRes != 0) {
             ImageView iv = new ImageView(this);
             iv.setImageResource(iconRes);
-            iv.setColorFilter(iconColor);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setPadding(dp(14 * dockScale), dp(5 * dockScale), dp(14 * dockScale), dp(5 * dockScale));
+            if (artworkRes != 0) {
+                iv.setBackground(rounded(SURFACE_2, 8));
+                iv.setClipToOutline(true);
+                iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            } else {
+                iv.setColorFilter(iconColor);
+                iv.setPadding(dp(14 * dockScale), dp(5 * dockScale), dp(14 * dockScale), dp(5 * dockScale));
+            }
             bubbleView = iv;
         } else {
             TextView tv = text(icon, 16.4f * dockScale, iconColor, Typeface.BOLD);
@@ -3810,14 +3830,18 @@ public class MainActivity extends Activity {
             bubbleView = tv;
         }
         // Material-style active indicator: a soft pill behind the icon, no gradients or shadows.
-        if (active) {
+        if (active && artworkRes != 0) {
+            GradientDrawable selected = rounded(alpha(accent, isLightTheme() ? 46 : 70), 14);
+            selected.setStroke(dp(1), alpha(accent, isLightTheme() ? 150 : 190));
+            iconWrap.setBackground(selected);
+        } else if (active) {
             if (MANAGER_EDITION) {
                 bubbleView.setBackground(gradient(new int[]{alpha(GOLD_2, 96), alpha(GOLD, 72)}, GradientDrawable.Orientation.TOP_BOTTOM, 999));
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) bubbleView.setElevation(dp(3));
                 if (motionAllowed()) { bubbleView.setScaleX(0.85f); bubbleView.setScaleY(0.85f); bubbleView.animate().scaleX(1f).scaleY(1f).setDuration(150).start(); }
             } else bubbleView.setBackground(rounded(alpha(accent, isLightTheme() ? 40 : 64), 999));
         }
-        iconWrap.addView(bubbleView, new FrameLayout.LayoutParams(dp(60f * dockScale), dp(34f * dockScale), Gravity.CENTER));
+        iconWrap.addView(bubbleView, new FrameLayout.LayoutParams(dp((artworkRes != 0 ? 36f : 60f) * dockScale), dp((artworkRes != 0 ? 36f : 34f) * dockScale), Gravity.CENTER));
         if ("cart".equals(key) && cartHasItems()) {
             TextView badge = text(cartCountText(), 9.0f, onColorFor(GOLD), Typeface.BOLD);
             badge.setGravity(Gravity.CENTER);

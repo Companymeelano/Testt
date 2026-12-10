@@ -3177,7 +3177,7 @@ public class MainActivity extends Activity {
             loginCard.addView(connectionHint, new LinearLayout.LayoutParams(-1, -2));
             Button setup = secondaryButton("تنظیم سرور و انتخاب پایگاه داده");
             setup.setContentDescription("تنظیم سرور و انتخاب پایگاه داده");
-            setup.setOnClickListener(v -> SqlConnectionSetupDialog.show(this, () -> {
+            setup.setOnClickListener(v -> SqlConnectionSetupDialog.show(this, isLightTheme(), faceFor(Typeface.NORMAL), () -> {
                 ManagerAnalytics.clearMetadataCache();
                 showNotice("اتصال آزمایش و تنظیمات ذخیره شد.", false);
             }));
@@ -3221,7 +3221,7 @@ public class MainActivity extends Activity {
         doLogin[0] = v -> {
             if (isStandaloneVisitor() && !designPreview && SqlConnectionConfig.selected(this) == null) {
                 showNotice("ابتدا سرور و پایگاه داده را تنظیم و ذخیره کنید.", true);
-                SqlConnectionSetupDialog.show(this, () -> { ManagerAnalytics.clearMetadataCache(); showNotice("اتصال آزمایش و تنظیمات ذخیره شد.", false); });
+                SqlConnectionSetupDialog.show(this, isLightTheme(), faceFor(Typeface.NORMAL), () -> { ManagerAnalytics.clearMetadataCache(); showNotice("اتصال آزمایش و تنظیمات ذخیره شد.", false); });
                 return;
             }
             String u = username.getText().toString().trim();

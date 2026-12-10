@@ -1,0 +1,59 @@
+name: Visitor release readiness audit
+on:
+  push:
+    branches: ["arena/da395aa9-testt"]
+    paths: [".github/workflows/visitor-release-audit.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Compile release candidate without signing credentials
+        run: |
+          set -o pipefail
+          gradle testVisitorDebugUnitTest assembleVisitorRelease --no-daemon --stacktrace 2>&1 | tee visitor-release-audit.log
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/visitor/release/*.apk | head -5
+      - name: Run release lint
+        run: |
+          set -o pipefail
+          gradle lintVisitorRelease --no-daemon --stacktrace 2>&1 | tee visitor-lint.log
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob('app/build/reports/lint-results-visitorRelease.xml')
+          if not files:
+              sys.exit('Lint XML report missing; release audit cannot pass')
+          issues = ET.parse(files[0]).getroot().findall('issue')
+          blocking = [i for i in issues if i.get('severity') in ('Fatal', 'Error')]
+          print('Lint findings:', len(issues), 'errors/fatal:', len(blocking))
+          for issue in blocking:
+              print(issue.get('id'), issue.get('severity'), issue.get('message'))
+          if blocking:
+              sys.exit(1)
+          PY
+      - name: Upload audit reports, never publish unsigned APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visitor-release-readiness-reports
+          path: |
+            visitor-release-audit.log
+            visitor-lint.log
+            app/build/reports/lint-results-visitorRelease.*
+            app/build/test-results/testVisitorDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14

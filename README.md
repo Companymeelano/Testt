@@ -61,7 +61,7 @@ cp keystore.properties.example keystore.properties   # مقادیر محلی ر�
 - **Gradle**: ۸.۱۳ (AGP 8.10.1 به ۸.۱۱.۱+ نیاز دارد). اگر `gradle` نصب نباشد، `./gradlew`
   خودش نسخهٔ درست را دانلود می‌کند.
 - **JDK**: ۱۷ به بالا. **Android SDK**: `compileSdk 36`، `minSdk 24`.
-- بدون `keystore.properties` هم build متوقف نمی‌شود؛ نسخهٔ release با کلید debug امضا می‌شود.
+- بدون `keystore.properties` پیکربندی امضای release تنظیم نمی‌شود؛ خروجی بدون امضا برای نصب یا انتشار تجاری آماده نیست. پیش از انتشار، مالکیت و امنیت کلید امضا و سازگاری گواهی با نسخه نصب‌شده باید مستقلاً بررسی شود.
 
 ## ابزارهای بازبینی (`tools/`)
 

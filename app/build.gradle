@@ -10,7 +10,7 @@ plugins {
 }
 
 // کلید امضا: از keystore.properties خوانده می‌شود (این فایل در گیت نیست).
-// اگر فایل نباشد، نسخهٔ release با کلید debug امضا می‌شود تا build متوقف نشود.
+// اگر فایل نباشد، برای release امضایی تنظیم نمی‌شود؛ خروجی برای نصب/انتشار آماده نیست.
 def keystoreProps = new Properties()
 def keystorePropsFile = rootProject.file('keystore.properties')
 if (keystorePropsFile.exists()) {

@@ -34,7 +34,7 @@ public final class VisitorOrdersScreen extends Screen {
 
     @Override public void render(LinearLayout content){
         contentRef=content;content.removeAllViews();
-        content.addView(a.kit.hero("🧾","پیش‌فاکتورهای ویزیتور","بازبینی، تأیید برای تبدیل یا درخواست اصلاح",accent()),a.kit.lp(-1,-2));
+        content.addView(a.kit.hero("🧾","پیش‌فاکتورهای ویزیتور","بازبینی و تأیید؛ تبدیل رسمی در آتیران انجام می‌شود",accent()),a.kit.lp(-1,-2));
         content.addView(a.kit.gap(8));
         LinearLayout list = a.kit.v(); contentRef = list;
         content.addView(a.kit.chips(new String[]{"در انتظار بررسی","همه"},filter,i->{filter=i;render(content);}),a.kit.lp(-1,-2));
@@ -88,9 +88,13 @@ public final class VisitorOrdersScreen extends Screen {
     private void decide(Row row,String status){
         EditText note=a.kit.edit(status.equals("approved")?"یادداشت تأیید (اختیاری)":"دلیل اقدام","");
         String title=status.equals("approved")?"تأیید پیش‌فاکتور؟":status.equals("rejected")?"رد پیش‌فاکتور؟":"درخواست اصلاح؟";
-        new AlertDialog.Builder(a).setTitle(title).setView(note).setNegativeButton("لغو",null).setPositiveButton("ثبت وضعیت",(d,w)->{
+        LinearLayout body = a.kit.v();
+        body.setPadding(Theme.dp(16), Theme.dp(8), Theme.dp(16), Theme.dp(8));
+        if ("approved".equals(status)) body.addView(a.kit.hint("این اقدام فقط وضعیت پیش‌فاکتور را تأیید می‌کند و فاکتور رسمی ثبت نمی‌کند. تبدیل را در نرم‌افزار آتیران انجام دهید."), a.kit.lp(-1,-2));
+        body.addView(note, a.kit.lp(-1,-2));
+        new AlertDialog.Builder(a).setTitle(title).setView(body).setNegativeButton("لغو",null).setPositiveButton("ثبت وضعیت",(d,w)->{
             String actor=AtiranAuth.sessionUser(a);String prefix=status.equals("approved")?"تأیید توسط ":status.equals("rejected")?"رد توسط ":"درخواست اصلاح توسط ";String msg=prefix+actor+" — "+note.getText().toString().trim();
-            a.repo.run(db->{try(java.sql.PreparedStatement ps=db.prepareStatement("UPDATE dbo.meelano_prefactors SET status=?,approval_reason=?,ready_for_invoice=?,updated_at=SYSDATETIME() WHERE id=? AND status IN (N'pending_approval',N'needs_revision')")){ps.setString(1,status);ps.setString(2,msg);ps.setBoolean(3,"approved".equals(status));ps.setLong(4,row.l("id"));int n=ps.executeUpdate();if(n!=1)throw new Exception("وضعیت سفارش هم‌زمان تغییر کرده است؛ فهرست را تازه کنید.");}return true;},new Repo.Cb<Boolean>(){@Override public void ok(Boolean v){a.kit.toast(status.equals("approved")?"پیش‌فاکتور تأیید شد؛ آمادهٔ تبدیل به فاکتور است.":"درخواست اصلاح ثبت شد.");load(contentRef);}@Override public void fail(String e){a.kit.toast("تغییر وضعیت انجام نشد: "+e);}});
+            a.repo.run(db->{try(java.sql.PreparedStatement ps=db.prepareStatement("UPDATE dbo.meelano_prefactors SET status=?,approval_reason=?,ready_for_invoice=?,updated_at=SYSDATETIME() WHERE id=? AND status IN (N'pending_approval',N'needs_revision')")){ps.setString(1,status);ps.setString(2,msg);ps.setBoolean(3,"approved".equals(status));ps.setLong(4,row.l("id"));int n=ps.executeUpdate();if(n!=1)throw new Exception("وضعیت سفارش هم‌زمان تغییر کرده است؛ فهرست را تازه کنید.");}return true;},new Repo.Cb<Boolean>(){@Override public void ok(Boolean v){a.kit.toast(status.equals("approved")?"پیش‌فاکتور تأیید شد؛ تبدیل رسمی را در آتیران انجام دهید.":"درخواست اصلاح ثبت شد.");load(contentRef);}@Override public void fail(String e){a.kit.toast("تغییر وضعیت انجام نشد: "+e);}});
         }).show();
     }
 
@@ -107,5 +111,5 @@ public final class VisitorOrdersScreen extends Screen {
     }
 
     private int statusColor(String s){return "approved".equals(s)?Theme.SUCCESS:"rejected".equals(s)?Theme.DANGER:Theme.WARNING;}
-    private String statusFa(String s){if("pending_approval".equals(s))return "در انتظار بررسی";if("needs_revision".equals(s))return "نیازمند اصلاح";if("approved".equals(s))return "تأییدشده • آمادهٔ تبدیل";if("rejected".equals(s))return "ردشده";if("invoiced".equals(s))return "فاکتور شده";return s==null?"نامشخص":s;}
+    private String statusFa(String s){if("pending_approval".equals(s))return "در انتظار بررسی";if("needs_revision".equals(s))return "نیازمند اصلاح";if("approved".equals(s))return "تأییدشده • تبدیل در آتیران";if("rejected".equals(s))return "ردشده";if("invoiced".equals(s))return "فاکتور شده";return s==null?"نامشخص":s;}
 }

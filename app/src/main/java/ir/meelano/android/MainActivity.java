@@ -8075,7 +8075,7 @@ public class MainActivity extends Activity {
         addManualRefreshPanel("chat", "تازه‌سازی گفتگو", state.optBoolean("closed") ? "گفتگو موقتاً بسته است" : "ارسال گروهی فعال است", () -> loadChatRoom());
         boolean admin = state.optBoolean("admin");
         if (state.optBoolean("kicked")) { addEmptyTo(content, "دسترسی شما به اتاق گفتگو توسط مدیر بسته شده است."); return; }
-        if (isStandaloneVisitor() && "chat".equals(activePage)) saveToolboxChatSnapshot(state.optJSONArray("messages"));
+        if (isStandaloneVisitor() && "chat".equals(activePage) && content != null && content.isShown()) saveToolboxChatSnapshot(state.optJSONArray("messages"));
         notifyNewChatMessages(state.optJSONArray("messages"));
         if (admin) addChatAdminPanel(state);
         addChatMembersStrip(state.optJSONArray("members"));
@@ -14362,13 +14362,14 @@ public class MainActivity extends Activity {
         boolean customerAllowed = canUsePermission("customer_select");
         boolean productsAllowed = canOpenPage("showcase");
         boolean reportsAllowed = canUsePermission("prefactor_list");
-        if (!draftsAllowed && !queueAllowed && !customerAllowed && !productsAllowed && !reportsAllowed) return;
+        boolean chatAllowed = canOpenPage("chat");
+        if (!draftsAllowed && !queueAllowed && !customerAllowed && !productsAllowed && !reportsAllowed && !chatAllowed) return;
         LinearLayout overview = card();
         overview.setBackground(themedSectionBg("visitor_more", 28));
         overview.addView(visitorDashboardTitle("میز کار و پیگیری", "◆", GOLD, "tool_reports"), new LinearLayout.LayoutParams(-1, -2));
         overview.addView(text("وضعیت محلی این دستگاه؛ برای وضعیت سرور فهرست پیش‌فاکتورها را باز کنید.", 10.0f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
-        if (draftsAllowed) addVisitorToolboxLine(overview, "پیش‌نویس‌های ذخیره‌شده در دستگاه", formatNumber(localDrafts().length()) + " مورد");
-        if (queueAllowed) addVisitorToolboxLine(overview, "صف ارسال این دستگاه", formatNumber(offlineQueue().length()) + " مورد");
+        if (draftsAllowed) addVisitorToolboxLine(overview, "پیش‌نویس‌های ذخیره‌شده در دستگاه", toolboxLocalCount(KEY_CART_DRAFTS));
+        if (queueAllowed) addVisitorToolboxLine(overview, "صف ارسال این دستگاه", toolboxLocalCount(KEY_OFFLINE_PREF_QUEUE));
         if (customerAllowed) addVisitorToolboxLine(overview, "مشتری سبد فعلی", visitorCartCustomerName());
         if (productsAllowed && canOpenPage("cart") && visitorCartItems != null && visitorCartItems.length() > 0) {
             JSONObject last = visitorCartItems.optJSONObject(visitorCartItems.length() - 1);
@@ -14379,7 +14380,7 @@ public class MainActivity extends Activity {
         }
         if (customerAllowed) addToolboxRecentLines(overview, "customer", "مشتریان اخیر انتخاب‌شده");
         if (productsAllowed && canOpenPage("cart")) addToolboxRecentLines(overview, "product", "کالاهای اخیر افزوده‌شده به سبد");
-        if (canOpenPage("chat")) addToolboxNewMessages(overview);
+        if (chatAllowed) addToolboxNewMessages(overview);
         if (reportsAllowed) {
             Button report = themedActionButton("پیگیری وضعیت پیش‌فاکتورها", navAccent("cart"), false);
             report.setOnClickListener(v -> { if (ensurePermission("prefactor_list", "پیش‌فاکتورهای من")) loadMyPrefactors(); });
@@ -14396,6 +14397,16 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(6), 0, 0); overview.addView(products, bp);
         }
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.setMargins(0, 0, 0, dp(12)); content.addView(overview, op);
+    }
+
+    /** A damaged local snapshot is unknown, not a reassuring zero. Does not alter stored data. */
+    private String toolboxLocalCount(String key) {
+        if (prefs == null) return "نامشخص";
+        try {
+            String raw = prefs.getString(key, "[]");
+            if (raw == null || raw.trim().isEmpty()) return "نامشخص";
+            return formatNumber(new JSONArray(raw).length()) + " مورد";
+        } catch (Exception ignored) { return "نامشخص"; }
     }
 
     // Store only codes and names, in a separate namespace per account and SQL profile.
@@ -14466,18 +14477,22 @@ public class MainActivity extends Activity {
             boolean available = false;
             try (Connection c = openConnection()) {
                 try (PreparedStatement member = c.prepareStatement("SELECT kicked FROM dbo.meelano_chat_members WHERE username=?")) {
+                    member.setQueryTimeout(8);
                     member.setString(1, account);
                     try (ResultSet r = member.executeQuery()) { if (r.next() && r.getBoolean(1)) throw new IllegalStateException("chat unavailable"); }
                 }
                 String sql = "SELECT TOP (200) id,sender FROM dbo.meelano_chat_messages WHERE deleted=0 AND (scheduled_at IS NULL OR scheduled_at<=SYSDATETIME()) ORDER BY pinned DESC, created_at DESC, id DESC";
-                try (PreparedStatement ps = c.prepareStatement(sql); ResultSet r = ps.executeQuery()) {
-                    while (r.next()) if (!account.equalsIgnoreCase(stringOr(r.getString(2), ""))) others.add(String.valueOf(r.getLong(1)));
+                try (PreparedStatement ps = c.prepareStatement(sql)) {
+                    ps.setQueryTimeout(8);
+                    try (ResultSet r = ps.executeQuery()) {
+                        while (r.next()) if (!account.equalsIgnoreCase(stringOr(r.getString(2), ""))) others.add(String.valueOf(r.getLong(1)));
+                    }
                 }
                 available = true;
             } catch (Exception ignored) { }
             final boolean ok = available;
             runOnUiThread(() -> {
-                if (!"visitor_more".equals(activePage) || !scope.equals(toolboxScope()) || !canOpenPage("chat") || status.getParent() == null) return;
+                if (!"visitor_more".equals(activePage) || !scope.equals(toolboxScope()) || !canOpenPage("chat") || !status.isShown()) return;
                 if (!prefs.contains(key) || !seen.equals(new HashSet<>(prefs.getStringSet(key, Collections.emptySet())))) return;
                 status.setText(ok ? "پیام‌های تازه از آخرین بازکردن گفتگو: " + formatNumber(VisitorRecentMessages.countNew(seen, others)) + " (در ۲۰۰ پیام قابل نمایش)" : "وضعیت پیام‌های تازه فعلاً در دسترس نیست.");
             });
@@ -17902,6 +17917,7 @@ public class MainActivity extends Activity {
                     showApp("assistant");
                     addAssistantBubble(false, "مشتری «" + visitorCartCustomerName() + "» به سبد پیوست شد. حالا نام هر کالا و تعدادش را بگویید؛ قبل از افزودن، نتیجه و قیمت را تأیید می‌کنید.");
                 } else if ("visit".equals(activePage)) showApp("visit");
+                else if (VisitorToolboxNavigation.returnToToolbox(isStandaloneVisitor(), activePage)) renderVisitorMorePage();
                 else renderCartPage();
             };
             choose.setOnClickListener(select);

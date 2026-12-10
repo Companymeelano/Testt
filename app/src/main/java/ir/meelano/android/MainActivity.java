@@ -8075,6 +8075,7 @@ public class MainActivity extends Activity {
         addManualRefreshPanel("chat", "تازه‌سازی گفتگو", state.optBoolean("closed") ? "گفتگو موقتاً بسته است" : "ارسال گروهی فعال است", () -> loadChatRoom());
         boolean admin = state.optBoolean("admin");
         if (state.optBoolean("kicked")) { addEmptyTo(content, "دسترسی شما به اتاق گفتگو توسط مدیر بسته شده است."); return; }
+        if (isStandaloneVisitor() && "chat".equals(activePage)) saveToolboxChatSnapshot(state.optJSONArray("messages"));
         notifyNewChatMessages(state.optJSONArray("messages"));
         if (admin) addChatAdminPanel(state);
         addChatMembersStrip(state.optJSONArray("members"));
@@ -14376,6 +14377,9 @@ public class MainActivity extends Activity {
                 if (!name.isEmpty()) addVisitorToolboxLine(overview, "آخرین قلم سبد فعلی", name);
             }
         }
+        if (customerAllowed) addToolboxRecentLines(overview, "customer", "مشتریان اخیر انتخاب‌شده");
+        if (productsAllowed && canOpenPage("cart")) addToolboxRecentLines(overview, "product", "کالاهای اخیر افزوده‌شده به سبد");
+        if (canOpenPage("chat")) addToolboxNewMessages(overview);
         if (reportsAllowed) {
             Button report = themedActionButton("پیگیری وضعیت پیش‌فاکتورها", navAccent("cart"), false);
             report.setOnClickListener(v -> { if (ensurePermission("prefactor_list", "پیش‌فاکتورهای من")) loadMyPrefactors(); });
@@ -14392,6 +14396,92 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(6), 0, 0); overview.addView(products, bp);
         }
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.setMargins(0, 0, 0, dp(12)); content.addView(overview, op);
+    }
+
+    // Store only codes and names, in a separate namespace per account and SQL profile.
+    private String toolboxScope() {
+        if (!isStandaloneVisitor() || prefs == null || session == null) return "";
+        String db = prefs.getString("sql_database", "");
+        String lan = prefs.getString("sql_lan_host", ""), wan = prefs.getString("sql_wan_host", "");
+        if (db == null || db.trim().isEmpty() || ((lan == null || lan.trim().isEmpty()) && (wan == null || wan.trim().isEmpty()))) return "";
+        try {
+            String identity = currentAccountName().toLowerCase(Locale.ROOT) + "\n" + db.toLowerCase(Locale.ROOT) + "\n" + String.valueOf(lan).toLowerCase(Locale.ROOT) + ":" + prefs.getString("sql_lan_port", "") + "\n" + String.valueOf(wan).toLowerCase(Locale.ROOT) + ":" + prefs.getString("sql_wan_port", "") + "\n" + prefs.getString("sql_user", "").toLowerCase(Locale.ROOT);
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder(); for (byte b : hash) out.append(String.format(Locale.US, "%02x", b & 255));
+            return out.toString();
+        } catch (Exception ignored) { return ""; }
+    }
+
+    private void rememberToolboxRecent(String kind, String code, String name) {
+        String scope = toolboxScope();
+        if (scope.isEmpty() || code == null || code.trim().isEmpty() || name == null || name.trim().isEmpty()) return;
+        String key = "toolbox_recent_" + kind + "_" + scope;
+        try {
+            JSONArray old = new JSONArray(prefs.getString(key, "[]")); JSONArray out = new JSONArray();
+            JSONObject item = new JSONObject(); item.put("code", code.trim()); item.put("name", name.trim()); out.put(item);
+            for (int i = 0; i < old.length() && out.length() < 5; i++) {
+                JSONObject prev = old.optJSONObject(i);
+                if (prev != null && !code.trim().equals(prev.optString("code", ""))) out.put(prev);
+            }
+            prefs.edit().putString(key, out.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private void addToolboxRecentLines(LinearLayout parent, String kind, String label) {
+        String scope = toolboxScope(); if (scope.isEmpty()) return;
+        try {
+            JSONArray rows = new JSONArray(prefs.getString("toolbox_recent_" + kind + "_" + scope, "[]"));
+            if (rows.length() == 0) return;
+            StringBuilder result = new StringBuilder();
+            for (int i = 0; i < Math.min(rows.length(), 5); i++) {
+                JSONObject row = rows.optJSONObject(i); if (row == null) continue;
+                if (result.length() > 0) result.append("، ");
+                result.append(row.optString("name", ""));
+            }
+            if (result.length() > 0) addVisitorToolboxLine(parent, label, result.toString());
+        } catch (Exception ignored) { }
+    }
+
+    private void saveToolboxChatSnapshot(JSONArray messages) {
+        String scope = toolboxScope(); if (scope.isEmpty() || messages == null) return;
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject m = messages.optJSONObject(i); if (m != null && m.optLong("id", 0) > 0) seen.add(String.valueOf(m.optLong("id")));
+        }
+        prefs.edit().putStringSet("toolbox_chat_seen_" + scope, seen).apply();
+    }
+
+    private void addToolboxNewMessages(LinearLayout parent) {
+        final String scope = toolboxScope();
+        if (scope.isEmpty()) return;
+        final String key = "toolbox_chat_seen_" + scope;
+        final TextView status = text("گفتگو: برای شروع، یک بار گفتگو را باز کنید.", 10.3f, MUTED, Typeface.BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(8), 0, 0); parent.addView(status, lp);
+        if (!prefs.contains(key)) return;
+        final Set<String> seen = new HashSet<>(prefs.getStringSet(key, Collections.emptySet()));
+        status.setText("گفتگو: در حال بررسی پیام‌های تازه…");
+        final String account = currentAccountName();
+        executor.execute(() -> {
+            Set<String> others = new HashSet<>();
+            boolean available = false;
+            try (Connection c = openConnection()) {
+                try (PreparedStatement member = c.prepareStatement("SELECT kicked FROM dbo.meelano_chat_members WHERE username=?")) {
+                    member.setString(1, account);
+                    try (ResultSet r = member.executeQuery()) { if (r.next() && r.getBoolean(1)) throw new IllegalStateException("chat unavailable"); }
+                }
+                String sql = "SELECT TOP (200) id,sender FROM dbo.meelano_chat_messages WHERE deleted=0 AND (scheduled_at IS NULL OR scheduled_at<=SYSDATETIME()) ORDER BY pinned DESC, created_at DESC, id DESC";
+                try (PreparedStatement ps = c.prepareStatement(sql); ResultSet r = ps.executeQuery()) {
+                    while (r.next()) if (!account.equalsIgnoreCase(stringOr(r.getString(2), ""))) others.add(String.valueOf(r.getLong(1)));
+                }
+                available = true;
+            } catch (Exception ignored) { }
+            final boolean ok = available;
+            runOnUiThread(() -> {
+                if (!"visitor_more".equals(activePage) || !scope.equals(toolboxScope()) || !canOpenPage("chat") || status.getParent() == null) return;
+                if (!prefs.contains(key) || !seen.equals(new HashSet<>(prefs.getStringSet(key, Collections.emptySet())))) return;
+                status.setText(ok ? "پیام‌های تازه از آخرین بازکردن گفتگو: " + formatNumber(VisitorRecentMessages.countNew(seen, others)) + " (در ۲۰۰ پیام قابل نمایش)" : "وضعیت پیام‌های تازه فعلاً در دسترس نیست.");
+            });
+        });
     }
 
     private void addVisitorToolboxLine(LinearLayout parent, String label, String value) {
@@ -14429,11 +14519,16 @@ public class MainActivity extends Activity {
         if (!useVisitorMoreArtwork()) return 0;
         String name = null;
         if ("گزارش‌ها".equals(title) || "گزارش‌ها و پیش‌فاکتور".equals(title)) name = "tool_reports";
-        else if ("پیش‌فاکتورهای من".equals(title) || "گزارش PDF".equals(title) || "پیش‌نویس‌ها".equals(title) || "دریافت و وصول".equals(title) || "دریافت وجه / پیش‌دریافت".equals(title)) name = "tool_invoice";
-        else if ("پایان روز".equals(title) || "حضور".equals(title)) name = "tool_time";
+        else if ("پیش‌فاکتورهای من".equals(title)) name = "tool_invoice";
+        else if ("گزارش PDF".equals(title)) name = "tool_pdf";
+        else if ("پیش‌نویس‌ها".equals(title)) name = "tool_draft";
+        else if ("دریافت و وصول".equals(title) || "دریافت وجه / پیش‌دریافت".equals(title)) name = "tool_receipt";
+        else if ("پایان روز".equals(title)) name = "tool_day_end";
+        else if ("حضور".equals(title)) name = "tool_time";
         else if ("مسیر امروز".equals(title)) name = "tool_route";
         else if ("صف آفلاین".equals(title)) name = "tool_sync";
-        else if ("مشتریان".equals(title) || "انتخاب مشتری".equals(title) || "مشتری و کالا".equals(title)) name = "tool_customer";
+        else if ("انتخاب مشتری".equals(title)) name = "tool_select_customer";
+        else if ("مشتریان".equals(title) || "مشتری و کالا".equals(title)) name = "tool_customer";
         else if ("کالا".equals(title)) name = "dock_products";
         else if ("کدخوان".equals(title)) name = "tool_search";
         else if ("گفتگو".equals(title)) name = "tool_chat";
@@ -16532,6 +16627,7 @@ public class MainActivity extends Activity {
             item.put("stock", jsonDouble(product, "موجودی", 0)); item.put("pack", jsonDouble(product, "تعداد_در_بسته", 1)); item.put("image", product.optString("تصویر", ""));
             item.put("lineDiscount", old == null ? 0 : old.optDouble("lineDiscount", 0)); item.put("note", old == null ? "" : old.optString("note", "")); item.put("amount", cartItemNet(item));
             if (ix >= 0) visitorCartItems.put(ix, item); else visitorCartItems.put(item);
+            rememberToolboxRecent("product", code, item.optString("name", ""));
         } catch (Exception ignored) { }
         cartBadgeBounce = true;
         refreshVisitorCartBadge();
@@ -17796,6 +17892,7 @@ public class MainActivity extends Activity {
                 String previousCustomerCode = visitorCartCustomer == null ? "" : visitorCartCustomer.optString("code", "");
                 boolean customerChanged = !previousCustomerCode.equals(r.optString("code", ""));
                 visitorCartCustomer = r;
+                rememberToolboxRecent("customer", r.optString("code", ""), r.optString("name", ""));
                 if (customerChanged || visitorCartAddress.trim().isEmpty()) visitorCartAddress = r.optString("address", "");
                 autosaveCart(false);
                 if (dlg[0] != null) dlg[0].dismiss();

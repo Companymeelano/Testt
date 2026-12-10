@@ -1,1 +1,1 @@
-032099e8fa0df86b32be569372dbcc8c36abd133114fffb18901eda91eacb44d  MEELANO-Visitor-debug.apk
+34b655d05e47be0111196c86b421a1ade4d562f8e4411d470f85f445fe27358b  MEELANO-Visitor-debug.apk

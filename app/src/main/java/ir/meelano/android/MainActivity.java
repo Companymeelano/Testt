@@ -18393,40 +18393,46 @@ public class MainActivity extends Activity {
     private JSONArray offlineQueue() { try { String raw = prefs == null ? "[]" : prefs.getString(KEY_OFFLINE_PREF_QUEUE, "[]"); return new JSONArray(raw == null || raw.trim().isEmpty() ? "[]" : raw); } catch (Exception ignored) { return new JSONArray(); } }
     private void writeOfflineQueue(JSONArray a) { if (prefs != null) prefs.edit().putString(KEY_OFFLINE_PREF_QUEUE, a == null ? "[]" : a.toString()).apply(); }
 
+    private JSONArray readOfflineQueueStrict() throws Exception {
+        if (prefs == null) throw new IllegalStateException("فضای ذخیره‌سازی صف در دسترس نیست");
+        return VisitorOfflineQueue.parse(prefs.getString(KEY_OFFLINE_PREF_QUEUE, "[]"));
+    }
+
     private void saveOfflinePrefactor(JSONObject snap, String reason) {
-        try { snap.put("offlineReason", reason == null ? "" : reason); snap.put("queuedAt", nowText()); } catch (Exception ignored) { }
-        JSONArray q = offlineQueue(); q.put(snap); writeOfflineQueue(q);
-        showNotice("اتصال کامل نشد؛ پیش‌فاکتور در صف ارسال آفلاین ذخیره شد.", true);
+        try {
+            snap.put("offlineReason", reason == null ? "" : reason); snap.put("queuedAt", nowText());
+            synchronized (offlineQueueLock) {
+                JSONArray q = readOfflineQueueStrict();
+                writeOfflineQueue(VisitorOfflineQueue.append(q, snap));
+            }
+            showNotice("اتصال کامل نشد؛ پیش‌فاکتور در صف ارسال آفلاین ذخیره شد.", true);
+        } catch (Exception e) {
+            showNotice("ذخیره در صف آفلاین انجام نشد؛ سبد فعلی را حفظ کنید و با پشتیبانی تماس بگیرید.", true);
+        }
     }
 
     private final Object offlineQueueLock = new Object();
     private volatile boolean offlineAutoSending = false;
 
-    /**
-     * Sends queued pre-invoices one by one and removes each one right after it is saved, so a
-     * connection drop half-way never sends the same pre-invoice twice. Runs on the DB thread.
-     */
+    /** Send one snapshot at a time. Server-side UUID matching helps retries but is not an
+     * exactly-once guarantee under concurrent clients or an ambiguous connection failure. */
     private int sendOfflineQueueItems() throws Exception {
         int ok = 0;
         while (true) {
             JSONObject snap;
             synchronized (offlineQueueLock) {
-                JSONArray q = offlineQueue();
+                JSONArray q = readOfflineQueueStrict();
                 if (q.length() == 0) break;
                 snap = q.optJSONObject(0);
-                if (snap == null) { writeOfflineQueue(withoutFirst(q)); continue; }
+                if (snap == null) throw new IllegalStateException("مورد نامعتبر در صف آفلاین؛ اطلاعات حفظ شد");
             }
             insertPrefactorSnapshot(snap, snap.optString("status", "sent"));
-            synchronized (offlineQueueLock) { writeOfflineQueue(withoutFirst(offlineQueue())); }
+            synchronized (offlineQueueLock) {
+                writeOfflineQueue(VisitorOfflineQueue.removeHead(readOfflineQueueStrict(), snap));
+            }
             ok++;
         }
         return ok;
-    }
-
-    private JSONArray withoutFirst(JSONArray a) {
-        JSONArray out = new JSONArray();
-        for (int i = 1; a != null && i < a.length(); i++) out.put(a.opt(i));
-        return out;
     }
 
     /** Called when the internet comes back (and on resume): quietly sends the offline queue. */
@@ -18461,8 +18467,14 @@ public class MainActivity extends Activity {
 
     private void trySendOfflineQueue() {
         if (!canUsePermission("offline_queue")) { showNotice("این گزینه برای این حساب نمایش داده نمی‌شود.", false); return; }
-        JSONArray q = offlineQueue();
-        if (q.length() == 0) { showNotice("صف ارسال آفلاین خالی است.", false); return; }
+        try {
+            synchronized (offlineQueueLock) {
+                if (readOfflineQueueStrict().length() == 0) { showNotice("صف ارسال آفلاین خالی است.", false); return; }
+            }
+        } catch (Exception e) {
+            showNotice("خواندن صف آفلاین ممکن نیست؛ اطلاعات موجود تغییر نکرده است. با پشتیبانی تماس بگیرید.", true);
+            return;
+        }
         runDb(() -> "ارسال شد: " + formatNumber(sendOfflineQueueItems()), new DbCallback() {
             @Override public void ok(String body) { showNotice(body, true); if ("cart".equals(activePage)) renderCartPage(); else if (isStandaloneVisitor() && "visitor_more".equals(activePage)) renderVisitorMorePage(); }
             @Override public void fail(Exception e) { showPageError("ارسال صف آفلاین", e, () -> renderCartPage()); }

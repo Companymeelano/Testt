@@ -14315,6 +14315,8 @@ public class MainActivity extends Activity {
         hero.addView(text("همهٔ ابزارها در یک جا.", 10.6f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.setMargins(0, dp(14), 0, dp(12)); content.addView(hero, hp);
 
+        if (isStandaloneVisitor()) addVisitorToolboxOverview();
+
         addVisitorMoreGroup("گزارش‌ها و پیش‌فاکتور", "گزارش روزانه و پیش‌فاکتورهای شما", new VisitorToolSpec[]{
                 new VisitorToolSpec("گزارش‌ها", "امروز/هفته/ماه", "↗", navAccent("visitor_reports"), () -> showApp("visitor_reports"), canOpenPage("visitor_reports")),
                 new VisitorToolSpec("پیش‌فاکتورهای من", "لیست و وضعیت", "▤", navAccent("cart"), () -> loadMyPrefactors(), canUsePermission("prefactor_list")),
@@ -14350,6 +14352,53 @@ public class MainActivity extends Activity {
                 new VisitorToolSpec("تحویل بار", "وضعیت ارسال فاکتورهای فروشگاه", "🚚", navAccent("visitor_more"), () -> showApp("delivery_admin"), canOpenPage("delivery_admin"))
         });
         addDeveloperCredit(content);
+    }
+
+    /** Local-only snapshot; server reports and chat are never inferred from an empty local queue. */
+    private void addVisitorToolboxOverview() {
+        boolean draftsAllowed = canUsePermission("cart_draft");
+        boolean queueAllowed = canUsePermission("offline_queue");
+        boolean customerAllowed = canUsePermission("customer_select");
+        boolean productsAllowed = canOpenPage("showcase");
+        boolean reportsAllowed = canUsePermission("prefactor_list");
+        if (!draftsAllowed && !queueAllowed && !customerAllowed && !productsAllowed && !reportsAllowed) return;
+        LinearLayout overview = card();
+        overview.setBackground(themedSectionBg("visitor_more", 28));
+        overview.addView(visitorDashboardTitle("میز کار و پیگیری", "◆", GOLD, "tool_reports"), new LinearLayout.LayoutParams(-1, -2));
+        overview.addView(text("وضعیت محلی این دستگاه؛ برای وضعیت سرور فهرست پیش‌فاکتورها را باز کنید.", 10.0f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
+        if (draftsAllowed) addVisitorToolboxLine(overview, "پیش‌نویس‌های ذخیره‌شده در دستگاه", formatNumber(localDrafts().length()) + " مورد");
+        if (queueAllowed) addVisitorToolboxLine(overview, "صف ارسال این دستگاه", formatNumber(offlineQueue().length()) + " مورد");
+        if (customerAllowed) addVisitorToolboxLine(overview, "مشتری سبد فعلی", visitorCartCustomerName());
+        if (productsAllowed && visitorCartItems != null && visitorCartItems.length() > 0) {
+            JSONObject last = visitorCartItems.optJSONObject(visitorCartItems.length() - 1);
+            if (last != null) {
+                String name = last.optString("name", "").trim();
+                if (!name.isEmpty()) addVisitorToolboxLine(overview, "آخرین قلم سبد فعلی", name);
+            }
+        }
+        if (reportsAllowed) {
+            Button report = themedActionButton("پیگیری وضعیت پیش‌فاکتورها", navAccent("cart"), false);
+            report.setOnClickListener(v -> { if (ensurePermission("prefactor_list", "پیش‌فاکتورهای من")) loadMyPrefactors(); });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(8), 0, 0); overview.addView(report, bp);
+        }
+        if (customerAllowed) {
+            Button customer = themedActionButton("جستجو و انتخاب مشتری", navAccent("customers"), false);
+            customer.setOnClickListener(v -> { if (ensurePermission("customer_select", "انتخاب مشتری")) showCartCustomerPicker(""); });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(6), 0, 0); overview.addView(customer, bp);
+        }
+        if (productsAllowed) {
+            Button products = themedActionButton("جستجو در کالاها", navAccent("showcase"), false);
+            products.setOnClickListener(v -> { if (canOpenPage("showcase")) showApp("showcase"); });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(6), 0, 0); overview.addView(products, bp);
+        }
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.setMargins(0, 0, 0, dp(12)); content.addView(overview, op);
+    }
+
+    private void addVisitorToolboxLine(LinearLayout parent, String label, String value) {
+        TextView line = text(label + " : " + value, 10.3f, TEXT, Typeface.BOLD);
+        line.setPadding(dp(10), dp(7), dp(10), dp(7));
+        line.setBackground(roundedStroke(alpha(GOLD, isLightTheme() ? 14 : 25), 14, alpha(GOLD, 50)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(6), 0, 0); parent.addView(line, lp);
     }
 
     /** Small centred credit line: app version and developer name. */
@@ -14410,7 +14459,12 @@ public class MainActivity extends Activity {
             addVisitorMoreTile(row, tool);
             visible++;
         }
-        if (visible == 0) c.addView(text("برای این حساب ابزاری در این گروه فعال نیست.", 10.2f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+        if (visible == 0) {
+            String empty = useVisitorMoreArtwork() && "دریافت و وصول".equals(title)
+                    ? "ثبت دریافت برای این حساب فعال نیست. برای بررسی مجوز با مدیر سامانه تماس بگیرید."
+                    : "برای این حساب ابزاری در این گروه فعال نیست.";
+            c.addView(text(empty, 10.2f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+        }
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.setMargins(0, 0, 0, dp(12)); content.addView(c, cp);
     }
 
@@ -18273,6 +18327,7 @@ public class MainActivity extends Activity {
                 int n = 0; try { n = Integer.parseInt(body); } catch (Exception ignored) { }
                 if (n > 0) showNotice(faDigits(String.valueOf(n)) + " پیش‌فاکتور ذخیره‌شده خودکار ارسال شد.", true);
                 if ("cart".equals(activePage)) renderCartPage();
+                else if (isStandaloneVisitor() && "visitor_more".equals(activePage)) renderVisitorMorePage();
             }
             @Override public void fail(Exception e) { offlineAutoSending = false; }
         });
@@ -18296,7 +18351,7 @@ public class MainActivity extends Activity {
         JSONArray q = offlineQueue();
         if (q.length() == 0) { showNotice("صف ارسال آفلاین خالی است.", false); return; }
         runDb(() -> "ارسال شد: " + formatNumber(sendOfflineQueueItems()), new DbCallback() {
-            @Override public void ok(String body) { showNotice(body, true); if ("cart".equals(activePage)) renderCartPage(); }
+            @Override public void ok(String body) { showNotice(body, true); if ("cart".equals(activePage)) renderCartPage(); else if (isStandaloneVisitor() && "visitor_more".equals(activePage)) renderVisitorMorePage(); }
             @Override public void fail(Exception e) { showPageError("ارسال صف آفلاین", e, () -> renderCartPage()); }
         });
     }

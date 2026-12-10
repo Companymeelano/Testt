@@ -2253,7 +2253,8 @@ public class MainActivity extends Activity {
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         titles.setPadding(dp(8), 0, dp(8), 0);
-        TextView appTitle = text(editionTitle(), 15.8f, tc(GOLD_2), Typeface.BOLD);
+        TextView appTitle = text(isStandaloneVisitor() ? "میلانو" : editionTitle(), 15.8f, tc(GOLD_2), Typeface.BOLD);
+        if (isStandaloneVisitor()) appTitle.setContentDescription("میلانو، فروش و ویزیت");
         if (MANAGER_EDITION) { managerAppTitle = appTitle; if (session != null && !UNIFIED_EDITION) appTitle.setText("مدیریت"); }
         if (MANAGER_EDITION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appTitle.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         appTitle.setSingleLine(true);
@@ -2399,10 +2400,11 @@ public class MainActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(true);
         scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
         scroll.setScrollbarFadingEnabled(false);
-        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setVerticalFadingEdgeEnabled(!isStandaloneVisitor());
         scroll.setFadingEdgeLength(dp(22));
+        if (isStandaloneVisitor()) scroll.setVerticalScrollbarPosition(View.SCROLLBAR_POSITION_RIGHT);
         scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        scroll.setScrollBarSize(dp(6));
+        scroll.setScrollBarSize(dp(isStandaloneVisitor() ? 3 : 6));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             scroll.setVerticalScrollbarThumbDrawable(scrollThumb(false));
             scroll.setVerticalScrollbarTrackDrawable(scrollTrack(false));
@@ -3546,11 +3548,11 @@ public class MainActivity extends Activity {
         subtitle.setText(VISITOR_EDITION || MANAGER_EDITION ? headerSubtitleText() : session.userName);
         if (MANAGER_EDITION && managerAppTitle != null) managerAppTitle.setText(UNIFIED_EDITION ? getString(R.string.app_name) : "مدیریت");
         stage.removeAllViews();
-        if (VISITOR_EDITION) stage.addView(new VisitorLeatherBackgroundView(this), new FrameLayout.LayoutParams(-1, -1));
+        if (VISITOR_EDITION && !isStandaloneVisitor()) stage.addView(new VisitorLeatherBackgroundView(this), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(VISITOR_EDITION ? Color.TRANSPARENT : NAVY);
+        shell.setBackgroundColor(isStandaloneVisitor() ? NAVY : VISITOR_EDITION ? Color.TRANSPARENT : NAVY);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             shell.setLayoutDirection(getRtlMode() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             shell.setTextDirection(getRtlMode() ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
@@ -3560,7 +3562,7 @@ public class MainActivity extends Activity {
         styleVerticalScroll(scroll);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(VISITOR_EDITION ? 24 : 14), dp(VISITOR_EDITION ? 10 : 8), dp(VISITOR_EDITION ? 24 : 14), dp(VISITOR_EDITION ? 62 : 34));
+        content.setPadding(dp(isStandaloneVisitor() ? 14 : VISITOR_EDITION ? 24 : 14), dp(VISITOR_EDITION ? 10 : 8), dp(isStandaloneVisitor() ? 14 : VISITOR_EDITION ? 24 : 14), dp(isStandaloneVisitor() ? 24 : VISITOR_EDITION ? 62 : 34));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -11799,7 +11801,7 @@ public class MainActivity extends Activity {
         double remain = target <= 0 ? 0 : Math.max(0, target - amount);
         LinearLayout c = card();
         c.setBackground(themedSectionBg("visitor_dashboard", 30));
-        c.addView(visitorSectionTitle("امروز در یک نگاه", "◆", accent), new LinearLayout.LayoutParams(-1, -2));
+        c.addView(visitorDashboardTitle("امروز در یک نگاه", "◆", accent, "dashboard_today"), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout hintRow = new LinearLayout(this); hintRow.setOrientation(LinearLayout.HORIZONTAL); hintRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView hint = text("خلاصهٔ کار امروز شما • بروزرسانی: " + lastRefreshText("visitor_dashboard"), 10.3f, MUTED, Typeface.BOLD);
         hint.setMaxLines(2); hintRow.addView(hint, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -11828,7 +11830,7 @@ public class MainActivity extends Activity {
         chip.addView(v, new LinearLayout.LayoutParams(-1, -2));
         TextView l = text(label, 10.5f, MUTED, Typeface.BOLD);
         l.setGravity(Gravity.CENTER);
-        l.setSingleLine(true);
+        l.setMaxLines(2);
         chip.addView(l, new LinearLayout.LayoutParams(-1, -2));
         chip.setContentDescription(label + " " + formatNumber(value));
         return chip;
@@ -11861,7 +11863,8 @@ public class MainActivity extends Activity {
         if (target <= 0) progress = conversion;
         String pct = formatNumber(Math.round(progress * 100)) + "٪";
         VisitorGoalRingView ring = new VisitorGoalRingView(this, progress, pct, target > 0 ? "هدف" : "تبدیل");
-        panel.addView(ring, new LinearLayout.LayoutParams(dp(132), dp(132)));
+        int ringSize = isStandaloneVisitor() && (screenWidthDp() < 380 || getResources().getConfiguration().fontScale > 1.15f) ? 96 : 112;
+        panel.addView(ring, new LinearLayout.LayoutParams(dp(isStandaloneVisitor() ? ringSize : 132), dp(isStandaloneVisitor() ? ringSize : 132)));
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setPadding(dp(9), 0, dp(4), 0);
@@ -11889,7 +11892,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams convLp = new LinearLayout.LayoutParams(-1, -2); convLp.setMargins(0, dp(8), 0, dp(3));
             right.addView(convRow, convLp);
             right.addView(overviewMeter(conv, SUCCESS), new LinearLayout.LayoutParams(-1, dp(8)));
-        } else {
+        } else if (visits <= 0) {
             TextView none = text("هنوز ویزیتی برای امروز ثبت نشده است.", 10.5f, MUTED, Typeface.NORMAL);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2); nlp.setMargins(0, dp(8), 0, 0);
             right.addView(none, nlp);
@@ -11901,7 +11904,7 @@ public class MainActivity extends Activity {
     private void addVisitorHomeCharts(JSONObject data) {
         LinearLayout c = card();
         c.setBackground(themedSectionBg("visitor_dashboard", 30));
-        c.addView(visitorSectionTitle("روند فروش", "◈", navAccent("visitor_dashboard")), new LinearLayout.LayoutParams(-1, -2));
+        c.addView(visitorDashboardTitle("روند فروش", "◈", navAccent("visitor_dashboard"), "dashboard_trend"), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text("فروش هفت روز اخیر.", 10.1f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout trendPanel = visitorChartPanel("روند ۷ روزه پیش‌فاکتور", "جمع مبلغ ثبت‌شده هر روز", navAccent("visit"));
@@ -12006,7 +12009,7 @@ public class MainActivity extends Activity {
     private void addVisitorQuietOpportunitiesCard(JSONObject data) {
         int accent = mix(navAccent("visit"), INFO, 0.25f);
         LinearLayout c = card(); c.setBackground(themedSectionBg("visit", 28));
-        c.addView(visitorSectionTitle("فرصت‌های آرام امروز", "✦", accent), new LinearLayout.LayoutParams(-1, -2));
+        c.addView(visitorDashboardTitle("فرصت‌های آرام امروز", "✦", accent, "dashboard_opportunity"), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text("پیشنهادهایی برای قدم بعدی.", 10.1f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         addVisitorSoftOpportunity(c, "پیش‌نویس آماده", formatNumber(localDrafts().length()) + " مورد", localDrafts().length() > 0 ? WARNING : SUCCESS, () -> showSavedDraftsDialog());
         addVisitorSoftOpportunity(c, "صف ارسال", formatNumber(offlineQueue().length()) + " مورد", offlineQueue().length() > 0 ? DANGER : SUCCESS, () -> trySendOfflineQueue());
@@ -14449,6 +14452,29 @@ public class MainActivity extends Activity {
         addVisitorProgressLine(c, "مشتریان خوش‌حساب", formatNumber(Math.max(0, 20 - debtors)) + " پایدار", debtors == 0 ? 1 : .72, SUCCESS);
         addVisitorProgressLine(c, "پوشش پیگیری", formatNumber(data == null || data.optJSONArray("inactiveCustomers") == null ? 0 : data.optJSONArray("inactiveCustomers").length()) + " مشتری در فهرست", .78, SUCCESS);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.setMargins(0, dp(14), 0, dp(12)); content.addView(c, cp);
+    }
+
+    private View visitorDashboardTitle(String title, String glyph, int accent, String imageName) {
+        if (!isStandaloneVisitor()) return visitorSectionTitle(title, glyph, accent);
+        int imageId = getResources().getIdentifier(imageName, "drawable", getPackageName());
+        if (imageId == 0) return visitorSectionTitle(title, glyph, accent);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        row.setPadding(0, 0, 0, dp(8));
+        ImageView image = new ImageView(this);
+        image.setImageResource(imageId);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setBackground(rounded(SURFACE_2, 12));
+        image.setClipToOutline(true);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(image, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView text = text(title, 17, tc(GOLD_2), Typeface.BOLD);
+        text.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        text.setPadding(dp(8), 0, dp(8), 0);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1f));
+        return row;
     }
 
     private TextView visitorSectionTitle(String title, String glyph, int accent) {
@@ -17526,7 +17552,7 @@ public class MainActivity extends Activity {
         JSONObject cust = cartCustomerFromRow(r);
         int accent = navAccent("visit");
         LinearLayout c = card(); c.setBackground(themedSectionBg("visit", 28));
-        c.addView(visitorSectionTitle("مشتری بعدی", "➜", accent), new LinearLayout.LayoutParams(-1, -2));
+        c.addView(visitorDashboardTitle("مشتری بعدی", "➜", accent, "visitor3d_customers"), new LinearLayout.LayoutParams(-1, -2));
         TextView name = text(cust.optString("name", "مشتری"), 16f, TEXT, Typeface.BOLD);
         name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2); np.setMargins(0, dp(6), 0, 0); c.addView(name, np);

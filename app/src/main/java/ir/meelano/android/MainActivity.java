@@ -14369,7 +14369,7 @@ public class MainActivity extends Activity {
         if (draftsAllowed) addVisitorToolboxLine(overview, "پیش‌نویس‌های ذخیره‌شده در دستگاه", formatNumber(localDrafts().length()) + " مورد");
         if (queueAllowed) addVisitorToolboxLine(overview, "صف ارسال این دستگاه", formatNumber(offlineQueue().length()) + " مورد");
         if (customerAllowed) addVisitorToolboxLine(overview, "مشتری سبد فعلی", visitorCartCustomerName());
-        if (productsAllowed && visitorCartItems != null && visitorCartItems.length() > 0) {
+        if (productsAllowed && canOpenPage("cart") && visitorCartItems != null && visitorCartItems.length() > 0) {
             JSONObject last = visitorCartItems.optJSONObject(visitorCartItems.length() - 1);
             if (last != null) {
                 String name = last.optString("name", "").trim();

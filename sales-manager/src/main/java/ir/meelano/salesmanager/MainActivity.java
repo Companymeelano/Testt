@@ -9,6 +9,10 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.widget.EditText;
+import java.util.Locale;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -23,18 +27,38 @@ public final class MainActivity extends Activity {
     private LinearLayout root, page, dock;
     private ScrollView scroll;
     private int current;
+    private String targetSection;
+    private View targetView;
+    private static final class Destination {
+        final String title, detail, keywords, section; final int icon, page;
+        Destination(String title, String detail, String keywords, String section, int icon, int page) {
+            this.title = title; this.detail = detail; this.keywords = keywords; this.section = section; this.icon = icon; this.page = page;
+        }
+    }
+    private final Destination[] destinations = {
+        new Destination("پیش‌فاکتورها", "بازبینی، تأیید و اصلاح", "سفارش فاکتور رد", "پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, 1),
+        new Destination("هشدارها و اولویت‌ها", "موارد نیازمند پیگیری", "اعلان یادآوری", "هشدارها و اولویت‌ها", R.drawable.sales_alert, 0),
+        new Destination("ویزیتورها", "اعضای تیم و کارنامه", "پرسنل عملکرد", "ویزیتورها", R.drawable.luxe_customers, 2),
+        new Destination("اهداف و عملکرد", "هدف‌گذاری و مقایسه", "کارنامه هدف فروش", "اهداف و عملکرد", R.drawable.sales_goal, 2),
+        new Destination("بازدید و مسیر", "برنامه و فعالیت میدانی", "نقشه مسیر مکان", "برنامه بازدید و مسیر", R.drawable.sales_route, 2),
+        new Destination("گزارش‌های فروش", "تحلیل و خروجی", "گزارش ساز اکسل", "گزارش‌های فروش", R.drawable.luxe_insights, 3),
+        new Destination("تحلیل کالا", "کالا و فرصت‌های فروش", "محصول پرفروش", "تحلیل کالا و فرصت", R.drawable.sales_product, 3),
+        new Destination("مشتریان و فرصت‌ها", "پیگیری ارتباط با مشتری", "مشتری خرید", "مشتریان و فرصت‌ها", R.drawable.tool_customer, 4),
+        new Destination("همکاری با ویزیتورها", "ارتباط و درخواست اصلاح", "پیام تیم", "همکاری با ویزیتورها", R.drawable.sales_team, 4),
+        new Destination("اتصال و امنیت", "تنظیم سرور و دسترسی", "تنظیمات دیتابیس شبکه sql ip امنیت", "تنظیم سرور اختصاصی", R.drawable.tool_settings, 4)
+    };
     private final String[] labels = {"خانه", "پیش‌فاکتورها", "ویزیتورها", "گزارش‌ها", "بیشتر"};
-    private final int[] icons = {R.drawable.sales_logo, R.drawable.tool_invoice, R.drawable.tool_customer, R.drawable.tool_reports, R.drawable.tool_settings};
+    private final int[] icons = {R.drawable.sales_logo, R.drawable.luxe_orders, R.drawable.luxe_customers, R.drawable.luxe_insights, R.drawable.tool_settings};
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        bg = Color.parseColor(dark ? "#081B16" : "#EDF7F1");
-        surface = Color.parseColor(dark ? "#123027" : "#FFFFFF");
+        bg = Color.parseColor(dark ? "#071A16" : "#F4F3EE");
+        surface = Color.parseColor(dark ? "#102B24" : "#FFFFFF");
         ink = Color.parseColor(dark ? "#F0F8F3" : "#102E24");
         muted = Color.parseColor(dark ? "#B4CFC1" : "#4B6C5C");
-        edge = Color.parseColor(dark ? "#315749" : "#C6DED0");
-        accent = Color.parseColor(dark ? "#78D3A9" : "#087351");
+        edge = Color.parseColor(dark ? "#315749" : "#E2E8DE");
+        accent = Color.parseColor(dark ? "#78D3A9" : "#116148");
         gold = Color.parseColor(dark ? "#E5C276" : "#806519");
         try { regular = Typeface.createFromAsset(getAssets(), "fonts/Vazirmatn-Regular.ttf"); bold = Typeface.createFromAsset(getAssets(), "fonts/Vazirmatn-Bold.ttf"); }
         catch (RuntimeException ex) { regular = Typeface.DEFAULT; bold = Typeface.DEFAULT_BOLD; }
@@ -70,17 +94,18 @@ public final class MainActivity extends Activity {
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(header, new LinearLayout.LayoutParams(-1, -2));
     }
     private void render() {
-        page.removeAllViews();
-        notice();
-        if (current == 0) home(); else if (current == 1) orders(); else if (current == 2) visitors(); else if (current == 3) reports(); else more();
-        buildDock(); scroll.post(() -> scroll.scrollTo(0, 0));
+        page.removeAllViews(); targetView = null;
+        if (current == 0) home(); else if (current == 1) orders(); else if (current == 2) visitors(); else if (current == 3) reports(); else { more(); notice(); }
+        buildDock();
+        View destination = targetView; targetSection = null;
+        scroll.post(() -> { if (destination != null) scroll.smoothScrollTo(0, destination.getTop()); else scroll.scrollTo(0, 0); });
     }
     private LinearLayout card(String title, int icon, String subtitle) {
         LinearLayout c = column(); c.setPadding(dp(15), dp(14), dp(15), dp(15)); c.setBackground(box(surface, 22, edge));
         LinearLayout h = new LinearLayout(this); h.setOrientation(LinearLayout.HORIZONTAL); h.setGravity(Gravity.CENTER_VERTICAL); h.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         ImageView image = new ImageView(this); image.setImageResource(icon); image.setScaleType(ImageView.ScaleType.CENTER_CROP); image.setBackground(box(bg, 12, edge)); image.setClipToOutline(true); image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); h.addView(image, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout copy = column(); copy.setPadding(dp(10), 0, 0, 0); copy.addView(text(title, 16, ink, true)); if (subtitle != null && !subtitle.isEmpty()) copy.addView(text(subtitle, 10.5f, muted, false)); h.addView(copy, new LinearLayout.LayoutParams(0, -2, 1)); c.addView(h);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 0, 0, dp(12)); page.addView(c, lp); return c;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 0, 0, dp(12)); page.addView(c, lp); if (title.equals(targetSection)) targetView = c; return c;
     }
     private void line(LinearLayout c, String title, String detail) {
         TextView t = text(title + "\n" + detail, 12.5f, ink, false); t.setPadding(dp(12), dp(10), dp(12), dp(10)); t.setBackground(box(bg, 14, edge)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(9), 0, 0); c.addView(t, lp);
@@ -91,26 +116,75 @@ public final class MainActivity extends Activity {
         line(c, configured ? "پروفایل سرور ذخیره شده است" : "سرور و پایگاه داده تنظیم نشده‌اند", "وضعیت فعلی ارتباط به‌صورت زنده بررسی نشده است. ورود مدیر، گزارش و تأیید هنوز فعال نیستند.");
         TextView action = text(configured ? "بازبینی تنظیمات سرور" : "تنظیم IP و انتخاب پایگاه داده", 13, Color.WHITE, true);
         action.setGravity(Gravity.CENTER); action.setPadding(dp(12), dp(10), dp(12), dp(10)); action.setMinimumHeight(dp(48));
-        action.setBackground(box(Color.parseColor("#087351"), 14, edge)); action.setClickable(true); action.setFocusable(true);
+        action.setBackground(box(Color.parseColor("#116148"), 14, edge)); action.setClickable(true); action.setFocusable(true);
         action.setOnClickListener(v -> SqlConnectionSetupDialog.show(this, !dark, regular, this::render));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(10), 0, 0); c.addView(action, lp);
     }
     private void home() {
-        LinearLayout c = card("میز کار مدیر فروش", R.drawable.tool_reports, "نمای کلی فعالیت ویزیتورها");
-        line(c, "سفارش‌های نیازمند بررسی", "پس از اتصال امن و تأیید مجوزها نمایش داده می‌شود.");
-        line(c, "عملکرد ویزیتورها", "گزارش و مقایسه بر اساس اطلاعات واقعی سرور خواهد بود.");
-        line(c, "مبلغ پیش‌فاکتورها", "در این پیش‌نمایش عدد یا جمع ساختگی نمایش داده نمی‌شود.");
+        LinearLayout hero = column(); hero.setPadding(dp(20), dp(20), dp(20), dp(20));
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor("#0B382B"), Color.parseColor("#10251F")});
+        background.setCornerRadius(dp(25)); hero.setBackground(background);
+        hero.addView(text("MILANO  /  SALES MANAGER", 10, Color.parseColor("#D6BE7A"), true));
+        TextView headline = text("میز فرمان فروش", 23, Color.WHITE, true); headline.setPadding(0, dp(7), 0, dp(2)); hero.addView(headline);
+        hero.addView(text("همه مسیرهای مدیریت فروش، در یک نگاه", 12, Color.parseColor("#C6DBD0"), false));
+        TextView pill = text("نسخه پیش‌نمایش  •  اطلاعات واقعی نمایش داده نمی‌شود", 10.5f, Color.parseColor("#EDDAAA"), true);
+        pill.setPadding(dp(10), dp(8), dp(10), dp(8)); pill.setBackground(box(Color.parseColor("#21473A"), 12, Color.parseColor("#51725B")));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(-1, -2); pillLp.setMargins(0, dp(14), 0, 0); hero.addView(pill, pillLp);
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2); heroLp.setMargins(0, 0, 0, dp(17)); page.addView(hero, heroLp);
+        heading("دسترسی سریع", "پرکاربردترین مسیرهای مدیریت");
+        LinearLayout quick = new LinearLayout(this); quick.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); quick.setOrientation(LinearLayout.HORIZONTAL);
+        quickTile(quick, destinations[0]); quickTile(quick, destinations[2]); quickTile(quick, destinations[5]);
+        LinearLayout.LayoutParams quickLp = new LinearLayout.LayoutParams(-1, -2); quickLp.setMargins(0, 0, 0, dp(20)); page.addView(quick, quickLp);
+        heading("همه بخش‌ها", "نام بخش یا موضوع موردنظر را جست‌وجو کنید");
+        EditText search = new EditText(this); search.setSingleLine(true); search.setTextSize(13); search.setTypeface(regular); search.setTextColor(ink); search.setHintTextColor(muted);
+        search.setHint("جست‌وجو؛ مثلاً مشتری، هدف، گزارش..."); search.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG); search.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        search.setPadding(dp(14), dp(8), dp(14), dp(8)); search.setMinHeight(dp(50)); search.setBackground(box(surface, 15, edge));
+        page.addView(search, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout results = column(); LinearLayout.LayoutParams resLp = new LinearLayout.LayoutParams(-1, -2); resLp.setMargins(0, dp(12), 0, dp(10)); page.addView(results, resLp);
+        Runnable update = () -> fillDirectory(results, search.getText().toString());
+        search.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s, int st, int count, int after) {} public void onTextChanged(CharSequence s, int st, int before, int count) { update.run(); } public void afterTextChanged(Editable e) {} });
+        update.run();
         LinearLayout alert = card("هشدارها و اولویت‌ها", R.drawable.sales_alert, "پیگیری پیش‌فاکتورها و مشتریان");
-        line(alert, "هشدارهای قابل تنظیم", "پس از تکمیل مجوز مدیر فروش و منبع داده فعال خواهد شد.");
+        line(alert, "در دست توسعه", "هشدارها پس از تکمیل مجوز و منبع داده فعال خواهند شد.");
+    }
+    private void heading(String title, String subtitle) {
+        TextView h = text(title, 16, ink, true); page.addView(h);
+        TextView sub = text(subtitle, 11, muted, false); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(2), 0, dp(10)); page.addView(sub, lp);
+    }
+    private void go(Destination d) { current = d.page; targetSection = d.section; render(); }
+    private void quickTile(LinearLayout row, Destination d) {
+        LinearLayout tile = column(); tile.setGravity(Gravity.CENTER); tile.setPadding(dp(3), dp(12), dp(3), dp(10)); tile.setMinimumHeight(dp(104)); tile.setBackground(box(surface, 18, edge));
+        ImageView icon = new ImageView(this); icon.setImageResource(d.icon); icon.setScaleType(ImageView.ScaleType.CENTER_CROP); icon.setClipToOutline(true); icon.setBackground(box(bg, 12, edge)); icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); tile.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView label = text(d.title, 10.5f, ink, true); label.setGravity(Gravity.CENTER); label.setPadding(0, dp(6), 0, 0); tile.addView(label);
+        tile.setClickable(true); tile.setFocusable(true); tile.setContentDescription("رفتن به " + d.title); tile.setOnClickListener(v -> go(d));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.setMargins(dp(3), 0, dp(3), 0); row.addView(tile, lp);
+    }
+    private String normalize(String input) { return input.trim().toLowerCase(Locale.ROOT).replace('ي', 'ی').replace('ك', 'ک').replace("‌", " "); }
+    private void fillDirectory(LinearLayout results, String query) {
+        results.removeAllViews(); String q = normalize(query); int count = 0; int group = -1;
+        String[] groups = {"عملیات روزانه", "تیم و فعالیت میدانی", "تحلیل و گزارش", "ارتباط و تنظیمات"};
+        for (int i = 0; i < destinations.length; i++) {
+            Destination d = destinations[i];
+            if (!q.isEmpty() && !normalize(d.title + " " + d.detail + " " + d.keywords).contains(q)) continue;
+            int nextGroup = i < 2 ? 0 : i < 5 ? 1 : i < 7 ? 2 : 3;
+            if (group != nextGroup) { group = nextGroup; TextView title = text(groups[group], 11, gold, true); title.setPadding(dp(3), dp(12), 0, dp(6)); results.addView(title); }
+            LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); row.setPadding(dp(11), dp(9), dp(11), dp(9)); row.setMinimumHeight(dp(68)); row.setBackground(box(surface, 16, edge));
+            ImageView image = new ImageView(this); image.setImageResource(d.icon); image.setScaleType(ImageView.ScaleType.CENTER_CROP); image.setClipToOutline(true); image.setBackground(box(bg, 10, edge)); image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); row.addView(image, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            LinearLayout copy = column(); copy.setPadding(dp(10), 0, dp(10), 0); copy.addView(text(d.title, 13, ink, true)); copy.addView(text(d.detail, 10.5f, muted, false)); row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView arrow = text("‹", 24, gold, true); arrow.setGravity(Gravity.CENTER); row.addView(arrow, new LinearLayout.LayoutParams(dp(24), -2));
+            row.setClickable(true); row.setFocusable(true); row.setContentDescription("رفتن به " + d.title + "، " + d.detail); row.setOnClickListener(v -> go(d));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 0, 0, dp(7)); results.addView(row, lp); count++;
+        }
+        if (count == 0) { TextView empty = text("بخشی پیدا نشد؛ عبارت دیگری را امتحان کنید.", 12, muted, false); empty.setPadding(dp(8), dp(18), dp(8), dp(18)); results.addView(empty); }
     }
     private void orders() {
-        LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.tool_invoice, "بازبینی و تفکیک بر اساس ویزیتور");
+        LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "بازبینی و تفکیک بر اساس ویزیتور");
         line(c, "فهرست و جزئیات", "پس از اتصال، اقلام، مبالغ و وضعیت از سرور خوانده می‌شوند.");
         line(c, "تأیید مدیر", "در این پیش‌نمایش غیرفعال است؛ ثبت فاکتور رسمی در خود آتیران انجام می‌شود.");
         line(c, "جمع و فیلتر", "فیلتر و جمع دقیق پس از اتصال به داده معتبر فعال خواهد شد.");
     }
     private void visitors() {
-        LinearLayout c = card("ویزیتورها", R.drawable.tool_customer, "نمایش و پیگیری عملکرد تیم فروش");
+        LinearLayout c = card("ویزیتورها", R.drawable.luxe_customers, "نمایش و پیگیری عملکرد تیم فروش");
         line(c, "کارنامه هر ویزیتور", "داده‌ای برای نمایش در پیش‌نمایش وجود ندارد.");
         line(c, "محدوده دسترسی", "نسخه عملیاتی برای حساب مجاز مدیر فروش طراحی خواهد شد.");
         LinearLayout goal = card("اهداف و عملکرد", R.drawable.sales_goal, "مقایسه نتیجه با هدف معتبر");
@@ -119,7 +193,7 @@ public final class MainActivity extends Activity {
         line(route, "مسیر و بازدید", "جمع‌آوری موقعیت یا ردیابی در پیش‌نمایش انجام نمی‌شود.");
     }
     private void reports() {
-        LinearLayout c = card("گزارش‌های فروش", R.drawable.tool_reports, "گزارش پیش‌فاکتور و عملکرد ویزیتورها");
+        LinearLayout c = card("گزارش‌های فروش", R.drawable.luxe_insights, "گزارش پیش‌فاکتور و عملکرد ویزیتورها");
         line(c, "گزارش بازه‌ای", "بدون اتصال به سرور در دسترس نیست.");
         line(c, "خروجی و اشتراک", "پیش از ارائه، به بررسی محتوا و مجوزها نیاز دارد.");
         LinearLayout goods = card("تحلیل کالا و فرصت", R.drawable.sales_product, "کالاهای پرفروش و مشتریان قابل پیگیری");

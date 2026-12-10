@@ -22,6 +22,8 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Check contract against reference schema
+        run: python3 sales-manager/server/check_reference_schema.py mili.sql
       - name: Test and build isolated preview
         working-directory: sales-manager
         run: |

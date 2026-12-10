@@ -3,6 +3,8 @@ package ir.meelano.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -96,6 +98,23 @@ final class SqlConnectionSetupDialog {
                 .create();
         ExecutorService worker = Executors.newSingleThreadExecutor();
         final List<String> loadedNames = new ArrayList<>();
+        final long[] inputVersion = {0};
+        TextWatcher invalidate = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                inputVersion[0]++;
+                loadedNames.clear();
+                dbNames.clear();
+                dbNames.add("— ابتدا فهرست دیتابیس‌ها را دریافت کنید —");
+                dbAdapter.notifyDataSetChanged();
+                databases.setSelection(0);
+            }
+            @Override public void afterTextChanged(Editable text) { }
+        };
+        host.addTextChangedListener(invalidate);
+        port.addTextChangedListener(invalidate);
+        username.addTextChangedListener(invalidate);
+        password.addTextChangedListener(invalidate);
         dialog.setOnDismissListener(ignored -> worker.shutdownNow());
         dialog.setOnShowListener(ignored -> {
             Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -105,13 +124,13 @@ final class SqlConnectionSetupDialog {
                     return;
                 }
                 String h = host.getText().toString().trim();
-                int p = SqlConnectionConfig.parsePort(port.getText().toString());
+                int p = ConnectionSetupInputs.port(port.getText().toString());
                 String u = username.getText().toString().trim();
                 String secret = password.getText().toString();
                 String db = loadedNames.get(databases.getSelectedItemPosition() - 1);
                 String routeValue = route.getSelectedItemPosition() == 1 ? "lan"
                         : route.getSelectedItemPosition() == 2 ? "wan" : "auto";
-                if (!SqlConnectionConfig.validHost(h) || u.isEmpty() || secret.isEmpty()) {
+                if (!SqlConnectionConfig.validHost(h) || !SqlConnectionConfig.validPort(p) || u.isEmpty() || secret.isEmpty()) {
                     status.setText("نام سرور، نام کاربری و رمز را کامل و معتبر وارد کنید.");
                     return;
                 }
@@ -167,13 +186,14 @@ final class SqlConnectionSetupDialog {
         });
         list.setOnClickListener(v -> {
             String h = host.getText().toString().trim();
-            int p = SqlConnectionConfig.parsePort(port.getText().toString());
+            int p = ConnectionSetupInputs.port(port.getText().toString());
             String u = username.getText().toString().trim();
             String secret = password.getText().toString();
-            if (!SqlConnectionConfig.validHost(h) || u.isEmpty() || secret.isEmpty()) {
+            if (!SqlConnectionConfig.validHost(h) || !SqlConnectionConfig.validPort(p) || u.isEmpty() || secret.isEmpty()) {
                 status.setText("نام یا IP سرور، نام کاربری و رمز را وارد کنید.");
                 return;
             }
+            final long requestVersion = inputVersion[0];
             list.setEnabled(false);
             status.setText("در حال آزمون TCP و دریافت فهرست دیتابیس‌ها...");
             worker.execute(() -> {
@@ -192,6 +212,10 @@ final class SqlConnectionSetupDialog {
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || !dialog.isShowing()) return;
                     list.setEnabled(true);
+                    if (requestVersion != inputVersion[0]) {
+                        status.setText("مشخصات اتصال تغییر کرد؛ فهرست دیتابیس‌ها را دوباره دریافت کنید.");
+                        return;
+                    }
                     loadedNames.clear();
                     dbNames.clear();
                     dbNames.add("— دیتابیس را انتخاب کنید —");

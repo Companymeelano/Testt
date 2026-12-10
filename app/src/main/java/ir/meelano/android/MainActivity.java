@@ -3022,7 +3022,7 @@ public class MainActivity extends Activity {
         if (visitorCartItems != null) resetCartState();
         setConnectionStatus("idle");
         refreshHeaderTools();
-        subtitle.setText(MANAGER_EDITION ? "ورود مدیر" : STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود مستقیم ویزیتور" : "ورود با حساب پخش درخشان");
+        subtitle.setText(MANAGER_EDITION ? "ورود مدیر" : STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "فروش و ویزیت میلانو" : "ورود با حساب پخش درخشان");
         stage.removeAllViews();
 
         FrameLayout backdrop = new FrameLayout(this);
@@ -3056,7 +3056,7 @@ public class MainActivity extends Activity {
         g3p.setMargins(0, 0, dp(-72), 0);
         backdrop.addView(glow3, g3p);
 
-        TextView watermark = text("پخش درخشان", 42, alpha(GOLD_2, 28), Typeface.BOLD);
+        TextView watermark = text(VISITOR_EDITION ? "MEELANO" : "پخش درخشان", 42, alpha(GOLD_2, 28), Typeface.BOLD);
         watermark.setGravity(Gravity.CENTER);
         watermark.setRotation(-9f);
         FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(-1, dp(86), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -3111,7 +3111,7 @@ public class MainActivity extends Activity {
         logoLp.setMargins(0, 0, 0, dp(8));
         loginCard.addView(logo, logoLp);
 
-        TextView h = text(STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود ویزیتور" : "ورود پخش درخشان", 23, TEXT, Typeface.BOLD);
+        TextView h = text(STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود به میلانو" : "ورود پخش درخشان", 23, TEXT, Typeface.BOLD);
         h.setGravity(Gravity.CENTER);
         loginCard.addView(h, new LinearLayout.LayoutParams(-1, -2));
 
@@ -3134,14 +3134,29 @@ public class MainActivity extends Activity {
             loginCard.addView(msg, mp);
         }
 
-        TextView userLabel = text("نام کاربری پخش درخشان", 12, MUTED, Typeface.BOLD);
+        if (VISITOR_EDITION) {
+            TextView connectionHint = text("ابتدا سرور و پایگاه داده را تنظیم کنید؛ سپس با حساب آتیران وارد شوید.", 11.5f, MUTED, Typeface.NORMAL);
+            connectionHint.setGravity(Gravity.RIGHT);
+            connectionHint.setLineSpacing(dp(2), 1.05f);
+            loginCard.addView(connectionHint, new LinearLayout.LayoutParams(-1, -2));
+            Button setup = secondaryButton("تنظیم سرور و انتخاب پایگاه داده");
+            setup.setContentDescription("تنظیم سرور و انتخاب پایگاه داده");
+            setup.setOnClickListener(v -> SqlConnectionSetupDialog.show(this, () -> {
+                ManagerAnalytics.clearMetadataCache();
+                showNotice("اتصال آزمایش و تنظیمات ذخیره شد.", false);
+            }));
+            LinearLayout.LayoutParams setupLp = new LinearLayout.LayoutParams(-1, dp(50));
+            setupLp.setMargins(0, dp(8), 0, dp(14));
+            loginCard.addView(setup, setupLp);
+        }
+        TextView userLabel = text(VISITOR_EDITION ? "نام کاربری آتیران" : "نام کاربری پخش درخشان", 12, MUTED, Typeface.BOLD);
         loginCard.addView(userLabel, new LinearLayout.LayoutParams(-1, -2));
         EditText username = input("نام کاربری", prefs.getString(KEY_LAST_USER, ""), false);
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, dp(54));
         up.setMargins(0, dp(6), 0, dp(12));
         loginCard.addView(username, up);
 
-        TextView passLabel = text("رمز عبور پخش درخشان", 12, MUTED, Typeface.BOLD);
+        TextView passLabel = text(VISITOR_EDITION ? "رمز عبور آتیران" : "رمز عبور پخش درخشان", 12, MUTED, Typeface.BOLD);
         loginCard.addView(passLabel, new LinearLayout.LayoutParams(-1, -2));
         EditText password = input("رمز عبور", "", true);
         password.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -3168,6 +3183,11 @@ public class MainActivity extends Activity {
 
         final View.OnClickListener[] doLogin = new View.OnClickListener[1];
         doLogin[0] = v -> {
+            if (VISITOR_EDITION && !designPreview && SqlConnectionConfig.selected(this) == null) {
+                showNotice("ابتدا سرور و پایگاه داده را تنظیم و ذخیره کنید.", true);
+                SqlConnectionSetupDialog.show(this, () -> { ManagerAnalytics.clearMetadataCache(); showNotice("اتصال آزمایش و تنظیمات ذخیره شد.", false); });
+                return;
+            }
             String u = username.getText().toString().trim();
             String p = password.getText().toString();
             if (u.isEmpty()) { username.setError("نام کاربری الزامی است"); return; }
@@ -4729,6 +4749,17 @@ public class MainActivity extends Activity {
     private Connection openConnection() throws Exception {
         if (designPreview) throw new DbException("حالت پیش‌نمایش طراحی: اتصال به پایگاه داده غیرفعال است.");
         bindSqlNetworkForVpnIfNeeded();
+        if (VISITOR_EDITION) {
+            SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(this);
+            if (profile == null) throw new DbException("ابتدا سرور و پایگاه داده را تنظیم کنید.");
+            try {
+                Connection connection = SqlConnectionConfig.connect(profile, null);
+                SqlConnectionConfig.rememberSuccessfulRoute(this, profile.kind);
+                return connection;
+            } catch (Exception failure) {
+                throw new DbException("اتصال به سرور یا پایگاه داده انتخاب‌شده برقرار نشد؛ تنظیمات و شبکه را بررسی کنید.");
+            }
+        }
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
         String host = (debugDbHost != null && isDebuggableBuild()) ? debugDbHost : hidden(S_HOST);
         String hostOv = prefs == null ? "" : prefs.getString("db_host_override", "").trim();
@@ -26457,7 +26488,7 @@ public class MainActivity extends Activity {
     /** Manager app: its own manifest, written by CI next to MEELANO-Manager-*.apk in the «modiriat» repository. */
     private static final String MANAGER_UPDATE_MANIFEST_URL = "https://github.com/Companymeelano/modiriat/raw/main/apk/latest-manager.json";
 
-    private String editionTitle() { return UNIFIED_EDITION ? getString(R.string.app_name) : MANAGER_EDITION ? "پخش درخشان مدیریت" : STAFF_EDITION ? "پخش درخشان پرسنل" : STORE_EDITION ? "پخش درخشان فروشگاه" : "پخش درخشان ویزیتور"; }
+    private String editionTitle() { return UNIFIED_EDITION ? getString(R.string.app_name) : MANAGER_EDITION ? "پخش درخشان مدیریت" : STAFF_EDITION ? "پخش درخشان پرسنل" : STORE_EDITION ? "پخش درخشان فروشگاه" : "میلانو | فروش و ویزیت"; }
 
     /** In the store app every order is a final invoice, so «پیش‌فاکتور» wording becomes «فاکتور». */
     private String storeWording(String s) {

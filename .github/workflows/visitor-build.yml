@@ -9,7 +9,7 @@ on:
       - 'gradle.properties'
       - '.github/workflows/visitor-build.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   visitor:
     runs-on: ubuntu-latest
@@ -46,6 +46,17 @@ jobs:
           cp "$APK" visitor-delivery/MEELANO-Visitor-debug.apk
           cp visitor-identity.txt visitor-signature.txt visitor-delivery/
           printf '%s  MEELANO-Visitor-debug.apk\n' "$HASH" > visitor-delivery/SHA256SUMS.txt
+      - name: Publish debug APK on this branch for direct download
+        if: github.ref == 'refs/heads/arena/da395aa9-testt' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          cp visitor-delivery/MEELANO-Visitor-debug.apk dist/MEELANO-Visitor-debug.apk
+          cp visitor-delivery/SHA256SUMS.txt dist/MEELANO-Visitor-debug-SHA256.txt
+          git config user.name 'arena-ci'
+          git config user.email 'arena-ci@local'
+          git add dist/MEELANO-Visitor-debug.apk dist/MEELANO-Visitor-debug-SHA256.txt
+          git commit -m 'dist: visitor debug APK' || exit 0
+          git push origin HEAD:arena/da395aa9-testt
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

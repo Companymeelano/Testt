@@ -402,9 +402,19 @@ final class SqlConnectionConfig {
 
     static boolean validPort(int port) { return port >= 1 && port <= 65535; }
 
+    static String foldDigits(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (char ch : s.toCharArray()) {
+            if (ch >= '۰' && ch <= '۹') b.append((char) ('0' + ch - '۰'));
+            else if (ch >= '٠' && ch <= '٩') b.append((char) ('0' + ch - '٠'));
+            else b.append(ch);
+        }
+        return b.toString();
+    }
+
     static int parsePort(String raw) {
         try {
-            String normalized = ir.meelano.android.MeelanoTaxDb.foldDigits(raw == null ? "" : raw.trim());
+            String normalized = foldDigits(raw == null ? "" : raw.trim());
             if (normalized.isEmpty()) return DEFAULT_PORT;
             int port = Integer.parseInt(normalized);
             return validPort(port) ? port : DEFAULT_PORT;

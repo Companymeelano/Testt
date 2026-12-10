@@ -1215,7 +1215,9 @@ public class MainActivity extends Activity {
                 .apply();
     }
 
-    private String defaultThemeId() { return MANAGER_EDITION ? (prefs != null && prefs.getBoolean("manager_default_espresso", false) ? "espresso_gold" : "pearl_platinum") : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : DEFAULT_THEME; }
+    private boolean isStandaloneVisitor() { return VISITOR_EDITION && !UNIFIED_EDITION && !MANAGER_EDITION && !STAFF_EDITION && !STORE_EDITION; }
+
+    private String defaultThemeId() { return isStandaloneVisitor() ? VisitorBrandTheme.LIGHT : MANAGER_EDITION ? (prefs != null && prefs.getBoolean("manager_default_espresso", false) ? "espresso_gold" : "pearl_platinum") : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : DEFAULT_THEME; }
 
     private boolean isLightThemeId(String id) {
         String v = id == null ? "" : id.trim();
@@ -1272,7 +1274,7 @@ public class MainActivity extends Activity {
     private String normalizeThemeId(String themeId) {
         String id = themeId == null ? defaultThemeId() : themeId.trim();
         if (id.isEmpty()) return defaultThemeId();
-        if ("emerald_royal".equals(id) || "amethyst_pearl".equals(id) || "pearl_platinum".equals(id) || "rose_quartz_lux".equals(id) || "emerald_silk".equals(id) ||
+        if (VisitorBrandTheme.DARK.equals(id) || "emerald_royal".equals(id) || "amethyst_pearl".equals(id) || "pearl_platinum".equals(id) || "rose_quartz_lux".equals(id) || "emerald_silk".equals(id) ||
                 "royal_amethyst".equals(id) || "ivory_sunrise".equals(id) || "crystal_lagoon".equals(id) || "azure_diamond".equals(id) || "noir_aurora".equals(id) || "espresso_gold".equals(id) || "onyx_gold".equals(id) || "hazelnut_gold".equals(id) || THEME_AUTO.equals(id)) return id;
         return defaultThemeId();
     }
@@ -1287,6 +1289,7 @@ public class MainActivity extends Activity {
     /** Follow-system theme: light Azure Diamond by day, Noir Aurora when the phone is in dark mode. */
     private String resolveThemeId(String themeId) {
         String id = normalizeThemeId(themeId);
+        if (isStandaloneVisitor()) return VisitorBrandTheme.resolve(id, systemDarkMode());
         return THEME_AUTO.equals(id) ? (systemDarkMode() ? "noir_aurora" : (MANAGER_EDITION ? "pearl_platinum" : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : "azure_diamond")) : id;
     }
 
@@ -1306,7 +1309,25 @@ public class MainActivity extends Activity {
         String id = resolveThemeId(themeId);
         lastAppliedDark = systemDarkMode();
         readableColorCache.clear();
-        if ("pearl_platinum".equals(id)) {
+        if (VisitorBrandTheme.DARK.equals(id)) {
+            NAVY = Color.rgb(8, 27, 23);
+            SURFACE = Color.rgb(17, 47, 40);
+            SURFACE_2 = Color.rgb(24, 62, 52);
+            GOLD = Color.rgb(213, 178, 105);
+            GOLD_2 = Color.rgb(239, 215, 156);
+            SUCCESS = Color.rgb(110, 208, 166);
+            INFO = Color.rgb(153, 205, 181);
+            WARNING = Color.rgb(242, 190, 106);
+            DANGER = Color.rgb(244, 125, 129);
+            TEXT = Color.rgb(248, 250, 240);
+            MUTED = Color.rgb(187, 208, 192);
+            BORDER = Color.argb(95, 213, 178, 105);
+            HEADER_START = Color.rgb(8, 31, 25);
+            HEADER_END = Color.rgb(19, 55, 43);
+            HERO_START = Color.rgb(26, 69, 55);
+            HERO_END = Color.rgb(10, 34, 27);
+            ON_PRIMARY = Color.rgb(20, 31, 22);
+        } else if ("pearl_platinum".equals(id)) {
             NAVY = Color.rgb(245, 247, 251);
             SURFACE = Color.rgb(255, 255, 255);
             SURFACE_2 = Color.rgb(232, 237, 245);
@@ -1569,7 +1590,7 @@ public class MainActivity extends Activity {
         }
         // One accent per theme (G4): the second accent is a lighter shade of the main colour instead of
         // a different hue (Dark 3 used purple titles on turquoise buttons; Emerald used green on brown).
-        GOLD_2 = mix(GOLD, Color.WHITE, 0.32f);
+        if (!isStandaloneVisitor()) GOLD_2 = mix(GOLD, Color.WHITE, 0.32f);
         try { readableColorCache.clear(); } catch (Exception ignored) { }
         applySystemBarStyle();
     }
@@ -1657,7 +1678,8 @@ public class MainActivity extends Activity {
     private String themeName(String id) {
         if ("pearl_platinum".equals(id)) return "مروارید پلاتینیوم";
         if ("rose_quartz_lux".equals(id)) return "رز کوارتز لاکچری";
-        if ("emerald_royal".equals(id)) return "زمرد سلطنتی (هم‌رنگ آیکون فروشگاه)";
+        if (VisitorBrandTheme.DARK.equals(id)) return "زمرد تیره میلانو";
+        if ("emerald_royal".equals(id)) return isStandaloneVisitor() ? "زمرد روشن میلانو" : "زمرد سلطنتی (هم‌رنگ آیکون فروشگاه)";
         if ("amethyst_pearl".equals(id)) return "آمتیست مرواریدی (هم‌رنگ آیکون پرسنل)";
         if ("emerald_silk".equals(id)) return "زمرد ابریشمی روشن";
         if ("royal_amethyst".equals(id)) return "شب آمتیست سلطنتی";
@@ -2416,6 +2438,14 @@ public class MainActivity extends Activity {
                 .setView(themeScroll)
                 .setNegativeButton("بستن", null)
                 .create();
+        if (isStandaloneVisitor()) {
+            addThemeOption(box, dialog, VisitorBrandTheme.LIGHT, "روشن", "زمرد و طلایی میلانو", new int[]{Color.rgb(243, 249, 245), Color.rgb(7, 104, 70), Color.rgb(184, 142, 58)});
+            addThemeOption(box, dialog, VisitorBrandTheme.DARK, "تیره", "زمرد عمیق و طلایی میلانو", new int[]{Color.rgb(8, 27, 23), Color.rgb(213, 178, 105), Color.rgb(24, 62, 52)});
+            addThemeOption(box, dialog, THEME_AUTO, "خودکار", "هماهنگ با حالت روشن یا تیره گوشی", new int[]{Color.rgb(243, 249, 245), Color.rgb(184, 142, 58), Color.rgb(8, 27, 23)});
+            styleMeelanoDialog(dialog, GOLD_2);
+            dialog.show();
+            return;
+        }
         addThemeOption(box, dialog, THEME_AUTO, "خودکار", "روشن در روز، تیره در شب — هماهنگ با گوشی", new int[]{Color.rgb(244, 251, 255), Color.rgb(0, 126, 255), Color.rgb(5, 8, 18)});
         if (MANAGER_EDITION || UNIFIED_EDITION) addThemeOption(box, dialog, "espresso_gold", "اسپرسو طلایی", "تم تیرهٔ لوکس", new int[]{Color.rgb(23, 16, 9), Color.rgb(200, 154, 63), Color.rgb(228, 197, 124)});
         if (MANAGER_EDITION) {
@@ -2445,7 +2475,9 @@ public class MainActivity extends Activity {
     }
 
     private void addThemeOption(LinearLayout parent, AlertDialog dialog, String id, String title, String subtitle, int[] palette) {
-        boolean selected = id.equals(currentThemeId());
+        String saved = currentThemeId();
+        boolean selected = id.equals(saved) || (isStandaloneVisitor() && !THEME_AUTO.equals(saved)
+                && id.equals(VisitorBrandTheme.resolve(saved, systemDarkMode())));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -2502,7 +2534,7 @@ public class MainActivity extends Activity {
         buildFrame();
         session = oldSession;
         if (oldSession == null || "login".equals(page)) {
-            showLogin("تم جدید پخش درخشان اعمال شد. برای ورود، نام کاربری و رمز پخش درخشان را وارد کنید.");
+            showLogin(isStandaloneVisitor() ? "تم میلانو اعمال شد." : "تم جدید پخش درخشان اعمال شد. برای ورود، نام کاربری و رمز پخش درخشان را وارد کنید.");
         } else {
             showApp(page == null ? "dashboard" : page);
         }
@@ -3027,7 +3059,7 @@ public class MainActivity extends Activity {
 
         FrameLayout backdrop = new FrameLayout(this);
         backdrop.setBackground(gradient(new int[]{HEADER_START, mix(NAVY, GOLD, 0.10f), mix(NAVY, INFO, 0.16f), NAVY}, GradientDrawable.Orientation.TL_BR, 0));
-        backdrop.addView(new DiamondPatternView(this), new FrameLayout.LayoutParams(-1, -1));
+        if (!isStandaloneVisitor()) backdrop.addView(new DiamondPatternView(this), new FrameLayout.LayoutParams(-1, -1));
 
         View glow1 = new View(this);
         GradientDrawable g1 = new GradientDrawable();
@@ -3056,7 +3088,7 @@ public class MainActivity extends Activity {
         g3p.setMargins(0, 0, dp(-72), 0);
         backdrop.addView(glow3, g3p);
 
-        TextView watermark = text(VISITOR_EDITION ? "MEELANO" : "پخش درخشان", 42, alpha(GOLD_2, 28), Typeface.BOLD);
+        TextView watermark = text(isStandaloneVisitor() ? "" : "پخش درخشان", 42, alpha(GOLD_2, 28), Typeface.BOLD);
         watermark.setGravity(Gravity.CENTER);
         watermark.setRotation(-9f);
         FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(-1, dp(86), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -3076,9 +3108,11 @@ public class MainActivity extends Activity {
         loginCard.setGravity(Gravity.CENTER_HORIZONTAL);
         loginCard.setPadding(dp(22), dp(24), dp(22), dp(22));
         if (MANAGER_EDITION) loginCard.setBackground(roundedStroke(alpha(Color.WHITE, 250), 34, alpha(GOLD, 90)));
+        else if (isStandaloneVisitor()) loginCard.setBackground(premiumPanel(GOLD, 28));
         else loginCard.setBackground(gradient(new int[]{alpha(Color.WHITE, 38), alpha(GOLD_2, 48), alpha(INFO, 28), alpha(SURFACE, 252)}, GradientDrawable.Orientation.TL_BR, 34));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) loginCard.setElevation(dp(12));
-        outer.addView(loginCard, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(isStandaloneVisitor() ? Math.min(dp(420), getResources().getDisplayMetrics().widthPixels - dp(36)) : -1, -2);
+        outer.addView(loginCard, cardLp);
 
         if (MANAGER_EDITION) {
             LinearLayout brand = new LinearLayout(this);
@@ -3104,9 +3138,11 @@ public class MainActivity extends Activity {
         } else {
         ImageView logo = new ImageView(this);
         logo.setImageResource(ir.meelano.android.R.drawable.meelano_3d);
-        logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        logo.setPadding(dp(5), dp(5), dp(5), dp(5));
+        logo.setScaleType(isStandaloneVisitor() ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.CENTER_INSIDE);
+        logo.setPadding(isStandaloneVisitor() ? 0 : dp(5), isStandaloneVisitor() ? 0 : dp(5), isStandaloneVisitor() ? 0 : dp(5), isStandaloneVisitor() ? 0 : dp(5));
         logo.setBackground(roundedStroke(alpha(GOLD, 18), 28, alpha(GOLD, 72)));
+        if (isStandaloneVisitor()) logo.setClipToOutline(true);
+        logo.setContentDescription("نشان میلانو");
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(112), dp(112));
         logoLp.setMargins(0, 0, 0, dp(8));
         loginCard.addView(logo, logoLp);
@@ -3134,7 +3170,7 @@ public class MainActivity extends Activity {
             loginCard.addView(msg, mp);
         }
 
-        if (VISITOR_EDITION) {
+        if (isStandaloneVisitor()) {
             TextView connectionHint = text("ابتدا سرور و پایگاه داده را تنظیم کنید؛ سپس با حساب آتیران وارد شوید.", 11.5f, MUTED, Typeface.NORMAL);
             connectionHint.setGravity(Gravity.RIGHT);
             connectionHint.setLineSpacing(dp(2), 1.05f);
@@ -3183,7 +3219,7 @@ public class MainActivity extends Activity {
 
         final View.OnClickListener[] doLogin = new View.OnClickListener[1];
         doLogin[0] = v -> {
-            if (VISITOR_EDITION && !designPreview && SqlConnectionConfig.selected(this) == null) {
+            if (isStandaloneVisitor() && !designPreview && SqlConnectionConfig.selected(this) == null) {
                 showNotice("ابتدا سرور و پایگاه داده را تنظیم و ذخیره کنید.", true);
                 SqlConnectionSetupDialog.show(this, () -> { ManagerAnalytics.clearMetadataCache(); showNotice("اتصال آزمایش و تنظیمات ذخیره شد.", false); });
                 return;
@@ -4749,7 +4785,7 @@ public class MainActivity extends Activity {
     private Connection openConnection() throws Exception {
         if (designPreview) throw new DbException("حالت پیش‌نمایش طراحی: اتصال به پایگاه داده غیرفعال است.");
         bindSqlNetworkForVpnIfNeeded();
-        if (VISITOR_EDITION) {
+        if (isStandaloneVisitor()) {
             SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(this);
             if (profile == null) throw new DbException("ابتدا سرور و پایگاه داده را تنظیم کنید.");
             try {

@@ -1184,7 +1184,7 @@ public class MainActivity extends Activity {
         if (prefs == null) return;
         String savedTheme = prefs.getString(KEY_THEME, "");
         SharedPreferences.Editor ed = prefs.edit();
-        if (savedTheme == null || savedTheme.trim().isEmpty() || (VISITOR_EDITION && "onyx_gold".equals(savedTheme))) ed.putString(KEY_THEME, defaultThemeId());
+        if (savedTheme == null || savedTheme.trim().isEmpty()) ed.putString(KEY_THEME, defaultThemeId());
         // v7.0.2 incorrectly forced the manager skin on every unified account. Migrate only
         // that auto-assigned manager default once; preserve a theme the user actually selected.
         if (UNIFIED_EDITION && !prefs.getBoolean("unified_shared_shell_v1", false)) {

@@ -160,8 +160,10 @@ final class SqlConnectionConfig {
             throws Exception {
         Profile candidate = new Profile(isPrivateAddress(host) ? "lan" : "wan", clean(host), port,
                 clean(database), clean(user), password);
+        // connect() performs a bounded, read-only SELECT 1 against the selected database.
+        // jTDS 1.3.1's isValid() throws AbstractMethodError even for a live connection.
         try (java.sql.Connection c = connect(candidate, null)) {
-            return c.isValid(5);
+            return true;
         }
     }
 
@@ -269,9 +271,8 @@ final class SqlConnectionConfig {
         java.sql.Connection connection = java.sql.DriverManager.getConnection(
                 jdbcUrl(host, profile.port, profile.database, "MEELANO-Android"),
                 properties(profile.user, profile.password));
-        try (java.sql.Statement st = connection.createStatement()) {
-            st.setQueryTimeout(8);
-            st.execute("SELECT 1");
+        try {
+            SqlConnectionCheck.verify(connection);
         } catch (Exception e) {
             try { connection.close(); } catch (Exception ignored) { }
             throw e;

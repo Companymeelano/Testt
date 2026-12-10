@@ -1,0 +1,83 @@
+/*
+  EXPERIMENTAL - install manually on an isolated copy only, never on production yet.
+  Requires dbo.sys_users and dbo.Roles from the verified Atiran installation, and
+  the visitor prefactor tables. No login, binding or EXECUTE permission is created.
+
+  The DBA must bind EACH manager to a unique SQL Server login SID and explicitly
+  configure the exact Atiran role id. The login must not be shared, privileged,
+  impersonable by untrusted users, or able to access business tables directly.
+  ORIGINAL_LOGIN identifies the SQL login, not an Atiran password authentication.
+  A VPN / authenticated encryption is still required for the connection.
+*/
+SET XACT_ABORT ON;
+GO
+IF OBJECT_ID(N'dbo.sys_users', N'U') IS NULL OR OBJECT_ID(N'dbo.Roles', N'U') IS NULL
+    THROW 51000, 'Required Atiran role tables are missing.', 1;
+IF OBJECT_ID(N'dbo.meelano_prefactors', N'U') IS NULL OR OBJECT_ID(N'dbo.meelano_prefactor_items', N'U') IS NULL
+    THROW 51001, 'Required visitor prefactor tables are missing.', 1;
+GO
+IF SCHEMA_ID(N'meelano_sales_manager') IS NULL EXEC(N'CREATE SCHEMA meelano_sales_manager AUTHORIZATION dbo');
+GO
+IF OBJECT_ID(N'meelano_sales_manager.allowed_role', N'U') IS NULL
+CREATE TABLE meelano_sales_manager.allowed_role (
+    role_id int NOT NULL PRIMARY KEY,
+    enabled bit NOT NULL CONSTRAINT DF_msm_role_enabled DEFAULT (0),
+    CONSTRAINT FK_msm_allowed_role FOREIGN KEY (role_id) REFERENCES dbo.Roles(id)
+);
+GO
+IF OBJECT_ID(N'meelano_sales_manager.login_binding', N'U') IS NULL
+CREATE TABLE meelano_sales_manager.login_binding (
+    login_sid varbinary(85) NOT NULL PRIMARY KEY,
+    atiran_user_id int NOT NULL UNIQUE,
+    enabled bit NOT NULL CONSTRAINT DF_msm_binding_enabled DEFAULT (0),
+    CONSTRAINT FK_msm_binding_user FOREIGN KEY (atiran_user_id) REFERENCES dbo.sys_users(user_id)
+);
+GO
+/* Only a DBA may manage the two tables. All decisions fail closed. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.assert_access
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @sid varbinary(85) = SUSER_SID(ORIGINAL_LOGIN());
+    IF @sid IS NULL OR NOT EXISTS (
+        SELECT 1
+        FROM meelano_sales_manager.login_binding b
+        JOIN dbo.sys_users u ON u.user_id = b.atiran_user_id
+        JOIN meelano_sales_manager.allowed_role r ON r.role_id = u.role_id
+        JOIN dbo.Roles actual_role ON actual_role.id = r.role_id
+        WHERE b.login_sid = @sid AND b.enabled = 1 AND r.enabled = 1
+          AND u.active = 1 AND u.IsLocked = 0
+    ) THROW 51002, 'Sales manager access denied.', 1;
+END;
+GO
+/* TOP limit is explicit; no implicit claim that this is the entire dataset. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.list_prefactors
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) p.id, p.visitor_username, p.visitor_id,
+           p.customer_name, p.customer_code, p.grand_total, p.status,
+           p.created_at, p.approval_reason, COUNT_BIG(i.id) AS item_count
+    FROM dbo.meelano_prefactors p
+    LEFT JOIN dbo.meelano_prefactor_items i ON i.prefactor_id = p.id
+    GROUP BY p.id, p.visitor_username, p.visitor_id, p.customer_name,
+             p.customer_code, p.grand_total, p.status, p.created_at, p.approval_reason
+    ORDER BY p.id DESC;
+END;
+GO
+CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_items @prefactor_id bigint
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    IF @prefactor_id IS NULL OR @prefactor_id <= 0 THROW 51003, 'Invalid prefactor id.', 1;
+    SELECT product_name, qty, unit, price, amount
+    FROM dbo.meelano_prefactor_items
+    WHERE prefactor_id = @prefactor_id ORDER BY id;
+END;
+GO
+/* Deliberately no GRANTs and no approval/write procedures. */

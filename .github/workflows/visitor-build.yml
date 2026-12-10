@@ -54,7 +54,7 @@ jobs:
           cp visitor-delivery/SHA256SUMS.txt dist/MEELANO-Visitor-debug-SHA256.txt
           git config user.name 'arena-ci'
           git config user.email 'arena-ci@local'
-          git add dist/MEELANO-Visitor-debug.apk dist/MEELANO-Visitor-debug-SHA256.txt
+          git add -f dist/MEELANO-Visitor-debug.apk dist/MEELANO-Visitor-debug-SHA256.txt
           git commit -m 'dist: visitor debug APK' || exit 0
           git push origin HEAD:arena/da395aa9-testt
       - name: Upload debug APK

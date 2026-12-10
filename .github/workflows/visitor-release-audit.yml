@@ -2,7 +2,12 @@ name: Visitor release readiness audit
 on:
   push:
     branches: ["arena/da395aa9-testt"]
-    paths: [".github/workflows/visitor-release-audit.yml"]
+    paths:
+      - "app/**"
+      - "settings.gradle"
+      - "build.gradle"
+      - "gradle.properties"
+      - ".github/workflows/visitor-release-audit.yml"
   workflow_dispatch:
 permissions:
   contents: read

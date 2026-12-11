@@ -87,4 +87,15 @@ public class ManagerPrefactorsRepositoryTest {
         long[] ids = new long[201]; for (int i = 0; i < ids.length; i++) ids[i] = 201 - i;
         assertThrows(SQLException.class, () -> pages(ids, new ArrayList<>()).list());
     }
+    @Test public void exactLookupDoesNotConfuseDenialOrMalformedResultWithNoMatch() throws Exception {
+        List<String> events = new ArrayList<>();
+        assertNull(pages(new long[]{}, events).findById(5));
+        assertEquals("{call meelano_sales_manager.find_prefactor(?)}", events.get(0));
+        assertEquals("cursor=5", events.get(1));
+        assertEquals(5, pages(new long[]{5}, new ArrayList<>()).findById(5).id);
+        assertThrows(SQLException.class, () -> pages(new long[]{4}, new ArrayList<>()).findById(5));
+        assertThrows(SQLException.class, () -> pages(new long[]{5,5}, new ArrayList<>()).findById(5));
+        assertThrows(IllegalArgumentException.class, () -> pages(new long[]{}, new ArrayList<>()).findById(0));
+        assertThrows(SQLException.class, () -> new ManagerPrefactorsRepository(() -> { throw new SQLException("denied"); }).findById(5));
+    }
 }

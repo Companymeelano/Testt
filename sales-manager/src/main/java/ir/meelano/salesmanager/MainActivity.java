@@ -295,20 +295,28 @@ public final class MainActivity extends Activity {
         TextView older = text("دریافت موارد قدیمی‌تر", 13, accent, true);
         older.setGravity(Gravity.CENTER); older.setPadding(dp(12), dp(10), dp(12), dp(10)); older.setMinimumHeight(dp(48));
         older.setBackground(box(bg, 14, edge)); older.setClickable(true); older.setFocusable(true); older.setEnabled(false); c.addView(older);
+        EditText idInput = new EditText(this);
+        idInput.setSingleLine(true); idInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        idInput.setHint("شماره پیش‌فاکتور"); idInput.setContentDescription("شماره پیش‌فاکتور برای جست‌وجو");
+        idInput.setTextColor(ink); idInput.setHintTextColor(muted); idInput.setTypeface(regular); c.addView(idInput);
+        TextView search = text("جست‌وجو با شماره", 13, accent, true);
+        search.setGravity(Gravity.CENTER); search.setPadding(dp(12), dp(10), dp(12), dp(10)); search.setMinimumHeight(dp(48));
+        search.setBackground(box(bg, 14, edge)); search.setClickable(true); search.setFocusable(true); c.addView(search);
         LinearLayout results = column(); c.addView(results);
         int generation = renderGeneration;
         final long[] cursor = {0};
         final boolean[] mayHaveOlder = {false};
         java.util.function.Consumer<Boolean> fetch = before -> {
             long requestedCursor = before ? cursor[0] : 0;
-            load.setEnabled(false); older.setEnabled(false); status.setText("در حال بررسی مجوز و دریافت صفحه...");
+            load.setEnabled(false); older.setEnabled(false); search.setEnabled(false); idInput.setEnabled(false);
+            status.setText("در حال بررسی مجوز و دریافت صفحه...");
             dataWorker.execute(() -> {
                 try {
                     List<ManagerPrefactorsRepository.Prefactor> rows = before
                             ? prefactors().listBefore(requestedCursor) : prefactors().list();
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation)) return;
-                        load.setEnabled(true);
+                        load.setEnabled(true); search.setEnabled(true); idInput.setEnabled(true);
                         if (rows.isEmpty() && before) {
                             mayHaveOlder[0] = false; older.setEnabled(false);
                             status.setText("مورد قدیمی‌تری یافت نشد؛ صفحه قبلی همچنان نمایش داده می‌شود."); return;
@@ -324,7 +332,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception error) {
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation)) return;
-                        load.setEnabled(true); older.setEnabled(mayHaveOlder[0]);
+                        load.setEnabled(true); search.setEnabled(true); idInput.setEnabled(true); older.setEnabled(mayHaveOlder[0]);
                         status.setText("دریافت صفحه انجام نشد؛ اتصال، نصب رویه و مجوز سرور را بررسی کنید. صفحه قبلی تغییر نکرده است.");
                     });
                 }
@@ -332,6 +340,31 @@ public final class MainActivity extends Activity {
         };
         load.setOnClickListener(v -> fetch.accept(false));
         older.setOnClickListener(v -> { if (mayHaveOlder[0] && cursor[0] > 0) fetch.accept(true); });
+        search.setOnClickListener(v -> {
+            final long id;
+            try { id = PrefactorIdInput.parse(idInput.getText().toString()); }
+            catch (IllegalArgumentException invalid) { status.setText("شماره معتبر و مثبت پیش‌فاکتور را وارد کنید."); return; }
+            search.setEnabled(false); idInput.setEnabled(false); load.setEnabled(false); older.setEnabled(false);
+            status.setText("در حال جست‌وجو و بررسی مجوز...");
+            dataWorker.execute(() -> {
+                try {
+                    ManagerPrefactorsRepository.Prefactor found = prefactors().findById(id);
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation)) return;
+                        search.setEnabled(true); idInput.setEnabled(true); load.setEnabled(true);
+                        older.setEnabled(false); mayHaveOlder[0] = false; cursor[0] = 0; results.removeAllViews();
+                        status.setText(found == null ? "پیش‌فاکتوری با این شماره یافت نشد." : "یک پیش‌فاکتور یافت شد.");
+                        if (found != null) prefactorRow(results, found, generation);
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation)) return;
+                        search.setEnabled(true); idInput.setEnabled(true); load.setEnabled(true); older.setEnabled(mayHaveOlder[0]);
+                        status.setText("جست‌وجو انجام نشد؛ اتصال، رویه آزمایشی و مجوز سرور را بررسی کنید. نتیجه قبلی تغییر نکرده است.");
+                    });
+                }
+            });
+        });
     }
 
     private boolean viewCurrent(int generation) { return viewCurrent(generation, 1); }

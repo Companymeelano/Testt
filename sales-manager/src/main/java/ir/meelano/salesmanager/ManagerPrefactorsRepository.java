@@ -63,6 +63,20 @@ final class ManagerPrefactorsRepository {
         }
         return Collections.unmodifiableList(out);
     }
+    /** Returns null only for an authorized, successful lookup with no matching record. */
+    Prefactor findById(long id) throws Exception {
+        if (id <= 0) throw new IllegalArgumentException("Invalid prefactor id");
+        try (Connection connection = connections.open();
+             CallableStatement statement = connection.prepareCall("{call meelano_sales_manager.find_prefactor(?)}")) {
+            statement.setLong(1, id);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) return null;
+                Prefactor result = new Prefactor(rows);
+                if (result.id != id || rows.next()) throw new SQLException("Invalid lookup result");
+                return result;
+            }
+        }
+    }
     List<Item> items(long prefactorId) throws Exception {
         if (prefactorId <= 0) throw new IllegalArgumentException("Invalid prefactor id");
         List<Item> out = new ArrayList<>();

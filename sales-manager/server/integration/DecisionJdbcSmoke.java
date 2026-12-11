@@ -27,6 +27,8 @@ public final class DecisionJdbcSmoke {
         java.util.List<ManagerPrefactorsRepository.Prefactor> older = pages.listBefore(3);
         if (older.size() != 2 || older.get(0).id != 2 || older.get(1).id != 1)
             throw new AssertionError("Invalid synthetic prefactor page");
+        if (pages.findById(902) == null || pages.findById(902).id != 902 || pages.findById(900000) != null)
+            throw new AssertionError("Invalid synthetic exact prefactor lookup");
         ManagerDecisionRepository.Review review = repo.review(902);
         if (!review.headerXml.contains("customer") || !review.itemsXml.contains("item") || review.hashCopy().length != 32)
             throw new AssertionError("Review did not include synthetic header and items");

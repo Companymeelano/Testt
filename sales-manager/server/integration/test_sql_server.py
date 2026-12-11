@@ -98,7 +98,7 @@ def prepare():
           (84,N'visitor',N'Visitor',N'text',REPLICATE(CAST(N'Z' AS nvarchar(max)),1001),SYSDATETIME(),1,0,NULL);
         CREATE ROLE synthetic_app;
         """)
-        procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
+        procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'find_prefactor', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
                       'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                       'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft')
         for proc in procedures:
@@ -131,7 +131,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(1000, len(messages[0][6])); self.assertTrue(messages[0][7])
 
     def test_denied_roles_and_missing_bindings(self):
-        calls = ('check_access', 'list_prefactors', 'list_prefactors_before 3', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
+        calls = ('check_access', 'list_prefactors', 'list_prefactors_before 3', 'find_prefactor 1', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
                  'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                  'recent_messages', 'prefactor_alert_counts')
         for login in ('synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
@@ -140,6 +140,15 @@ class ContractTests(unittest.TestCase):
                 with self.subTest(login=login, call=call), connect(login, USER_PASSWORD) as c:
                     with self.assertRaises(pytds.Error):
                         query(c, 'EXEC meelano_sales_manager.' + call)
+
+    def test_exact_prefactor_lookup(self):
+        with connect('synth_manager', USER_PASSWORD) as manager:
+            found = query(manager, 'EXEC meelano_sales_manager.find_prefactor %s', (1,))
+            self.assertEqual(1, len(found)); self.assertEqual(1, found[0][0]); self.assertEqual(1, found[0][-1])
+            self.assertEqual([], query(manager, 'EXEC meelano_sales_manager.find_prefactor %s', (999999,)))
+            for invalid in (0, -1, None):
+                with self.assertRaises(pytds.Error):
+                    query(manager, 'EXEC meelano_sales_manager.find_prefactor %s', (invalid,))
 
     def test_prefactor_keyset_pagination_and_invalid_cursor(self):
         with connect('sa', SA_PASSWORD) as admin, connect('synth_manager', USER_PASSWORD) as manager:

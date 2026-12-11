@@ -97,6 +97,23 @@ BEGIN
     ORDER BY p.id DESC;
 END;
 GO
+/* Exact-ID lookup; does not expose tables directly or grant permissions. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.find_prefactor @prefactor_id bigint
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    IF @prefactor_id IS NULL OR @prefactor_id <= 0 THROW 51005, 'Invalid prefactor id.', 1;
+    SELECT p.id, p.visitor_username, p.visitor_id, p.customer_name, p.customer_code,
+           p.grand_total, p.status, p.created_at, p.approval_reason, COUNT_BIG(i.id) AS item_count
+    FROM dbo.meelano_prefactors p
+    LEFT JOIN dbo.meelano_prefactor_items i ON i.prefactor_id = p.id
+    WHERE p.id = @prefactor_id
+    GROUP BY p.id, p.visitor_username, p.visitor_id, p.customer_name,
+             p.customer_code, p.grand_total, p.status, p.created_at, p.approval_reason;
+END;
+GO
 CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_items @prefactor_id bigint
 WITH EXECUTE AS OWNER
 AS

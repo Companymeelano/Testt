@@ -43,20 +43,33 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test isolated private journal on emulator
-        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
-        with:
-          api-level: 29
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -camera-back none
-          script: |
-            cd sales-manager
-            gradle connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/sales-device-tests.log 2>&1 || {
-              tail -100 /tmp/sales-device-tests.log | while IFS= read -r line; do echo "::error::$line"; done
-              exit 1
-            }
-            tail -30 /tmp/sales-device-tests.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          report_failure() {
+            for log in /tmp/sales-sdk.log /tmp/sales-avd.log /tmp/sales-emulator.log /tmp/sales-device-tests.log; do
+              if [ -f "$log" ]; then
+                echo "::error::Diagnostic tail: $log"
+                grep -i -E -C 3 'error|fail|exception|what went wrong|could not' "$log" | tail -60 | while IFS= read -r line; do echo "::error::$line"; done || true
+                tail -12 "$log" | while IFS= read -r line; do echo "::error::$line"; done
+              fi
+            done
+          }
+          trap report_failure ERR
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-29;google_apis;x86_64' > /tmp/sales-sdk.log 2>&1
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n sales-test -k 'system-images;android-29;google_apis;x86_64' --force > /tmp/sales-avd.log 2>&1
+          "$ANDROID_HOME/emulator/emulator" -avd sales-test -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -gpu swiftshader_indirect -accel on > /tmp/sales-emulator.log 2>&1 &
+          timeout 240 "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          booted=0
+          for attempt in $(seq 1 120); do
+            if [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then booted=1; break; fi
+            sleep 2
+          done
+          test "$booted" = 1
+          "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82
+          cd sales-manager
+          gradle connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/sales-device-tests.log 2>&1
+          tail -30 /tmp/sales-device-tests.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

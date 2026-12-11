@@ -205,3 +205,21 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; review and test before deployment. */
+
+/* Shared chat; exclude deleted and future-scheduled messages. No attachments or writes. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.recent_messages
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (100) id, sender, display_name, kind, created_at, pinned,
+           LEFT(body, 1000) AS body_excerpt,
+           CASE WHEN body IS NOT NULL AND DATALENGTH(body) > DATALENGTH(LEFT(body, 1000))
+                THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS truncated
+    FROM dbo.meelano_chat_messages
+    WHERE deleted = 0 AND (scheduled_at IS NULL OR scheduled_at <= SYSDATETIME())
+    ORDER BY pinned DESC, created_at DESC, id DESC;
+END;
+GO
+/* No automatic GRANT; review shared-chat access and test before deployment. */

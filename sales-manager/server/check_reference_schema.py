@@ -15,6 +15,7 @@ REQUIRED = {
     'CUSTOMERS': {'SHMO', 'MONAME', 'code', 'active'},
     'meelano_visit_results': {'id', 'visitor_username', 'customer_name', 'result', 'created_at'},
     'meelano_day_reports': {'id', 'visitor_username', 'visitor_id', 'report_text', 'created_at'},
+    'meelano_chat_messages': {'id', 'sender', 'display_name', 'kind', 'body', 'created_at', 'pinned', 'deleted', 'scheduled_at'},
     'sys_users': {'user_id', 'role_id', 'active', 'IsLocked'},
     'meelano_prefactors': {'id', 'visitor_username', 'visitor_id', 'customer_name', 'customer_code', 'grand_total', 'status', 'created_at', 'approval_reason'},
     'meelano_prefactor_items': {'id', 'prefactor_id', 'product_code', 'product_name', 'unit', 'qty', 'price', 'amount'},

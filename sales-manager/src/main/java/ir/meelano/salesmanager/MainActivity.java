@@ -497,6 +497,36 @@ public final class MainActivity extends Activity {
                 }
             });
         });
+        TextView messagesStatus = text("هنوز پیامی دریافت نشده است.", 11, muted, false); messagesStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); team.addView(messagesStatus);
+        TextView loadMessages = text("دریافت پیام‌های مشترک", 13, Color.WHITE, true); loadMessages.setGravity(Gravity.CENTER); loadMessages.setPadding(dp(12), dp(10), dp(12), dp(10)); loadMessages.setMinimumHeight(dp(48));
+        loadMessages.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadMessages.setClickable(true); loadMessages.setFocusable(true);
+        LinearLayout.LayoutParams messageLp = new LinearLayout.LayoutParams(-1, -2); messageLp.setMargins(0, dp(8), 0, dp(8)); team.addView(loadMessages, messageLp);
+        LinearLayout messagesResults = column(); team.addView(messagesResults);
+        line(team, "پیام‌های مشترک", "فقط خواندن؛ تا ۱۰۰ مورد شامل پیام‌های سنجاق‌شده. پیوست‌ها دریافت نمی‌شوند و ارسال پیام هنوز فعال نیست.");
+        loadMessages.setOnClickListener(v -> {
+            messagesResults.removeAllViews(); loadMessages.setEnabled(false); messagesStatus.setText("در حال بررسی مجوز و دریافت پیام‌ها...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerMessagesRepository repo = new ManagerMessagesRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerMessagesRepository.Message> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 4)) return;
+                        loadMessages.setEnabled(true); messagesStatus.setText(rows.isEmpty() ? "پیامی یافت نشد." : "حداکثر ۱۰۰ پیام؛ سنجاق‌شده‌ها ابتدا، سپس جدیدترین بر اساس زمان سرور.");
+                        for (ManagerMessagesRepository.Message row : rows) line(messagesResults,
+                                (row.pinned ? "سنجاق‌شده • " : "") + display(row.displayName) + " • " + display(row.sender),
+                                "زمان ثبت: " + display(row.createdAt) + " • نوع خام: " + display(row.kind) + "\n" + display(row.excerpt)
+                                + (row.truncated ? "\n[متن کامل نیست؛ بیش از حد نمایش است]" : ""));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) { loadMessages.setEnabled(true); messagesStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout security = card("دسترسی و امنیت", R.drawable.tool_settings, "حساب مجاز مدیر فروش");
         line(security, "کنترل سمت سرور", "ورود و اختیار تأیید هنوز پیاده‌سازی نشده است. تنظیم SQL به‌تنهایی به معنی احراز هویت مدیر فروش نیست.");
     }

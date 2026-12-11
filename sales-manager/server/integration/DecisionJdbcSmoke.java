@@ -19,6 +19,13 @@ public final class DecisionJdbcSmoke {
         ManagerDecisionRepository.Review review = repo.review(902);
         if (!review.headerXml.contains("customer") || !review.itemsXml.contains("item") || review.hashCopy().length != 32)
             throw new AssertionError("Review did not include synthetic header and items");
+        DecisionSnapshotParser.Snapshot snapshot = DecisionSnapshotParser.parse(review);
+        if (snapshot.header.isEmpty() || snapshot.items.size() != 1 || snapshot.items.get(0).isEmpty())
+            throw new AssertionError("Structured review is incomplete");
+        if (snapshot.header.stream().noneMatch(f -> f.name.equals("customer_name") && f.value.equals("customer")))
+            throw new AssertionError("Header fields were not preserved");
+        if (snapshot.items.get(0).stream().noneMatch(f -> f.name.equals("product_name") && f.value.equals("item")))
+            throw new AssertionError("Item fields were not preserved");
         UUID request = UUID.randomUUID();
         if (repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
             throw new AssertionError("First decision was incorrectly marked repeated");

@@ -98,7 +98,7 @@ def prepare():
           (84,N'visitor',N'Visitor',N'text',REPLICATE(CAST(N'Z' AS nvarchar(max)),1001),SYSDATETIME(),1,0,NULL);
         CREATE ROLE synthetic_app;
         """)
-        procedures = ('list_prefactors', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
+        procedures = ('check_access', 'list_prefactors', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
                       'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                       'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft')
         for proc in procedures:
@@ -111,6 +111,7 @@ def prepare():
 class ContractTests(unittest.TestCase):
     def test_authorized_reads_and_amounts(self):
         with connect('synth_manager', USER_PASSWORD) as c:
+            self.assertEqual([(1,)], query(c, 'EXEC meelano_sales_manager.check_access'))
             self.assertEqual(3, len(query(c, 'EXEC meelano_sales_manager.list_prefactors')))
             self.assertEqual(1, len(query(c, 'EXEC meelano_sales_manager.prefactor_items 1')))
             self.assertEqual((3, 2, Decimal('15.25')), query(c, 'EXEC meelano_sales_manager.prefactor_summary')[0])
@@ -130,7 +131,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(1000, len(messages[0][6])); self.assertTrue(messages[0][7])
 
     def test_denied_roles_and_missing_bindings(self):
-        calls = ('list_prefactors', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
+        calls = ('check_access', 'list_prefactors', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
                  'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                  'recent_messages', 'prefactor_alert_counts')
         for login in ('synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
@@ -165,6 +166,8 @@ class ContractTests(unittest.TestCase):
                 with self.subTest(statement=statement):
                     try:
                         execute(admin, statement)
+                        with self.assertRaises(pytds.Error):
+                            query(manager, 'EXEC meelano_sales_manager.check_access')
                         with self.assertRaises(pytds.Error):
                             query(manager, 'EXEC meelano_sales_manager.prefactor_summary')
                     finally:

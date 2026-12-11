@@ -16,6 +16,10 @@ public final class DecisionJdbcSmoke {
             p.setProperty("charset", "UTF-8"); p.setProperty("sendStringParametersAsUnicode", "true");
             return DriverManager.getConnection("jdbc:jtds:sqlserver://127.0.0.1:1433/arena_sales_synthetic;loginTimeout=5;socketTimeout=30;", p);
         });
+        new ManagerAccessCheck(() -> {
+            Properties p = new Properties(); p.setProperty("user", "synth_manager"); p.setProperty("password", password);
+            return DriverManager.getConnection("jdbc:jtds:sqlserver://127.0.0.1:1433/arena_sales_synthetic;loginTimeout=5;socketTimeout=30;", p);
+        }).verify();
         ManagerDecisionRepository.Review review = repo.review(902);
         if (!review.headerXml.contains("customer") || !review.itemsXml.contains("item") || review.hashCopy().length != 32)
             throw new AssertionError("Review did not include synthetic header and items");

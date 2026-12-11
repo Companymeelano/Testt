@@ -2,7 +2,7 @@ name: Sales manager SQL integration (synthetic data)
 on:
   push:
     branches: ['arena/da395aa9-testt']
-    paths: ['sales-manager/server/**', 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java', 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionSnapshotParser.java', '.github/workflows/sales-manager-sql-integration.yml']
+    paths: ['sales-manager/server/**', 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java', 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerAccessCheck.java', 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionSnapshotParser.java', '.github/workflows/sales-manager-sql-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,7 @@ jobs:
           sparse-checkout: |
             /sales-manager/server/**
             /sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java
+            /sales-manager/src/main/java/ir/meelano/salesmanager/ManagerAccessCheck.java
             /sales-manager/src/main/java/ir/meelano/salesmanager/DecisionSnapshotParser.java
           sparse-checkout-cone-mode: false
       - name: Verify private project files were not checked out
@@ -42,6 +43,7 @@ jobs:
           mkdir -p /tmp/sales-jdbc-smoke
           javac -cp /tmp/jtds-1.3.1.jar -d /tmp/sales-jdbc-smoke \
             sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java \
+            sales-manager/src/main/java/ir/meelano/salesmanager/ManagerAccessCheck.java \
             sales-manager/src/main/java/ir/meelano/salesmanager/DecisionSnapshotParser.java \
             sales-manager/server/integration/DecisionJdbcSmoke.java
           echo 'JDBC_TEST_CLASSPATH=/tmp/sales-jdbc-smoke:/tmp/jtds-1.3.1.jar' >> "$GITHUB_ENV"

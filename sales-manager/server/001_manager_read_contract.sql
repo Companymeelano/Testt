@@ -51,6 +51,16 @@ BEGIN
     ) THROW 51002, 'Sales manager access denied.', 1;
 END;
 GO
+/* Diagnostic only: no business data, no Atiran-password authentication, no GRANT. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.check_access
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT CAST(1 AS int) AS contract_version;
+END;
+GO
 /* TOP limit is explicit; no implicit claim that this is the entire dataset. */
 CREATE OR ALTER PROCEDURE meelano_sales_manager.list_prefactors
 WITH EXECUTE AS OWNER

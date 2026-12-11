@@ -169,6 +169,33 @@ public final class MainActivity extends Activity {
         action.setBackground(box(Color.parseColor("#116148"), 14, edge)); action.setClickable(true); action.setFocusable(true);
         action.setOnClickListener(v -> SqlConnectionSetupDialog.show(this, !dark, regular, this::render));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(10), 0, 0); c.addView(action, lp);
+        TextView accessStatus = text("مجوز سرور هنوز بررسی نشده است.", 11, muted, false);
+        accessStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(accessStatus);
+        TextView check = text("بررسی آزمایشی مجوز مدیر فروش", 13, accent, true);
+        check.setGravity(Gravity.CENTER); check.setPadding(dp(12), dp(10), dp(12), dp(10)); check.setMinimumHeight(dp(48));
+        check.setBackground(box(bg, 14, edge)); check.setClickable(true); check.setFocusable(true); c.addView(check);
+        int generation = renderGeneration;
+        check.setOnClickListener(v -> {
+            check.setEnabled(false); accessStatus.setText("در حال بررسی مجوز آزمایشی سرور...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerAccessCheck access = new ManagerAccessCheck(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    access.verify();
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) {
+                        check.setEnabled(true); accessStatus.setText("مجوز قرارداد آزمایشی در این لحظه تأیید شد. این نتیجه ورود با رمز آتیران، امنیت ارتباط یا مجوز همه عملیات را ثابت نمی‌کند.");
+                    } });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) {
+                        check.setEnabled(true); accessStatus.setText("مجوز قابل تأیید نیست: اتصال، نصب رویه، اعطای مجوز یا نقش و وضعیت حساب را با مسئول سرور بررسی کنید. دسترسی تأیید نشده است.");
+                    } });
+                }
+            });
+        });
     }
     private void home() {
         LinearLayout hero = column(); hero.setPadding(dp(20), dp(20), dp(20), dp(20));
@@ -177,7 +204,7 @@ public final class MainActivity extends Activity {
         hero.addView(text("MILANO  /  SALES MANAGER", 10, Color.parseColor("#D6BE7A"), true));
         TextView headline = text("میز فرمان فروش", 23, Color.WHITE, true); headline.setPadding(0, dp(7), 0, dp(2)); hero.addView(headline);
         hero.addView(text("همه مسیرهای مدیریت فروش، در یک نگاه", 12, Color.parseColor("#C6DBD0"), false));
-        TextView pill = text("نسخه پیش‌نمایش  •  اطلاعات واقعی نمایش داده نمی‌شود", 10.5f, Color.parseColor("#EDDAAA"), true);
+        TextView pill = text("نسخه پیش‌نمایش  •  اتصال و داده‌ها نیازمند بررسی هستند", 10.5f, Color.parseColor("#EDDAAA"), true);
         pill.setPadding(dp(10), dp(8), dp(10), dp(8)); pill.setBackground(box(Color.parseColor("#21473A"), 12, Color.parseColor("#51725B")));
         LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(-1, -2); pillLp.setMargins(0, dp(14), 0, 0); hero.addView(pill, pillLp);
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2); heroLp.setMargins(0, 0, 0, dp(17)); page.addView(hero, heroLp);

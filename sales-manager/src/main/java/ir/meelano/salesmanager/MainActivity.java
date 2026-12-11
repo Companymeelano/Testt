@@ -293,8 +293,35 @@ public final class MainActivity extends Activity {
     }
     private void reports() {
         LinearLayout c = card("گزارش‌های فروش", R.drawable.luxe_insights, "گزارش پیش‌فاکتور و عملکرد ویزیتورها");
-        line(c, "گزارش بازه‌ای", "بدون اتصال به سرور در دسترس نیست.");
-        line(c, "خروجی و اشتراک", "پیش از ارائه، به بررسی محتوا و مجوزها نیاز دارد.");
+        line(c, "خلاصه آزمایشی پیش‌فاکتورها", "همه وضعیت‌ها، شامل پیش‌نویس‌ها؛ این مبلغ فروش قطعی یا فاکتور رسمی نیست. نیازمند نصب قرارداد و مجوز سمت سرور است.");
+        line(c, "گزارش بازه‌ای و خروجی", "هنوز متصل و فعال نشده است.");
+        TextView status = text("هنوز گزارشی دریافت نشده است.", 11, muted, false); status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
+        TextView load = text("دریافت خلاصه پیش‌فاکتورها", 13, Color.WHITE, true); load.setGravity(Gravity.CENTER); load.setPadding(dp(12), dp(10), dp(12), dp(10)); load.setMinimumHeight(dp(48));
+        load.setBackground(box(Color.parseColor("#116148"), 14, edge)); load.setClickable(true); load.setFocusable(true);
+        LinearLayout.LayoutParams loadLp = new LinearLayout.LayoutParams(-1, -2); loadLp.setMargins(0, dp(8), 0, dp(8)); c.addView(load, loadLp);
+        LinearLayout results = column(); c.addView(results); int generation = renderGeneration;
+        load.setOnClickListener(v -> {
+            results.removeAllViews(); load.setEnabled(false); status.setText("در حال بررسی مجوز و دریافت گزارش...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerSummaryRepository repo = new ManagerSummaryRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    ManagerSummaryRepository.Summary summary = repo.read();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 3)) return;
+                        load.setEnabled(true); status.setText("خلاصه کل موارد ذخیره‌شده، بدون فیلتر تاریخ یا وضعیت");
+                        line(results, "تعداد پیش‌فاکتورها", Long.toString(summary.totalCount));
+                        line(results, "جمع مبلغ‌های ثبت‌شده", amount(summary.sum) + " • تعداد مبالغ مشخص: " + summary.amountCount + " از " + summary.totalCount + "\nواحد مبلغ طبق دیتابیس است؛ فروش قطعی نیست.");
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 3)) { load.setEnabled(true); status.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout goods = card("تحلیل کالا و فرصت", R.drawable.sales_product, "کالاهای پرفروش و مشتریان قابل پیگیری");
         line(goods, "پیشنهاد فروش", "پس از تأیید داده و منبع گزارش فعال خواهد شد.");
     }

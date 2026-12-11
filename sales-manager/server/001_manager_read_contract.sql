@@ -94,3 +94,18 @@ BEGIN
 END;
 GO
 /* As above, no GRANTs are made by this script. */
+
+/* All stored prefactors, including drafts and every status: not invoiced sales. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_summary
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT COUNT_BIG(*) AS total_count,
+           COUNT_BIG(grand_total) AS amount_count,
+           SUM(grand_total) AS amount_sum
+    FROM dbo.meelano_prefactors;
+END;
+GO
+/* No grants or write operations. */

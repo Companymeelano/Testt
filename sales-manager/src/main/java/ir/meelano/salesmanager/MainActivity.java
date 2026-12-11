@@ -287,7 +287,38 @@ public final class MainActivity extends Activity {
             });
         });
         LinearLayout goal = card("اهداف و عملکرد", R.drawable.sales_goal, "مقایسه نتیجه با هدف معتبر");
-        line(goal, "کارنامه ویزیتور", "نمایش هدف، بازدید و عملکرد با اطلاعات تأییدشده سرور در نسخه بعدی.");
+        line(goal, "تعریف اهداف", "خواندن آزمایشی حداکثر ۲۰۰ هدف آخر؛ شناسه‌ها و وضعیت به صورت خام نشان داده می‌شوند. محاسبه عملکرد و درصد تحقق هنوز فعال نیست.");
+        TextView goalsStatus = text("هنوز هدفی دریافت نشده است.", 11, muted, false); goalsStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); goal.addView(goalsStatus);
+        TextView loadGoals = text("دریافت اهداف ثبت‌شده", 13, Color.WHITE, true); loadGoals.setGravity(Gravity.CENTER); loadGoals.setPadding(dp(12), dp(10), dp(12), dp(10)); loadGoals.setMinimumHeight(dp(48));
+        loadGoals.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadGoals.setClickable(true); loadGoals.setFocusable(true);
+        LinearLayout.LayoutParams goalLp = new LinearLayout.LayoutParams(-1, -2); goalLp.setMargins(0, dp(8), 0, dp(8)); goal.addView(loadGoals, goalLp);
+        LinearLayout goalResults = column(); goal.addView(goalResults);
+        loadGoals.setOnClickListener(v -> {
+            goalResults.removeAllViews(); loadGoals.setEnabled(false); goalsStatus.setText("در حال بررسی مجوز و دریافت اهداف...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerGoalsRepository repo = new ManagerGoalsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerGoalsRepository.Goal> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 2)) return;
+                        loadGoals.setEnabled(true); goalsStatus.setText(rows.isEmpty() ? "هدفی یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ هدف آخر بر اساس شناسه");
+                        for (ManagerGoalsRepository.Goal row : rows) line(goalResults, "ویزیتور: " + display(row.visitorName) + " • شناسه: " + display(row.visitorId),
+                                "شناسه هدف: " + row.id + " • بازه: " + display(row.periodId) + " • وضعیت خام: " + display(row.active)
+                                + "\nمبلغ هدف: " + amount(row.amount) + " • تعداد هدف: " + amount(row.quantity)
+                                + "\nشناسه گروه مشتری: " + display(row.customerGroup) + " • گروه کالا: " + display(row.productGroup) + " • انبار: " + display(row.inventory)
+                                + "\nاستان: " + display(row.province) + " • شهر: " + display(row.city) + " • منطقه: " + display(row.region) + " • مسیر: " + display(row.path)
+                                + "\nسیستم: " + display(row.system) + " • دوره: " + display(row.quarter) + " • واحدها و معنی شناسه‌ها طبق دیتابیس است.");
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 2)) { loadGoals.setEnabled(true); goalsStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout route = card("برنامه بازدید و مسیر", R.drawable.sales_route, "پیگیری میدانی با مجوز مربوط");
         line(route, "نتایج بازدید", "فهرست آزمایشی حداکثر ۲۰۰ مورد آخر؛ نیازمند نصب قرارداد و مجوز اختصاصی سمت سرور است. موقعیت، یادداشت و ردیابی دریافت نمی‌شود.");
         TextView visitStatus = text("هنوز فهرستی دریافت نشده است.", 11, muted, false); visitStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); route.addView(visitStatus);

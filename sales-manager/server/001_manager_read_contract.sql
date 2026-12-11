@@ -155,3 +155,20 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; review and test before deployment. */
+
+/* Individual raw goal definitions only: no inferred period, scope or achievement. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.visitor_goals
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) g.rdf, g.vis_rdf, v.vis_name, g.baze_rdf, g.mab, g.ted, g.Active,
+           g.CustomerGroupRdf, g.KalaGroupRdf, g.InventoryID, g.ProvinceID, g.CityID,
+           g.RegionID, g.PathID, g.SysID, g.QuarterID
+    FROM dbo.vis_goals g
+    LEFT JOIN dbo.visitors v ON v.vis_rdf = g.vis_rdf
+    ORDER BY g.rdf DESC;
+END;
+GO
+/* No automatic GRANT; review and test before deployment. */

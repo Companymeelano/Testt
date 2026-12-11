@@ -7,6 +7,7 @@ def schema():
     tables = {
         'Roles': ['id', 'name'],
         'visitors': ['vis_rdf', 'vis_name', 'active'],
+        'vis_goals': ['rdf', 'vis_rdf', 'baze_rdf', 'mab', 'ted', 'Active', 'CustomerGroupRdf', 'KalaGroupRdf', 'InventoryID', 'ProvinceID', 'CityID', 'RegionID', 'PathID', 'SysID', 'QuarterID'],
         'CUSTOMERS': ['SHMO', 'MONAME', 'code', 'active'],
         'meelano_visit_results': ['id', 'visitor_username', 'customer_name', 'result', 'created_at'],
         'sys_users': ['user_id', 'role_id', 'active', 'IsLocked'],
@@ -42,6 +43,9 @@ class ReferenceSchemaTests(unittest.TestCase):
 
     def test_missing_visit_result_is_not_accepted(self):
         self.assertIn('meelano_visit_results.result: column not found', check(schema().replace('[result] [int]', '[old_result] [int]')))
+
+    def test_missing_goal_scope_is_not_accepted(self):
+        self.assertIn('vis_goals.PathID: column not found', check(schema().replace('[PathID] [int]', '[old_path] [int]')))
 
     def test_column_names_are_case_insensitive(self):
         self.assertEqual([], check(schema().upper()))

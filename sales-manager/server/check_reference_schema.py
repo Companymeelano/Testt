@@ -9,6 +9,7 @@ from pathlib import Path
 REQUIRED = {
     'Roles': {'id', 'name'},
     'visitors': {'vis_rdf', 'vis_name', 'active'},
+    'vis_goals': {'rdf', 'vis_rdf', 'baze_rdf', 'mab', 'ted', 'Active', 'CustomerGroupRdf', 'KalaGroupRdf', 'InventoryID', 'ProvinceID', 'CityID', 'RegionID', 'PathID', 'SysID', 'QuarterID'},
     'CUSTOMERS': {'SHMO', 'MONAME', 'code', 'active'},
     'meelano_visit_results': {'id', 'visitor_username', 'customer_name', 'result', 'created_at'},
     'sys_users': {'user_id', 'role_id', 'active', 'IsLocked'},

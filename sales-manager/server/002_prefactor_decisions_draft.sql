@@ -67,7 +67,13 @@ BEGIN
         EXEC meelano_sales_manager.assert_access;
         DECLARE @header xml, @items xml, @hash varbinary(32);
         EXEC meelano_sales_manager.snapshot_prefactor_internal @prefactor_id, @header OUTPUT, @items OUTPUT, @hash OUTPUT;
-        SELECT @hash AS reviewed_hash, @header AS header_xml, @items AS items_xml;
+        /* Return text instead of the XML TDS type for compatibility with older JDBC drivers.
+           Never truncate a review: oversized snapshots must be handled through another workflow. */
+        IF DATALENGTH(CONVERT(nvarchar(max), @header)) > 2097152
+           OR DATALENGTH(CONVERT(nvarchar(max), @items)) > 2097152
+            THROW 51115, 'Review snapshot exceeds the supported size.', 1;
+        SELECT @hash AS reviewed_hash, CONVERT(nvarchar(max), @header) AS header_xml,
+               CONVERT(nvarchar(max), @items) AS items_xml;
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH

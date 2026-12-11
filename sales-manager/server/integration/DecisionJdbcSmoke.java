@@ -1,0 +1,29 @@
+package ir.meelano.salesmanager;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.Properties;
+import java.util.UUID;
+
+/** Synthetic-only test against a temporary local SQL Server; never use real credentials. */
+public final class DecisionJdbcSmoke {
+    public static void main(String[] args) throws Exception {
+        Class.forName("net.sourceforge.jtds.jdbc.Driver");
+        final String password = System.getenv("SYNTHETIC_SQL_PASSWORD");
+        if (password == null || password.isEmpty()) throw new IllegalStateException("Missing synthetic credential");
+        ManagerDecisionRepository repo = new ManagerDecisionRepository(() -> {
+            Properties p = new Properties(); p.setProperty("user", "synth_manager"); p.setProperty("password", password);
+            p.setProperty("charset", "UTF-8"); p.setProperty("sendStringParametersAsUnicode", "true");
+            return DriverManager.getConnection("jdbc:jtds:sqlserver://127.0.0.1:1433/arena_sales_synthetic;loginTimeout=5;socketTimeout=30;", p);
+        });
+        ManagerDecisionRepository.Review review = repo.review(902);
+        if (!review.headerXml.contains("customer") || !review.itemsXml.contains("item") || review.hashCopy().length != 32)
+            throw new AssertionError("Review did not include synthetic header and items");
+        UUID request = UUID.randomUUID();
+        if (repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
+            throw new AssertionError("First decision was incorrectly marked repeated");
+        if (!repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
+            throw new AssertionError("Repeated decision was not recognized");
+        System.out.println("Synthetic jTDS decision review and idempotent retry passed.");
+    }
+}

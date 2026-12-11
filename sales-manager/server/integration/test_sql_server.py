@@ -9,6 +9,7 @@ import re
 import secrets
 import time
 import sys
+import subprocess
 import traceback
 import unittest
 import uuid
@@ -265,6 +266,31 @@ class DecisionDraftTests(unittest.TestCase):
                 execute(admin, 'UPDATE dbo.sys_users SET role_id=2 WHERE user_id=1')
             self.assertEqual('pending_approval', query(admin, 'SELECT status FROM dbo.meelano_prefactors WHERE id=901')[0][0])
             self.assertEqual(0, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+
+    def test_jtds_review_and_idempotent_decision(self):
+        classpath = os.environ.get('JDBC_TEST_CLASSPATH')
+        if not classpath:
+            self.fail('Synthetic jTDS smoke-test classpath was not configured')
+        with connect('sa', SA_PASSWORD) as admin:
+            try:
+                execute(admin, """
+                  INSERT dbo.meelano_prefactors(id,visitor_username,visitor_id,customer_name,customer_code,grand_total,status,created_at,approval_reason)
+                  VALUES(902,N'visitor',N'11',N'customer',N'C1',10.25,N'pending_approval',SYSDATETIME(),NULL);
+                  INSERT dbo.meelano_prefactor_items(id,prefactor_id,product_code,product_name,unit,qty,price,amount)
+                  VALUES(902,902,N'P1',N'item',N'piece',1.5,2.00,3.00);
+                """)
+                env = os.environ.copy(); env['SYNTHETIC_SQL_PASSWORD'] = USER_PASSWORD
+                result = subprocess.run(['java', '-cp', classpath, 'ir.meelano.salesmanager.DecisionJdbcSmoke'],
+                                        env=env, text=True, capture_output=True, timeout=60)
+                if result.returncode != 0:
+                    self.fail('Synthetic jTDS smoke test failed:\n' + result.stdout + result.stderr)
+                self.assertEqual(('needs_revision', False, 'اصلاح نمونه'), query(admin,
+                    'SELECT status,ready_for_invoice,approval_reason FROM dbo.meelano_prefactors WHERE id=902')[0])
+                self.assertEqual(1, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=902')[0][0])
+            finally:
+                execute(admin, 'DELETE meelano_sales_manager.decision_audit WHERE prefactor_id=902')
+                execute(admin, 'DELETE dbo.meelano_prefactor_items WHERE prefactor_id=902')
+                execute(admin, 'DELETE dbo.meelano_prefactors WHERE id=902')
 
     def test_internal_helper_is_not_directly_granted(self):
         with connect('synth_manager', USER_PASSWORD) as manager:

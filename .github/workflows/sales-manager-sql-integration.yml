@@ -15,6 +15,7 @@ jobs:
         with:
           sparse-checkout: |
             /sales-manager/server/**
+            /sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java
           sparse-checkout-cone-mode: false
       - name: Verify private project files were not checked out
         run: |
@@ -28,6 +29,20 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'python-tds==1.17.1'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare pinned jTDS smoke test
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 'https://repo.maven.apache.org/maven2/net/sourceforge/jtds/jtds/1.3.1/jtds-1.3.1.jar' -o /tmp/jtds-1.3.1.jar
+          echo '1527f2fc2f040898625370a1687d902aa0743bcc  /tmp/jtds-1.3.1.jar' | sha1sum -c -
+          mkdir -p /tmp/sales-jdbc-smoke
+          javac -cp /tmp/jtds-1.3.1.jar -d /tmp/sales-jdbc-smoke \
+            sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java \
+            sales-manager/server/integration/DecisionJdbcSmoke.java
+          echo 'JDBC_TEST_CLASSPATH=/tmp/sales-jdbc-smoke:/tmp/jtds-1.3.1.jar' >> "$GITHUB_ENV"
       - name: Start isolated SQL Server with temporary test password
         shell: bash
         run: |

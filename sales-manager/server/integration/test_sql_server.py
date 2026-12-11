@@ -9,6 +9,9 @@ import re
 import secrets
 import time
 import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from decimal import Decimal
 from pathlib import Path
 
@@ -57,10 +60,11 @@ def prepare():
             execute(master, "CREATE LOGIN [" + login + "] WITH PASSWORD = '" + USER_PASSWORD + "', CHECK_POLICY = OFF")
     with connect('sa', SA_PASSWORD) as c:
         execute(c, (HERE / 'synthetic_schema.sql').read_text(encoding='utf-8'))
-        contract = (HERE.parent / '001_manager_read_contract.sql').read_text(encoding='utf-8')
-        for batch in re.split(r'^\s*GO\s*$', contract, flags=re.MULTILINE | re.IGNORECASE):
-            if batch.strip():
-                execute(c, batch)
+        for filename in ('001_manager_read_contract.sql', '002_prefactor_decisions_draft.sql'):
+            contract = (HERE.parent / filename).read_text(encoding='utf-8')
+            for batch in re.split(r'^\s*GO\s*$', contract, flags=re.MULTILINE | re.IGNORECASE):
+                if batch.strip():
+                    execute(c, batch)
         execute(c, """
         INSERT dbo.Roles(id,name) VALUES (1,N'Administrator'),(2,N'Sales manager');
         INSERT dbo.sys_users(user_id,role_id,active,IsLocked) VALUES
@@ -70,7 +74,7 @@ def prepare():
           (SUSER_SID(N'synth_manager'),1,1),(SUSER_SID(N'synth_admin'),2,1),
           (SUSER_SID(N'synth_locked'),3,1),(SUSER_SID(N'synth_inactive'),4,1),
           (SUSER_SID(N'synth_null'),5,1);
-        INSERT dbo.meelano_prefactors VALUES
+        INSERT dbo.meelano_prefactors(id,visitor_username,visitor_id,customer_name,customer_code,grand_total,status,created_at,approval_reason) VALUES
           (1,N'visitor',N'11',N'customer',N'C1',10.25,N'pending_approval',SYSDATETIME(),NULL),
           (2,N'visitor',N'11',N'customer',N'C1',NULL,N'needs_revision',SYSDATETIME(),N'edit'),
           (3,N'visitor',N'11',N'customer',N'C1',5.00,N'draft',SYSDATETIME(),NULL);
@@ -93,7 +97,7 @@ def prepare():
         """)
         procedures = ('list_prefactors', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
                       'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
-                      'recent_messages', 'prefactor_alert_counts')
+                      'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft')
         for proc in procedures:
             execute(c, 'GRANT EXECUTE ON OBJECT::meelano_sales_manager.[' + proc + '] TO synthetic_app')
         for login in ('synth_manager', 'synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
@@ -189,6 +193,85 @@ class ContractTests(unittest.TestCase):
                     query(manager, 'EXEC meelano_sales_manager.list_prefactors')
             finally:
                 execute(admin, 'UPDATE meelano_sales_manager.login_binding SET enabled=1 WHERE atiran_user_id=1')
+
+
+class DecisionDraftTests(unittest.TestCase):
+    def setUp(self):
+        with connect('sa', SA_PASSWORD) as admin:
+            execute(admin, """
+              INSERT dbo.meelano_prefactors(id,visitor_username,visitor_id,customer_name,customer_code,grand_total,status,created_at,approval_reason)
+              VALUES(901,N'visitor',N'11',N'customer',N'C1',10.25,N'pending_approval',SYSDATETIME(),NULL);
+              INSERT dbo.meelano_prefactor_items(id,prefactor_id,product_code,product_name,unit,qty,price,amount)
+              VALUES(901,901,N'P1',N'item',N'piece',1.5,2.00,3.00);
+            """)
+
+    def tearDown(self):
+        with connect('sa', SA_PASSWORD) as admin:
+            execute(admin, 'DELETE meelano_sales_manager.decision_audit WHERE prefactor_id=901')
+            execute(admin, 'DELETE dbo.meelano_prefactor_items WHERE prefactor_id=901')
+            execute(admin, 'DELETE dbo.meelano_prefactors WHERE id=901')
+
+    def review(self, connection):
+        result = query(connection, 'EXEC meelano_sales_manager.review_prefactor_draft %s', (901,))
+        self.assertEqual(1, len(result)); self.assertEqual(32, len(result[0][0]))
+        self.assertIn('customer', str(result[0][1])); self.assertIn('item', str(result[0][2]))
+        return result[0][0]
+
+    def decide(self, connection, request, fingerprint, decision='approved', note=''):
+        return query(connection, 'EXEC meelano_sales_manager.decide_prefactor_draft %s,%s,%s,%s,%s',
+                     (str(request), 901, fingerprint, decision, note))
+
+    def test_approval_records_audit_and_retry_is_idempotent(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            fingerprint = self.review(manager); request = uuid.uuid4()
+            self.assertFalse(self.decide(manager, request, fingerprint)[0][0])
+            self.assertTrue(self.decide(manager, request, fingerprint)[0][0])
+            with self.assertRaises(pytds.Error):
+                self.decide(manager, request, fingerprint, note='different')
+            self.assertEqual(('approved', True), query(admin, 'SELECT status,ready_for_invoice FROM dbo.meelano_prefactors WHERE id=901')[0])
+            audit = query(admin, 'SELECT old_status,new_status,actor_user_id FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')
+            self.assertEqual([('pending_approval', 'approved', 1)], audit)
+
+    def test_changed_item_or_header_invalidates_review(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            fingerprint = self.review(manager)
+            execute(admin, "UPDATE dbo.meelano_prefactor_items SET qty=2 WHERE id=901")
+            with self.assertRaises(pytds.Error): self.decide(manager, uuid.uuid4(), fingerprint)
+            fingerprint = self.review(manager)
+            execute(admin, "UPDATE dbo.meelano_prefactors SET customer_name=N'changed' WHERE id=901")
+            with self.assertRaises(pytds.Error): self.decide(manager, uuid.uuid4(), fingerprint)
+            self.assertEqual('pending_approval', query(admin, 'SELECT status FROM dbo.meelano_prefactors WHERE id=901')[0][0])
+            self.assertEqual(0, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+
+    def test_invalid_note_status_and_unapproved_roles_are_denied(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('synth_admin', USER_PASSWORD) as wrong, connect('sa', SA_PASSWORD) as admin:
+            fingerprint = self.review(manager)
+            for decision, note in (('rejected', ''), ('needs_revision', '   '), ('unknown', 'reason'), ('approved', 'X' * 701)):
+                with self.subTest(decision=decision, note_length=len(note)):
+                    with self.assertRaises(pytds.Error): self.decide(manager, uuid.uuid4(), fingerprint, decision, note)
+            with self.assertRaises(pytds.Error): self.review(wrong)
+            with self.assertRaises(pytds.Error): self.decide(wrong, uuid.uuid4(), fingerprint)
+            self.assertEqual(0, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+
+    def test_concurrent_decisions_only_one_commits(self):
+        with connect('synth_manager', USER_PASSWORD) as manager:
+            fingerprint = self.review(manager)
+        barrier = Barrier(2, timeout=10)
+        def attempt(decision):
+            with connect('synth_manager', USER_PASSWORD) as manager:
+                barrier.wait()
+                try:
+                    self.decide(manager, uuid.uuid4(), fingerprint, decision, 'reviewed')
+                    return True
+                except pytds.Error:
+                    return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(attempt, ('approved', 'rejected')))
+        self.assertEqual(1, sum(outcomes))
+        with connect('sa', SA_PASSWORD) as admin:
+            self.assertEqual(1, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+            status, ready = query(admin, 'SELECT status,ready_for_invoice FROM dbo.meelano_prefactors WHERE id=901')[0]
+            self.assertIn(status, ('approved', 'rejected')); self.assertEqual(status == 'approved', ready)
 
 
 if __name__ == '__main__':

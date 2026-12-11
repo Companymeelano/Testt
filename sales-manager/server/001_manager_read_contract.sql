@@ -142,3 +142,16 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; review and test before deployment. */
+
+/* Read-only visit results; no coordinates, notes or tracking. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.recent_visits
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) id, visitor_username, customer_name, result, created_at
+    FROM dbo.meelano_visit_results ORDER BY id DESC;
+END;
+GO
+/* No automatic GRANT; review and test before deployment. */

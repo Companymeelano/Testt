@@ -289,7 +289,34 @@ public final class MainActivity extends Activity {
         LinearLayout goal = card("اهداف و عملکرد", R.drawable.sales_goal, "مقایسه نتیجه با هدف معتبر");
         line(goal, "کارنامه ویزیتور", "نمایش هدف، بازدید و عملکرد با اطلاعات تأییدشده سرور در نسخه بعدی.");
         LinearLayout route = card("برنامه بازدید و مسیر", R.drawable.sales_route, "پیگیری میدانی با مجوز مربوط");
-        line(route, "مسیر و بازدید", "جمع‌آوری موقعیت یا ردیابی در پیش‌نمایش انجام نمی‌شود.");
+        line(route, "نتایج بازدید", "فهرست آزمایشی حداکثر ۲۰۰ مورد آخر؛ نیازمند نصب قرارداد و مجوز اختصاصی سمت سرور است. موقعیت، یادداشت و ردیابی دریافت نمی‌شود.");
+        TextView visitStatus = text("هنوز فهرستی دریافت نشده است.", 11, muted, false); visitStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); route.addView(visitStatus);
+        TextView loadVisits = text("دریافت نتایج بازدید", 13, Color.WHITE, true); loadVisits.setGravity(Gravity.CENTER); loadVisits.setPadding(dp(12), dp(10), dp(12), dp(10)); loadVisits.setMinimumHeight(dp(48));
+        loadVisits.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadVisits.setClickable(true); loadVisits.setFocusable(true);
+        LinearLayout.LayoutParams visitLp = new LinearLayout.LayoutParams(-1, -2); visitLp.setMargins(0, dp(8), 0, dp(8)); route.addView(loadVisits, visitLp);
+        LinearLayout visitResults = column(); route.addView(visitResults);
+        loadVisits.setOnClickListener(v -> {
+            visitResults.removeAllViews(); loadVisits.setEnabled(false); visitStatus.setText("در حال بررسی مجوز و دریافت فهرست...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerVisitsRepository repo = new ManagerVisitsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerVisitsRepository.Visit> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 2)) return;
+                        loadVisits.setEnabled(true); visitStatus.setText(rows.isEmpty() ? "بازدیدی یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ مورد آخر بر اساس شناسه");
+                        for (ManagerVisitsRepository.Visit row : rows) line(visitResults, "مشتری: " + display(row.customer),
+                                "ویزیتور: " + display(row.visitor) + " • نتیجه: " + display(row.result) + "\nتاریخ ثبت: " + display(row.createdAt));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 2)) { loadVisits.setEnabled(true); visitStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
     }
     private void reports() {
         LinearLayout c = card("گزارش‌های فروش", R.drawable.luxe_insights, "گزارش پیش‌فاکتور و عملکرد ویزیتورها");

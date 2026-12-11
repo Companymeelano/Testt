@@ -8,6 +8,7 @@ def schema():
         'Roles': ['id', 'name'],
         'visitors': ['vis_rdf', 'vis_name', 'active'],
         'CUSTOMERS': ['SHMO', 'MONAME', 'code', 'active'],
+        'meelano_visit_results': ['id', 'visitor_username', 'customer_name', 'result', 'created_at'],
         'sys_users': ['user_id', 'role_id', 'active', 'IsLocked'],
         'meelano_prefactors': ['id', 'visitor_username', 'visitor_id', 'customer_name', 'customer_code', 'grand_total', 'status', 'created_at', 'approval_reason'],
         'meelano_prefactor_items': ['id', 'prefactor_id', 'product_code', 'product_name', 'unit', 'qty', 'price', 'amount'],
@@ -38,6 +39,9 @@ class ReferenceSchemaTests(unittest.TestCase):
 
     def test_missing_product_code_is_not_accepted(self):
         self.assertIn('meelano_prefactor_items.product_code: column not found', check(schema().replace('[product_code] [int]', '[old_code] [int]')))
+
+    def test_missing_visit_result_is_not_accepted(self):
+        self.assertIn('meelano_visit_results.result: column not found', check(schema().replace('[result] [int]', '[old_result] [int]')))
 
     def test_column_names_are_case_insensitive(self):
         self.assertEqual([], check(schema().upper()))

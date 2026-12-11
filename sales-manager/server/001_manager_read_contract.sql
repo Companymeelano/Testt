@@ -109,3 +109,16 @@ BEGIN
 END;
 GO
 /* No grants or write operations. */
+
+/* Minimal customer directory; no contact information or financial details. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.list_customers
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) SHMO, MONAME, code, active
+    FROM dbo.CUSTOMERS ORDER BY SHMO;
+END;
+GO
+/* No automatic GRANT; deploy only to a reviewed test environment. */

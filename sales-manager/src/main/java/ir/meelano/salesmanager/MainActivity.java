@@ -327,7 +327,33 @@ public final class MainActivity extends Activity {
     }
     private void more() {
         LinearLayout customers = card("مشتریان و فرصت‌ها", R.drawable.tool_customer, "آخرین خرید و پیگیری مشتری");
-        line(customers, "دسته‌بندی و یادآوری", "نیازمند اتصال گزارش‌ها و مجوز سروری مدیر فروش است.");
+        line(customers, "فهرست مشتریان", "خواندن آزمایشی نام و کد تا ۲۰۰ مشتری؛ نیازمند نصب قرارداد و مجوز اختصاصی سرور است. یادآوری و ثبت فرصت هنوز فعال نیست.");
+        TextView customerStatus = text("هنوز فهرستی دریافت نشده است.", 11, muted, false); customerStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); customers.addView(customerStatus);
+        TextView loadCustomers = text("دریافت فهرست مشتریان", 13, Color.WHITE, true); loadCustomers.setGravity(Gravity.CENTER); loadCustomers.setPadding(dp(12), dp(10), dp(12), dp(10)); loadCustomers.setMinimumHeight(dp(48));
+        loadCustomers.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadCustomers.setClickable(true); loadCustomers.setFocusable(true);
+        LinearLayout.LayoutParams loadLp = new LinearLayout.LayoutParams(-1, -2); loadLp.setMargins(0, dp(8), 0, dp(8)); customers.addView(loadCustomers, loadLp);
+        LinearLayout customerResults = column(); customers.addView(customerResults); int generation = renderGeneration;
+        loadCustomers.setOnClickListener(v -> {
+            customerResults.removeAllViews(); loadCustomers.setEnabled(false); customerStatus.setText("در حال بررسی مجوز و دریافت فهرست...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerCustomersRepository repo = new ManagerCustomersRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerCustomersRepository.Customer> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 4)) return;
+                        loadCustomers.setEnabled(true); customerStatus.setText(rows.isEmpty() ? "مشتری‌ای یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ مورد نخست بر اساس شناسه");
+                        for (ManagerCustomersRepository.Customer row : rows) line(customerResults, display(row.name), "شناسه: " + row.id + " • کد: " + display(row.code) + " • وضعیت خام: " + display(row.active));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) { loadCustomers.setEnabled(true); customerStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout team = card("همکاری با ویزیتورها", R.drawable.sales_team, "یادداشت و درخواست اصلاح");
         line(team, "پیام و سابقه تصمیم", "در نسخه آزمایشی پیام یا تصمیمی ثبت نمی‌شود.");
         LinearLayout security = card("دسترسی و امنیت", R.drawable.tool_settings, "حساب مجاز مدیر فروش");

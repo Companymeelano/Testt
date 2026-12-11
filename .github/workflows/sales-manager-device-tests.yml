@@ -57,7 +57,15 @@ jobs:
           }
           trap report_failure ERR
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-29;google_apis;x86_64' > /tmp/sales-sdk.log 2>&1
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n sales-test -k 'system-images;android-29;google_apis;x86_64' --force > /tmp/sales-avd.log 2>&1
+          export ANDROID_USER_HOME="$RUNNER_TEMP/sales-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n sales-test -k 'system-images;android-29;google_apis;x86_64' --path "$ANDROID_AVD_HOME/sales-test.avd" --force > /tmp/sales-avd.log 2>&1
+          if [ ! -s "$ANDROID_AVD_HOME/sales-test.ini" ]; then
+            echo "::error::AVD definition was not created"
+            tr '\r' '\n' < /tmp/sales-avd.log | tail -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
           "$ANDROID_HOME/emulator/emulator" -avd sales-test -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -gpu swiftshader_indirect -accel on > /tmp/sales-emulator.log 2>&1 &
           timeout 240 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           booted=0

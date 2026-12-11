@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,7 +23,8 @@ final class ManagerPrefactorsRepository {
         final BigDecimal total;
         final long itemCount;
         Prefactor(ResultSet r) throws Exception {
-            id = r.getLong("id"); visitorName = r.getString("visitor_username"); visitorId = r.getString("visitor_id");
+            id = r.getLong("id"); if (r.wasNull() || id <= 0) throw new SQLException("Invalid prefactor id");
+            visitorName = r.getString("visitor_username"); visitorId = r.getString("visitor_id");
             customerName = r.getString("customer_name"); customerCode = r.getString("customer_code");
             total = r.getBigDecimal("grand_total"); status = r.getString("status"); createdAt = r.getString("created_at");
             reason = r.getString("approval_reason"); itemCount = r.getLong("item_count");
@@ -36,14 +38,27 @@ final class ManagerPrefactorsRepository {
             price = r.getBigDecimal("price"); amount = r.getBigDecimal("amount");
         }
     }
-    List<Prefactor> list() throws Exception {
+    List<Prefactor> list() throws Exception { return page(null); }
+    List<Prefactor> listBefore(long beforeId) throws Exception {
+        if (beforeId <= 0) throw new IllegalArgumentException("Invalid page cursor");
+        return page(beforeId);
+    }
+    private List<Prefactor> page(Long beforeId) throws Exception {
         List<Prefactor> out = new ArrayList<>();
         try (Connection connection = connections.open();
-             CallableStatement statement = connection.prepareCall("{call meelano_sales_manager.list_prefactors}");
-             ResultSet rows = statement.executeQuery()) {
-            while (rows.next()) {
-                if (out.size() == SERVER_LIMIT) throw new IllegalStateException("Server returned more than the supported limit");
-                out.add(new Prefactor(rows));
+             CallableStatement statement = connection.prepareCall(beforeId == null
+                     ? "{call meelano_sales_manager.list_prefactors}"
+                     : "{call meelano_sales_manager.list_prefactors_before(?)}")) {
+            if (beforeId != null) statement.setLong(1, beforeId);
+            try (ResultSet rows = statement.executeQuery()) {
+                long previous = beforeId == null ? Long.MAX_VALUE : beforeId;
+                boolean first = beforeId == null;
+                while (rows.next()) {
+                    if (out.size() == SERVER_LIMIT) throw new SQLException("Page exceeds supported limit");
+                    Prefactor row = new Prefactor(rows);
+                    if ((!first && row.id >= previous)) throw new SQLException("Invalid page order");
+                    first = false; previous = row.id; out.add(row);
+                }
             }
         }
         return Collections.unmodifiableList(out);

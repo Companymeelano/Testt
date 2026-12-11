@@ -45,4 +45,46 @@ public class ManagerPrefactorsRepositoryTest {
         try { repo.items(0); fail(); } catch (IllegalArgumentException expected) { }
         try { repo.list(); fail(); } catch (SQLException expected) { assertEquals("access denied", expected.getMessage()); }
     }
+    private ManagerPrefactorsRepository pages(long[] ids, List<String> events) {
+        int[] index = {-1};
+        ResultSet rows = proxy(ResultSet.class, (p, m, a) -> {
+            switch (m.getName()) {
+                case "next": return ++index[0] < ids.length;
+                case "getLong": return "id".equals(a[0]) ? ids[index[0]] : 0L;
+                case "wasNull": return false;
+                case "getString": case "getBigDecimal": return null;
+                case "close": return null;
+                default: throw new AssertionError(m.getName());
+            }
+        });
+        CallableStatement statement = proxy(CallableStatement.class, (p, m, a) -> {
+            switch (m.getName()) {
+                case "executeQuery": return rows;
+                case "setLong": events.add("cursor=" + a[1]); return null;
+                case "close": return null;
+                default: throw new AssertionError(m.getName());
+            }
+        });
+        Connection connection = proxy(Connection.class, (p, m, a) -> {
+            if (m.getName().equals("prepareCall")) { events.add((String)a[0]); return statement; }
+            if (m.getName().equals("close")) return null;
+            throw new AssertionError(m.getName());
+        });
+        return new ManagerPrefactorsRepository(() -> connection);
+    }
+    @Test public void olderPageBindsExclusiveCursorAndPreservesOrder() throws Exception {
+        List<String> events = new ArrayList<>();
+        List<ManagerPrefactorsRepository.Prefactor> rows = pages(new long[]{19, 12, 1}, events).listBefore(20);
+        assertEquals(3, rows.size()); assertEquals(19, rows.get(0).id); assertEquals(1, rows.get(2).id);
+        assertEquals("{call meelano_sales_manager.list_prefactors_before(?)}", events.get(0));
+        assertEquals("cursor=20", events.get(1));
+        assertThrows(UnsupportedOperationException.class, () -> rows.clear());
+    }
+    @Test public void invalidOrRepeatedCursorsAndOversizedPagesFailClosed() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> pages(new long[0], new ArrayList<>()).listBefore(0));
+        for (long[] ids : new long[][]{{20}, {19,19}, {18,19}, {0}})
+            assertThrows(SQLException.class, () -> pages(ids, new ArrayList<>()).listBefore(20));
+        long[] ids = new long[201]; for (int i = 0; i < ids.length; i++) ids[i] = 201 - i;
+        assertThrows(SQLException.class, () -> pages(ids, new ArrayList<>()).list());
+    }
 }

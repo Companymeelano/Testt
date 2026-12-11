@@ -98,7 +98,7 @@ def prepare():
           (84,N'visitor',N'Visitor',N'text',REPLICATE(CAST(N'Z' AS nvarchar(max)),1001),SYSDATETIME(),1,0,NULL);
         CREATE ROLE synthetic_app;
         """)
-        procedures = ('check_access', 'list_prefactors', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
+        procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
                       'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                       'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft')
         for proc in procedures:
@@ -131,7 +131,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(1000, len(messages[0][6])); self.assertTrue(messages[0][7])
 
     def test_denied_roles_and_missing_bindings(self):
-        calls = ('check_access', 'list_prefactors', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
+        calls = ('check_access', 'list_prefactors', 'list_prefactors_before 3', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
                  'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                  'recent_messages', 'prefactor_alert_counts')
         for login in ('synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
@@ -140,6 +140,26 @@ class ContractTests(unittest.TestCase):
                 with self.subTest(login=login, call=call), connect(login, USER_PASSWORD) as c:
                     with self.assertRaises(pytds.Error):
                         query(c, 'EXEC meelano_sales_manager.' + call)
+
+    def test_prefactor_keyset_pagination_and_invalid_cursor(self):
+        with connect('sa', SA_PASSWORD) as admin, connect('synth_manager', USER_PASSWORD) as manager:
+            try:
+                execute(admin, """
+                  WITH n AS (SELECT TOP (205) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
+                  INSERT dbo.meelano_prefactors(id, status) SELECT 10000+i,N'draft' FROM n;
+                """)
+                first = query(manager, 'EXEC meelano_sales_manager.list_prefactors')
+                self.assertEqual(200, len(first))
+                second = query(manager, 'EXEC meelano_sales_manager.list_prefactors_before %s', (first[-1][0],))
+                ids = [row[0] for row in first + second]
+                self.assertEqual(208, len(ids)); self.assertEqual(sorted(ids, reverse=True), ids)
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertEqual([], query(manager, 'EXEC meelano_sales_manager.list_prefactors_before 1'))
+                for cursor in (0, -1, None):
+                    with self.assertRaises(pytds.Error):
+                        query(manager, 'EXEC meelano_sales_manager.list_prefactors_before %s', (cursor,))
+            finally:
+                execute(admin, 'DELETE dbo.meelano_prefactors WHERE id BETWEEN 10001 AND 10205')
 
     def test_account_cannot_bypass_procedures_or_modify_policy(self):
         with connect('synth_manager', USER_PASSWORD) as c:

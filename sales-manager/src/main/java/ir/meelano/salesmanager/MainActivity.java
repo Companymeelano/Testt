@@ -284,7 +284,7 @@ public final class MainActivity extends Activity {
     }
     private void orders() {
         LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "خواندن مشروط به مجوز سمت سرور");
-        line(c, "دسترسی امن", "برای دریافت، قرارداد آزمایشی مدیر فروش باید توسط مسئول سرور نصب و به حساب SQL اختصاصی مجوز داده شود. فهرست حداکثر ۲۰۰ مورد آخر را نشان می‌دهد.");
+        line(c, "دسترسی امن", "برای دریافت، قرارداد آزمایشی مدیر فروش باید توسط مسئول سرور نصب و به حساب SQL اختصاصی مجوز داده شود. هر صفحه حداکثر ۲۰۰ مورد دارد. صفحه‌های بعدی تصویر ثابت از کل داده‌ها نیستند و تغییرات هم‌زمان ممکن است بر نتیجه اثر بگذارند.");
         line(c, "تأیید و ثبت فاکتور", "تأیید و اصلاح هنوز فعال نیست. ثبت فاکتور رسمی در خود آتیران انجام می‌شود. مرور کامل صرفاً آزمایشی و فقط‌خواندنی است و به قرارداد آزمایشی جداگانه نیاز دارد؛ آن را روی سرور عملیاتی نصب نکنید.");
         TextView status = text("دریافت داده هنوز انجام نشده است.", 11, muted, false);
         status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
@@ -292,27 +292,48 @@ public final class MainActivity extends Activity {
         load.setGravity(Gravity.CENTER); load.setPadding(dp(12), dp(10), dp(12), dp(10)); load.setMinimumHeight(dp(48));
         load.setBackground(box(Color.parseColor("#116148"), 14, edge)); load.setClickable(true); load.setFocusable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(8), 0, dp(8)); c.addView(load, lp);
+        TextView older = text("دریافت موارد قدیمی‌تر", 13, accent, true);
+        older.setGravity(Gravity.CENTER); older.setPadding(dp(12), dp(10), dp(12), dp(10)); older.setMinimumHeight(dp(48));
+        older.setBackground(box(bg, 14, edge)); older.setClickable(true); older.setFocusable(true); older.setEnabled(false); c.addView(older);
         LinearLayout results = column(); c.addView(results);
         int generation = renderGeneration;
-        load.setOnClickListener(v -> {
-            results.removeAllViews(); load.setEnabled(false); status.setText("در حال بررسی مجوز و دریافت فهرست...");
+        final long[] cursor = {0};
+        final boolean[] mayHaveOlder = {false};
+        java.util.function.Consumer<Boolean> fetch = before -> {
+            long requestedCursor = before ? cursor[0] : 0;
+            load.setEnabled(false); older.setEnabled(false); status.setText("در حال بررسی مجوز و دریافت صفحه...");
             dataWorker.execute(() -> {
                 try {
-                    List<ManagerPrefactorsRepository.Prefactor> rows = prefactors().list();
+                    List<ManagerPrefactorsRepository.Prefactor> rows = before
+                            ? prefactors().listBefore(requestedCursor) : prefactors().list();
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation)) return;
-                        load.setEnabled(true); status.setText(rows.isEmpty() ? "پیش‌فاکتوری یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ مورد آخر");
+                        load.setEnabled(true);
+                        if (rows.isEmpty() && before) {
+                            mayHaveOlder[0] = false; older.setEnabled(false);
+                            status.setText("مورد قدیمی‌تری یافت نشد؛ صفحه قبلی همچنان نمایش داده می‌شود."); return;
+                        }
+                        results.removeAllViews();
+                        mayHaveOlder[0] = rows.size() == ManagerPrefactorsRepository.SERVER_LIMIT;
+                        older.setEnabled(mayHaveOlder[0]);
+                        cursor[0] = rows.isEmpty() ? 0 : rows.get(rows.size() - 1).id;
+                        status.setText(rows.isEmpty() ? "پیش‌فاکتوری یافت نشد."
+                                : "تعداد این صفحه: " + rows.size() + " • " + (mayHaveOlder[0] ? "ممکن است موارد قدیمی‌تری وجود داشته باشد." : "پایان فهرست در زمان دریافت این صفحه."));
                         for (ManagerPrefactorsRepository.Prefactor row : rows) prefactorRow(results, row, generation);
                     });
                 } catch (Exception error) {
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation)) return;
-                        load.setEnabled(true); status.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز اختصاصی مدیر فروش را با مسئول سرور بررسی کنید.");
+                        load.setEnabled(true); older.setEnabled(mayHaveOlder[0]);
+                        status.setText("دریافت صفحه انجام نشد؛ اتصال، نصب رویه و مجوز سرور را بررسی کنید. صفحه قبلی تغییر نکرده است.");
                     });
                 }
             });
-        });
+        };
+        load.setOnClickListener(v -> fetch.accept(false));
+        older.setOnClickListener(v -> { if (mayHaveOlder[0] && cursor[0] > 0) fetch.accept(true); });
     }
+
     private boolean viewCurrent(int generation) { return viewCurrent(generation, 1); }
     private boolean viewCurrent(int generation, int expectedPage) { return !isFinishing() && !isDestroyed() && current == expectedPage && renderGeneration == generation; }
     private ManagerPrefactorsRepository prefactors() {

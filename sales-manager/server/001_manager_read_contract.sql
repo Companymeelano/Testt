@@ -78,6 +78,25 @@ BEGIN
     ORDER BY p.id DESC;
 END;
 GO
+/* Keyset pagination; each call rechecks access, without granting additional permissions. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.list_prefactors_before @before_id bigint
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    IF @before_id IS NULL OR @before_id <= 0 THROW 51004, 'Invalid page cursor.', 1;
+    SELECT TOP (200) p.id, p.visitor_username, p.visitor_id,
+           p.customer_name, p.customer_code, p.grand_total, p.status,
+           p.created_at, p.approval_reason, COUNT_BIG(i.id) AS item_count
+    FROM dbo.meelano_prefactors p
+    LEFT JOIN dbo.meelano_prefactor_items i ON i.prefactor_id = p.id
+    WHERE p.id < @before_id
+    GROUP BY p.id, p.visitor_username, p.visitor_id, p.customer_name,
+             p.customer_code, p.grand_total, p.status, p.created_at, p.approval_reason
+    ORDER BY p.id DESC;
+END;
+GO
 CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_items @prefactor_id bigint
 WITH EXECUTE AS OWNER
 AS

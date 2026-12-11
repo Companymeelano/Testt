@@ -2,7 +2,7 @@ name: Sales manager SQL integration (synthetic data)
 on:
   push:
     branches: ['arena/da395aa9-testt']
-    paths: ['sales-manager/server/**', '.github/workflows/sales-manager-sql-integration.yml']
+    paths: ['sales-manager/server/**', 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java', '.github/workflows/sales-manager-sql-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read

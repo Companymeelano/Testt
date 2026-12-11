@@ -314,7 +314,7 @@ class DecisionDraftTests(unittest.TestCase):
     def test_invalid_note_status_and_unapproved_roles_are_denied(self):
         with connect('synth_manager', USER_PASSWORD) as manager, connect('synth_admin', USER_PASSWORD) as wrong, connect('sa', SA_PASSWORD) as admin:
             fingerprint = self.review(manager)
-            for decision, note in (('rejected', ''), ('needs_revision', '   '), ('unknown', 'reason'), ('approved', 'X' * 701)):
+            for decision, note in (('rejected', ''), ('needs_revision', '   '), ('rejected', '\t\n\u00a0\u2003\u3000'), ('unknown', 'reason'), ('approved', 'X' * 701)):
                 with self.subTest(decision=decision, note_length=len(note)):
                     with self.assertRaises(pytds.Error): self.decide(manager, uuid.uuid4(), fingerprint, decision, note)
             with self.assertRaises(pytds.Error): self.review(wrong)

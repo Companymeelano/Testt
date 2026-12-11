@@ -104,7 +104,21 @@ BEGIN
         IF @decision IS NULL OR @decision COLLATE Latin1_General_100_BIN2 NOT IN (N'approved', N'rejected', N'needs_revision')
             THROW 51108, 'Invalid decision.', 1;
         SET @note = COALESCE(@note, N'');
-        IF DATALENGTH(@note) > 1400 OR (@decision <> N'approved' AND LEN(LTRIM(RTRIM(@note))) = 0)
+        /* SQL LTRIM/RTRIM only removes ordinary spaces. Reject notes made solely
+           of Unicode whitespace even when a client bypasses the Java validation. */
+        DECLARE @meaningful_note nvarchar(max) = @note, @whitespace_index int = 1;
+        DECLARE @whitespace nvarchar(32) = NCHAR(9)+NCHAR(10)+NCHAR(11)+NCHAR(12)+NCHAR(13)
+            +NCHAR(28)+NCHAR(29)+NCHAR(30)+NCHAR(31)+NCHAR(32)+NCHAR(133)+NCHAR(160)
+            +NCHAR(5760)+NCHAR(8192)+NCHAR(8193)+NCHAR(8194)+NCHAR(8195)+NCHAR(8196)
+            +NCHAR(8197)+NCHAR(8198)+NCHAR(8199)+NCHAR(8200)+NCHAR(8201)+NCHAR(8202)
+            +NCHAR(8232)+NCHAR(8233)+NCHAR(8239)+NCHAR(8287)+NCHAR(12288);
+        WHILE @whitespace_index <= DATALENGTH(@whitespace) / 2
+        BEGIN
+            SET @meaningful_note = REPLACE(@meaningful_note COLLATE Latin1_General_100_BIN2,
+                SUBSTRING(@whitespace, @whitespace_index, 1) COLLATE Latin1_General_100_BIN2, N'');
+            SET @whitespace_index += 1;
+        END;
+        IF DATALENGTH(@note) > 1400 OR (@decision <> N'approved' AND DATALENGTH(@meaningful_note) = 0)
             THROW 51109, 'A valid note is required.', 1;
         DECLARE @sid varbinary(85) = SUSER_SID(ORIGINAL_LOGIN()), @actor int;
         SELECT @actor = atiran_user_id FROM meelano_sales_manager.login_binding WITH (HOLDLOCK) WHERE login_sid = @sid AND enabled = 1;

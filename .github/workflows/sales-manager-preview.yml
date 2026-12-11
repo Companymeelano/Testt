@@ -2,7 +2,7 @@ name: Sales manager isolated preview
 on:
   push:
     branches: ['arena/da395aa9-testt']
-    paths: ['sales-manager/**', '.github/workflows/sales-manager-preview.yml']
+    paths: ['sales-manager/**', '!sales-manager/server/**', '.github/workflows/sales-manager-preview.yml']
 permissions:
   contents: write
 jobs:
@@ -44,6 +44,11 @@ jobs:
       - name: Publish preview APK on this branch
         run: |
           set -euo pipefail
+          git fetch --no-tags origin "$GITHUB_REF_NAME"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Branch advanced since this build started; skipping stale publication."
+            exit 0
+          fi
           mkdir -p dist
           APK=$(find sales-manager/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
           test -n "$APK"
@@ -52,7 +57,8 @@ jobs:
           git config user.name 'arena-ci'
           git config user.email 'arena-ci@local'
           git add -f dist/MEELANO-Sales-Manager-PREVIEW-debug.apk dist/MEELANO-Sales-Manager-PREVIEW-SHA256.txt
-          git commit -m 'dist: isolated sales manager preview APK' || exit 0
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'dist: isolated sales manager preview APK'
           git push origin HEAD:arena/da395aa9-testt
       - name: Upload preview and diagnostics
         if: always()
@@ -60,8 +66,9 @@ jobs:
         with:
           name: sales-manager-preview-debug
           path: |
-            dist/MEELANO-Sales-Manager-PREVIEW-debug.apk
-            dist/MEELANO-Sales-Manager-PREVIEW-SHA256.txt
+            sales-manager/build/outputs/apk/debug/*.apk
+            sales-preview-badging.txt
+            sales-preview-signature.txt
             sales-manager/preview-build.log
             sales-manager/build/test-results/testDebugUnitTest/
           if-no-files-found: warn

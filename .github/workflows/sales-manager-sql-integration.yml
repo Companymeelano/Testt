@@ -37,7 +37,7 @@ jobs:
           echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
           export MSSQL_SA_PASSWORD="$password"
           docker run -d --name sales-manager-sql-test -p 127.0.0.1:1433:1433 \
-            -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD \
+            -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_MEMORY_LIMIT_MB=2048 -e MSSQL_SA_PASSWORD \
             mcr.microsoft.com/mssql/server:2022-latest
       - name: Test permissions and data using synthetic fixtures
         shell: bash

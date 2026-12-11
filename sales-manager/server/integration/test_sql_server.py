@@ -8,6 +8,8 @@ import os
 import re
 import secrets
 import time
+import sys
+import traceback
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -274,6 +276,12 @@ class DecisionDraftTests(unittest.TestCase):
             self.assertIn(status, ('approved', 'rejected')); self.assertEqual(status == 'approved', ready)
 
 
+class ImmediateErrors(unittest.TextTestResult):
+    def addError(self, test, err):
+        super().addError(test, err)
+        print(''.join(traceback.format_exception(*err)), file=sys.stderr, flush=True)
+
+
 if __name__ == '__main__':
     prepare()
-    unittest.main(verbosity=2)
+    unittest.main(verbosity=2, testRunner=unittest.TextTestRunner(verbosity=2, resultclass=ImmediateErrors))

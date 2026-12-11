@@ -91,4 +91,20 @@ public class ManagerDecisionRepositoryTest {
         assertThrows(IllegalArgumentException.class, () -> r.checkRequest(id, review, ManagerDecisionRepository.Decision.REJECT, " "));
         assertTrue(events.isEmpty());
     }
+    @Test public void pendingRecoveryRequiresSameTargetBeforeOpeningConnection() throws Exception {
+        List<String> events = new ArrayList<>(); ManagerDecisionRepository repo = repo(new byte[32], "<h/>", "<i/>", events);
+        ManagerDecisionRepository.Review review = repo.review(41); events.clear(); UUID request = UUID.randomUUID();
+        PendingDecision pending = PendingDecision.fromReview(request, review, ManagerDecisionRepository.Decision.REVISION,
+                "اصلاح", "sql.test", 1433, "sales", "manager");
+        assertThrows(IllegalArgumentException.class, () -> repo.submitPending(pending, "other", 1433, "sales", "manager"));
+        assertThrows(IllegalArgumentException.class, () -> repo.checkPending(pending, "sql.test", 1433, "other", "manager"));
+        assertTrue(events.isEmpty());
+        assertEquals(ManagerDecisionRepository.RequestStatus.NOT_FOUND_AT_CHECK,
+                repo.checkPending(pending, "sql.test", 1433, "sales", "manager"));
+        assertTrue(events.contains("string=" + request)); assertTrue(events.contains("id=41"));
+        assertTrue(events.contains("string=اصلاح")); events.clear();
+        assertTrue(repo.submitPending(pending, "sql.test", 1433, "sales", "manager"));
+        assertEquals("{call meelano_sales_manager.decide_prefactor_draft(?,?,?,?,?)}", events.get(0));
+        assertTrue(events.contains("hash=32")); assertTrue(events.contains("string=needs_revision"));
+    }
 }

@@ -47,31 +47,39 @@ final class ManagerDecisionRepository {
     /** Returns true only when an identical request was previously committed. */
     boolean submit(UUID requestId, Review review, Decision decision, String note) throws Exception {
         String value = validate(requestId, review, decision, note);
-        try (Connection c = factory.open();
-             CallableStatement st = c.prepareCall("{call meelano_sales_manager.decide_prefactor_draft(?,?,?,?,?)}")) {
-            st.setString(1, requestId.toString()); st.setLong(2, review.id); st.setBytes(3, review.hashCopy());
-            st.setString(4, decision.value); st.setString(5, value); st.setQueryTimeout(30);
-            try (ResultSet r = st.executeQuery()) {
-                if (!r.next()) throw new SQLException("Missing decision result");
-                boolean previous = r.getBoolean("already_applied");
-                if (r.wasNull() || r.next()) throw new SQLException("Invalid decision result");
-                return previous;
-            }
-        }
+        return call(requestId, review.id, review.hashCopy(), decision, value, false);
     }
     enum RequestStatus { APPLIED, NOT_FOUND_AT_CHECK }
     /** Absence at this check does not rule out a concurrent or later commit. */
     RequestStatus checkRequest(UUID requestId, Review review, Decision decision, String note) throws Exception {
         String value = validate(requestId, review, decision, note);
-        try (Connection c = factory.open();
-             CallableStatement st = c.prepareCall("{call meelano_sales_manager.check_decision_request_draft(?,?,?,?,?)}")) {
-            st.setString(1, requestId.toString()); st.setLong(2, review.id); st.setBytes(3, review.hashCopy());
-            st.setString(4, decision.value); st.setString(5, value); st.setQueryTimeout(30);
+        return status(call(requestId, review.id, review.hashCopy(), decision, value, true));
+    }
+    /** The caller must construct the connection factory from this exact verified target. */
+    boolean submitPending(PendingDecision pending, String host, int port, String database, String user) throws Exception {
+        requireTarget(pending, host, port, database, user);
+        return call(pending.requestId, pending.prefactorId, pending.hashCopy(), pending.decision, pending.note, false);
+    }
+    RequestStatus checkPending(PendingDecision pending, String host, int port, String database, String user) throws Exception {
+        requireTarget(pending, host, port, database, user);
+        return status(call(pending.requestId, pending.prefactorId, pending.hashCopy(), pending.decision, pending.note, true));
+    }
+    private static void requireTarget(PendingDecision pending, String host, int port, String database, String user) {
+        if (pending == null || !pending.matchesTarget(host, port, database, user))
+            throw new IllegalArgumentException("Pending request belongs to another SQL target");
+    }
+    private static RequestStatus status(boolean applied) { return applied ? RequestStatus.APPLIED : RequestStatus.NOT_FOUND_AT_CHECK; }
+    private boolean call(UUID requestId, long id, byte[] hash, Decision decision, String note, boolean check) throws Exception {
+        String procedure = check ? "{call meelano_sales_manager.check_decision_request_draft(?,?,?,?,?)}"
+                : "{call meelano_sales_manager.decide_prefactor_draft(?,?,?,?,?)}";
+        try (Connection c = factory.open(); CallableStatement st = c.prepareCall(procedure)) {
+            st.setString(1, requestId.toString()); st.setLong(2, id); st.setBytes(3, hash);
+            st.setString(4, decision.value); st.setString(5, note); st.setQueryTimeout(30);
             try (ResultSet r = st.executeQuery()) {
-                if (!r.next()) throw new SQLException("Missing request status");
-                boolean applied = r.getBoolean("applied");
-                if (r.wasNull() || r.next()) throw new SQLException("Invalid request status");
-                return applied ? RequestStatus.APPLIED : RequestStatus.NOT_FOUND_AT_CHECK;
+                if (!r.next()) throw new SQLException("Missing decision result");
+                boolean result = r.getBoolean(check ? "applied" : "already_applied");
+                if (r.wasNull() || r.next()) throw new SQLException("Invalid decision result");
+                return result;
             }
         }
     }

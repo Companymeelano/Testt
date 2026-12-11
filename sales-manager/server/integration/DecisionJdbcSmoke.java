@@ -52,8 +52,21 @@ public final class DecisionJdbcSmoke {
             repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "تغییر متفاوت");
             throw new AssertionError("Mismatched payload accepted");
         } catch (java.sql.SQLException expected) { /* collision is rejected */ }
-        if (!repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
-            throw new AssertionError("Repeated decision was not recognized");
+        javax.crypto.KeyGenerator keys = javax.crypto.KeyGenerator.getInstance("AES"); keys.init(256);
+        javax.crypto.SecretKey key = keys.generateKey();
+        PendingDecision pending = PendingDecision.fromReview(request, review, ManagerDecisionRepository.Decision.REVISION,
+                "اصلاح نمونه", "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager");
+        PendingDecision restored = PendingDecisionCodec.open(PendingDecisionCodec.seal(pending, key), key);
+        if (repo.checkPending(restored, "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager")
+                != ManagerDecisionRepository.RequestStatus.APPLIED)
+            throw new AssertionError("Restored request could not recover its status");
+        if (!repo.submitPending(restored, "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager"))
+            throw new AssertionError("Restored decision retry was not recognized");
+        try {
+            repo.submitPending(restored, "other-host", 1433, "arena_sales_synthetic", "synth_manager");
+            throw new AssertionError("Changed target accepted");
+        } catch (IllegalArgumentException expected) { /* fail before connecting */ }
+
         System.out.println("Synthetic jTDS decision review and idempotent retry passed.");
     }
 }

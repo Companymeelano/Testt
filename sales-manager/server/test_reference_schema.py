@@ -1,0 +1,36 @@
+"""Offline structural regression tests. These do not execute or authorize SQL."""
+import unittest
+from check_reference_schema import check
+
+
+def schema():
+    tables = {
+        'Roles': ['id', 'name'],
+        'sys_users': ['user_id', 'role_id', 'active', 'IsLocked'],
+        'meelano_prefactors': ['id', 'visitor_username', 'visitor_id', 'customer_name', 'customer_code', 'grand_total', 'status', 'created_at', 'approval_reason'],
+        'meelano_prefactor_items': ['id', 'prefactor_id', 'product_name', 'unit', 'qty', 'price', 'amount'],
+    }
+    return '\n'.join('CREATE TABLE [dbo].[' + table + '](\n' +
+                     ',\n'.join('    [' + col + '] [int] NULL' for col in columns) +
+                     '\n) ON [PRIMARY]\nGO' for table, columns in tables.items())
+
+
+class ReferenceSchemaTests(unittest.TestCase):
+    def test_complete_schema(self):
+        self.assertEqual([], check(schema()))
+
+    def test_missing_role_table_is_not_accepted(self):
+        self.assertIn('Roles: table not found', check(schema().replace('[dbo].[Roles]', '[dbo].[OtherRoles]')))
+
+    def test_missing_active_flag_is_not_accepted(self):
+        self.assertIn('sys_users.active: column not found', check(schema().replace('[active] [int]', '[old_active] [int]')))
+
+    def test_missing_item_reference_is_not_accepted(self):
+        self.assertIn('meelano_prefactor_items.prefactor_id: column not found', check(schema().replace('[prefactor_id] [int]', '[old_id] [int]')))
+
+    def test_column_names_are_case_insensitive(self):
+        self.assertEqual([], check(schema().upper()))
+
+
+if __name__ == '__main__':
+    unittest.main()

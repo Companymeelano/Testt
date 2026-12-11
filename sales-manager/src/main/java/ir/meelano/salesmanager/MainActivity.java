@@ -1,6 +1,11 @@
 package ir.meelano.salesmanager;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -18,7 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Preview with server configuration only; business data and approvals are not yet connected. */
+/** Preview; server-authorized prefactor reads are experimental, approvals are disabled. */
 public final class MainActivity extends Activity {
     static final String PREFS_NAME = "sales_manager_connection";
     private boolean dark;
@@ -27,6 +32,8 @@ public final class MainActivity extends Activity {
     private LinearLayout root, page, dock;
     private ScrollView scroll;
     private int current;
+    private int renderGeneration;
+    private final ExecutorService dataWorker = Executors.newSingleThreadExecutor();
     private String targetSection;
     private View targetView;
     private static final class Destination {
@@ -79,6 +86,7 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    @Override protected void onDestroy() { renderGeneration++; dataWorker.shutdownNow(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) { state.putInt("page", current); super.onSaveInstanceState(state); }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); return l; }
@@ -94,6 +102,7 @@ public final class MainActivity extends Activity {
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(header, new LinearLayout.LayoutParams(-1, -2));
     }
     private void render() {
+        renderGeneration++;
         page.removeAllViews(); targetView = null;
         if (current == 0) home(); else if (current == 1) orders(); else if (current == 2) visitors(); else if (current == 3) reports(); else { more(); notice(); }
         buildDock();
@@ -113,7 +122,7 @@ public final class MainActivity extends Activity {
     private void notice() {
         LinearLayout c = card("تنظیم سرور اختصاصی", R.drawable.tool_settings, "اتصال مستقیم SQL • نسخه آزمایشی");
         boolean configured = !SqlConnectionConfig.savedDatabase(this).isEmpty();
-        line(c, configured ? "پروفایل سرور ذخیره شده است" : "سرور و پایگاه داده تنظیم نشده‌اند", "وضعیت فعلی ارتباط به‌صورت زنده بررسی نشده است. ورود مدیر، گزارش و تأیید هنوز فعال نیستند.");
+        line(c, configured ? "پروفایل سرور ذخیره شده است" : "سرور و پایگاه داده تنظیم نشده‌اند", "وضعیت فعلی ارتباط به‌صورت زنده بررسی نشده است. ورود آتیران، گزارش و تأیید هنوز فعال نیستند؛ خواندن پیش‌فاکتور به نصب و مجوز سروری نیاز دارد.");
         TextView action = text(configured ? "بازبینی تنظیمات سرور" : "تنظیم IP و انتخاب پایگاه داده", 13, Color.WHITE, true);
         action.setGravity(Gravity.CENTER); action.setPadding(dp(12), dp(10), dp(12), dp(10)); action.setMinimumHeight(dp(48));
         action.setBackground(box(Color.parseColor("#116148"), 14, edge)); action.setClickable(true); action.setFocusable(true);
@@ -178,10 +187,74 @@ public final class MainActivity extends Activity {
         if (count == 0) { TextView empty = text("بخشی پیدا نشد؛ عبارت دیگری را امتحان کنید.", 12, muted, false); empty.setPadding(dp(8), dp(18), dp(8), dp(18)); results.addView(empty); }
     }
     private void orders() {
-        LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "بازبینی و تفکیک بر اساس ویزیتور");
-        line(c, "فهرست و جزئیات", "پس از اتصال، اقلام، مبالغ و وضعیت از سرور خوانده می‌شوند.");
-        line(c, "تأیید مدیر", "در این پیش‌نمایش غیرفعال است؛ ثبت فاکتور رسمی در خود آتیران انجام می‌شود.");
-        line(c, "جمع و فیلتر", "فیلتر و جمع دقیق پس از اتصال به داده معتبر فعال خواهد شد.");
+        LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "خواندن مشروط به مجوز سمت سرور");
+        line(c, "دسترسی امن", "برای دریافت، قرارداد آزمایشی مدیر فروش باید توسط مسئول سرور نصب و به حساب SQL اختصاصی مجوز داده شود. فهرست حداکثر ۲۰۰ مورد آخر را نشان می‌دهد.");
+        line(c, "تأیید و ثبت فاکتور", "تأیید و اصلاح هنوز فعال نیست. ثبت فاکتور رسمی در خود آتیران انجام می‌شود.");
+        TextView status = text("دریافت داده هنوز انجام نشده است.", 11, muted, false);
+        status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
+        TextView load = text("دریافت فهرست پیش‌فاکتورها", 13, Color.WHITE, true);
+        load.setGravity(Gravity.CENTER); load.setPadding(dp(12), dp(10), dp(12), dp(10)); load.setMinimumHeight(dp(48));
+        load.setBackground(box(Color.parseColor("#116148"), 14, edge)); load.setClickable(true); load.setFocusable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(8), 0, dp(8)); c.addView(load, lp);
+        LinearLayout results = column(); c.addView(results);
+        int generation = renderGeneration;
+        load.setOnClickListener(v -> {
+            results.removeAllViews(); load.setEnabled(false); status.setText("در حال بررسی مجوز و دریافت فهرست...");
+            dataWorker.execute(() -> {
+                try {
+                    List<ManagerPrefactorsRepository.Prefactor> rows = prefactors().list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation)) return;
+                        load.setEnabled(true); status.setText(rows.isEmpty() ? "پیش‌فاکتوری یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ مورد آخر");
+                        for (ManagerPrefactorsRepository.Prefactor row : rows) prefactorRow(results, row, generation);
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation)) return;
+                        load.setEnabled(true); status.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز اختصاصی مدیر فروش را با مسئول سرور بررسی کنید.");
+                    });
+                }
+            });
+        });
+    }
+    private boolean viewCurrent(int generation) { return !isFinishing() && !isDestroyed() && current == 1 && renderGeneration == generation; }
+    private ManagerPrefactorsRepository prefactors() {
+        android.content.Context app = getApplicationContext();
+        return new ManagerPrefactorsRepository(() -> {
+            SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+            if (profile == null) throw new IllegalStateException("SQL profile not configured");
+            return SqlConnectionConfig.connect(profile, null);
+        });
+    }
+    private String display(String value) { return value == null || value.trim().isEmpty() ? "—" : value; }
+    private String amount(BigDecimal value) { return value == null ? "نامشخص" : value.toPlainString(); }
+    private void prefactorRow(LinearLayout results, ManagerPrefactorsRepository.Prefactor row, int generation) {
+        TextView item = text("شماره " + row.id + "  •  " + display(row.customerName) + "\nویزیتور: " + display(row.visitorName)
+                + "  |  مبلغ: " + amount(row.total) + "\nوضعیت: " + display(row.status) + "  •  " + display(row.createdAt) + "\nمشاهده اقلام  ‹", 12, ink, false);
+        item.setPadding(dp(12), dp(11), dp(12), dp(11)); item.setMinimumHeight(dp(52)); item.setBackground(box(bg, 14, edge));
+        item.setClickable(true); item.setFocusable(true); item.setOnClickListener(v -> showPrefactorItems(row, generation));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(8), 0, 0); results.addView(item, lp);
+    }
+    private void showPrefactorItems(ManagerPrefactorsRepository.Prefactor row, int generation) {
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("اقلام پیش‌فاکتور " + row.id)
+                .setMessage("در حال دریافت اقلام...").setPositiveButton("بستن", null).create();
+        dialog.show();
+        dataWorker.execute(() -> {
+            try {
+                List<ManagerPrefactorsRepository.Item> items = prefactors().items(row.id);
+                StringBuilder detail = new StringBuilder();
+                for (ManagerPrefactorsRepository.Item item : items) {
+                    if (detail.length() > 0) detail.append("\n\n");
+                    detail.append(display(item.name)).append("\nتعداد: ").append(amount(item.quantity)).append(" ").append(display(item.unit))
+                            .append("  •  قیمت: ").append(amount(item.price)).append("\nمبلغ: ").append(amount(item.amount));
+                }
+                if (items.isEmpty()) detail.append("قلمی یافت نشد.");
+                String message = detail.toString();
+                runOnUiThread(() -> { if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage(message); });
+            } catch (Exception error) {
+                runOnUiThread(() -> { if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage("دریافت اقلام انجام نشد؛ اتصال و مجوز سرور را بررسی کنید."); });
+            }
+        });
     }
     private void visitors() {
         LinearLayout c = card("ویزیتورها", R.drawable.luxe_customers, "نمایش و پیگیری عملکرد تیم فروش");

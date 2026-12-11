@@ -90,6 +90,18 @@ jobs:
           test "$booted" = 1
           cd sales-manager
           gradle connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/sales-device-tests.log 2>&1
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          files = list(Path('build/outputs/androidTest-results/connected').rglob('TEST-*.xml'))
+          suites = [ET.parse(path).getroot() for path in files]
+          count = sum(int(suite.attrib.get('tests', 0)) for suite in suites)
+          failures = sum(int(suite.attrib.get('failures', 0)) + int(suite.attrib.get('errors', 0)) for suite in suites)
+          skipped = sum(int(suite.attrib.get('skipped', 0)) for suite in suites)
+          if count < 3 or failures or skipped:
+              raise SystemExit(f'Unexpected device test results: tests={count}, failures={failures}, skipped={skipped}')
+          print(f'::notice::Android device tests passed: {count}, failures: {failures}, skipped: {skipped}')
+          PYTHON
           tail -30 /tmp/sales-device-tests.log
       - uses: actions/upload-artifact@v4
         if: always()

@@ -40,7 +40,13 @@ jobs:
             -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD \
             mcr.microsoft.com/mssql/server:2022-latest
       - name: Test permissions and data using synthetic fixtures
-        run: python sales-manager/server/integration/test_sql_server.py
+        shell: bash
+        run: |
+          set -o pipefail
+          python sales-manager/server/integration/test_sql_server.py 2>&1 | tee /tmp/synthetic-sql-test.log || {
+            tail -60 /tmp/synthetic-sql-test.log | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
       - name: Remove synthetic SQL Server
         if: always()
         run: docker rm -f sales-manager-sql-test || true

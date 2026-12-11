@@ -106,15 +106,10 @@ final class SqlConnectionConfig {
         }
         if (db.isEmpty() || user.isEmpty() || pass.isEmpty()) return Collections.emptyList();
 
-        List<Profile> out = new ArrayList<>(2);
-        boolean lanFirst = preferLan(context, p.getString(KEY_LAST_ROUTE, ""));
-        if (lanFirst) {
-            add(out, "lan", lan, lanPort, db, user, pass);
-            add(out, "wan", wan, wanPort, db, user, pass);
-        } else {
-            add(out, "wan", wan, wanPort, db, user, pass);
-            add(out, "lan", lan, lanPort, db, user, pass);
-        }
+        List<Profile> out = new ArrayList<>(1);
+        String route = ConnectionRoutePolicy.select(p.getString(KEY_LAST_ROUTE, ""), !lan.isEmpty(), !wan.isEmpty());
+        if ("lan".equals(route)) add(out, "lan", lan, lanPort, db, user, pass);
+        else if ("wan".equals(route)) add(out, "wan", wan, wanPort, db, user, pass);
         return out;
     }
 
@@ -126,7 +121,8 @@ final class SqlConnectionConfig {
     static Profile draft(Context context) {
         Context app = context.getApplicationContext();
         SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        boolean lanFirst = preferLan(context, p.getString(KEY_LAST_ROUTE, ""));
+        String lastRoute = p.getString(KEY_LAST_ROUTE, "");
+        boolean lanFirst = "lan".equals(lastRoute) || (!"wan".equals(lastRoute) && preferLan(context, lastRoute));
         String host = lanFirst ? clean(p.getString(KEY_LAN_HOST, "")) : clean(p.getString(KEY_WAN_HOST, ""));
         String portText = lanFirst ? p.getString(KEY_LAN_PORT, "") : p.getString(KEY_WAN_PORT, "");
         if (host.isEmpty()) {
@@ -137,7 +133,8 @@ final class SqlConnectionConfig {
             host = clean(p.getString("db_host_override", p.getString("db_host", "")));
             portText = p.getString("db_port_override", p.getString("db_port", ""));
         }
-        String route = isPrivateAddress(host) ? "lan" : "wan";
+        String route = ("lan".equals(lastRoute) || "wan".equals(lastRoute))
+                ? lastRoute : (isPrivateAddress(host) ? "lan" : "wan");
         return new Profile(route, host, parsePort(portText), clean(p.getString(KEY_DB, "")),
                 clean(p.getString(KEY_USER, "")), readPassword(p));
     }
@@ -170,7 +167,7 @@ final class SqlConnectionConfig {
     private static void add(List<Profile> out, String kind, String host, String portText,
                             String db, String user, String pass) {
         if (host == null || host.isEmpty()) return;
-        Profile profile = new Profile(kind, host, parsePort(portText), db, user, pass);
+        Profile profile = new Profile(kind, host, ConnectionSetupInputs.port(portText), db, user, pass);
         if (profile.complete()) out.add(profile);
     }
 
@@ -208,18 +205,23 @@ final class SqlConnectionConfig {
         String route = "wan".equals(selectedRoute) ? "wan"
                 : "lan".equals(selectedRoute) ? "lan"
                 : (isPrivateAddress(cleanHost) ? "lan" : "wan");
-        if (!writePassword(p, password)) return false;
+        String encryptedPassword = encryptPassword(password);
+        if (encryptedPassword == null) return false;
 
+        // Store credentials and the endpoint in one preferences transaction.
         SharedPreferences.Editor edit = p.edit()
+                .putString(KEY_PASSWORD, encryptedPassword)
                 .putString(KEY_DB, cleanDb)
                 .putString(KEY_USER, cleanUser)
                 .putString(KEY_LAST_ROUTE, route)
                 .putString("db_host_override", "")
                 .putString("db_port_override", "");
         if ("lan".equals(route)) {
-            edit.putString(KEY_LAN_HOST, cleanHost).putString(KEY_LAN_PORT, String.valueOf(port));
+            edit.putString(KEY_LAN_HOST, cleanHost).putString(KEY_LAN_PORT, String.valueOf(port))
+                    .remove(KEY_WAN_HOST).remove(KEY_WAN_PORT);
         } else {
-            edit.putString(KEY_WAN_HOST, cleanHost).putString(KEY_WAN_PORT, String.valueOf(port));
+            edit.putString(KEY_WAN_HOST, cleanHost).putString(KEY_WAN_PORT, String.valueOf(port))
+                    .remove(KEY_LAN_HOST).remove(KEY_LAN_PORT);
         }
         return edit.commit();
     }
@@ -441,7 +443,7 @@ final class SqlConnectionConfig {
         }
     }
 
-    private static boolean writePassword(SharedPreferences prefs, String password) {
+    private static String encryptPassword(String password) {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, secretKey(true));
@@ -449,9 +451,9 @@ final class SqlConnectionConfig {
             byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
             String value = CIPHER_PREFIX + Base64.encodeToString(iv, Base64.NO_WRAP) + ":"
                     + Base64.encodeToString(encrypted, Base64.NO_WRAP);
-            return prefs.edit().putString(KEY_PASSWORD, value).commit();
+            return value;
         } catch (Exception ignored) {
-            return false;
+            return null;
         }
     }
 

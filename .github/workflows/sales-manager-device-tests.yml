@@ -55,7 +55,7 @@ jobs:
               fi
             done
           }
-          trap report_failure ERR
+          trap 'rc=$?; echo "::error::Failed command: $BASH_COMMAND (exit $rc)"; "$ANDROID_HOME/platform-tools/adb" devices -l || true; report_failure' ERR
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-29;google_apis;x86_64' > /tmp/sales-sdk.log 2>&1
           export ANDROID_USER_HOME="$RUNNER_TEMP/sales-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -66,6 +66,8 @@ jobs:
             tr '\r' '\n' < /tmp/sales-avd.log | tail -40 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
+          mkdir -p "$HOME/.android"
+          "$ANDROID_HOME/platform-tools/adb" start-server
           "$ANDROID_HOME/emulator/emulator" -avd sales-test -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none -gpu swiftshader_indirect -accel on > /tmp/sales-emulator.log 2>&1 &
           timeout 240 "$ANDROID_HOME/platform-tools/adb" wait-for-device
           booted=0
@@ -74,7 +76,6 @@ jobs:
             sleep 2
           done
           test "$booted" = 1
-          "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82
           cd sales-manager
           gradle connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/sales-device-tests.log 2>&1
           tail -30 /tmp/sales-device-tests.log

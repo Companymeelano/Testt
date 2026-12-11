@@ -323,7 +323,35 @@ public final class MainActivity extends Activity {
             });
         });
         LinearLayout goods = card("تحلیل کالا و فرصت", R.drawable.sales_product, "کالاهای پرفروش و مشتریان قابل پیگیری");
-        line(goods, "پیشنهاد فروش", "پس از تأیید داده و منبع گزارش فعال خواهد شد.");
+        line(goods, "اقلام پیش‌فاکتورها", "همه وضعیت‌ها از جمله پیش‌نویس؛ ۵۰ گروه اول بر اساس جمع مبلغ‌های ثبت‌شده. فروش قطعی نیست و واحد مبلغ از دیتابیس است.");
+        TextView goodsStatus = text("هنوز گزارشی دریافت نشده است.", 11, muted, false); goodsStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); goods.addView(goodsStatus);
+        TextView loadGoods = text("دریافت تحلیل اقلام", 13, Color.WHITE, true); loadGoods.setGravity(Gravity.CENTER); loadGoods.setPadding(dp(12), dp(10), dp(12), dp(10)); loadGoods.setMinimumHeight(dp(48));
+        loadGoods.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadGoods.setClickable(true); loadGoods.setFocusable(true);
+        LinearLayout.LayoutParams goodsLp = new LinearLayout.LayoutParams(-1, -2); goodsLp.setMargins(0, dp(8), 0, dp(8)); goods.addView(loadGoods, goodsLp);
+        LinearLayout goodsResults = column(); goods.addView(goodsResults);
+        loadGoods.setOnClickListener(v -> {
+            goodsResults.removeAllViews(); loadGoods.setEnabled(false); goodsStatus.setText("در حال بررسی مجوز و دریافت گزارش...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerProductsRepository repo = new ManagerProductsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerProductsRepository.Product> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 3)) return;
+                        loadGoods.setEnabled(true); goodsStatus.setText(rows.isEmpty() ? "قلمی یافت نشد." : "حداکثر ۵۰ گروه • مرتب بر اساس جمع مبالغ موجود، نه فروش قطعی");
+                        for (ManagerProductsRepository.Product row : rows) line(goodsResults, display(row.name) + " • کد: " + display(row.code),
+                                "مقدار: " + amount(row.quantitySum) + " " + display(row.unit) + " (" + row.quantities + " از " + row.lines + " ردیف)\n"
+                                + "مبلغ: " + amount(row.amountSum) + " (" + row.amounts + " از " + row.lines + " ردیف)");
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 3)) { loadGoods.setEnabled(true); goodsStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
     }
     private void more() {
         LinearLayout customers = card("مشتریان و فرصت‌ها", R.drawable.tool_customer, "آخرین خرید و پیگیری مشتری");

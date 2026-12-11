@@ -122,3 +122,23 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; deploy only to a reviewed test environment. */
+
+/* Top 50 groups by known line amounts. All statuses, including drafts; not finalized sales. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_products
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (50) i.product_code, i.product_name, i.unit,
+           COUNT_BIG(*) AS line_count, COUNT_BIG(i.qty) AS quantity_count,
+           COUNT_BIG(i.amount) AS amount_count, SUM(i.qty) AS quantity_sum,
+           SUM(i.amount) AS amount_sum
+    FROM dbo.meelano_prefactor_items i
+    INNER JOIN dbo.meelano_prefactors p ON p.id = i.prefactor_id
+    GROUP BY i.product_code, i.product_name, i.unit
+    ORDER BY CASE WHEN SUM(i.amount) IS NULL THEN 1 ELSE 0 END,
+             SUM(i.amount) DESC, i.product_code, i.product_name, i.unit;
+END;
+GO
+/* No automatic GRANT; review and test before deployment. */

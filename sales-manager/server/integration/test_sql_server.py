@@ -142,6 +142,44 @@ class ContractTests(unittest.TestCase):
             with self.assertRaises(pytds.Error):
                 execute(c, "UPDATE dbo.meelano_prefactors SET status=N'approved' WHERE id=1")
 
+    def test_invalid_item_identifier_fails(self):
+        with connect('synth_manager', USER_PASSWORD) as c:
+            with self.assertRaises(pytds.Error):
+                query(c, 'EXEC meelano_sales_manager.prefactor_items 0')
+
+    def test_role_lock_and_role_policy_changes_take_effect(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            for statement, restore in (
+                ('UPDATE dbo.sys_users SET role_id=1 WHERE user_id=1', 'UPDATE dbo.sys_users SET role_id=2 WHERE user_id=1'),
+                ('UPDATE dbo.sys_users SET IsLocked=1 WHERE user_id=1', 'UPDATE dbo.sys_users SET IsLocked=0 WHERE user_id=1'),
+                ('UPDATE dbo.sys_users SET active=NULL WHERE user_id=1', 'UPDATE dbo.sys_users SET active=1 WHERE user_id=1'),
+                ('UPDATE meelano_sales_manager.allowed_role SET enabled=0 WHERE role_id=2', 'UPDATE meelano_sales_manager.allowed_role SET enabled=1 WHERE role_id=2'),
+            ):
+                with self.subTest(statement=statement):
+                    try:
+                        execute(admin, statement)
+                        with self.assertRaises(pytds.Error):
+                            query(manager, 'EXEC meelano_sales_manager.prefactor_summary')
+                    finally:
+                        execute(admin, restore)
+                    self.assertEqual(3, query(manager, 'EXEC meelano_sales_manager.prefactor_summary')[0][0])
+
+    def test_bounded_directories(self):
+        with connect('sa', SA_PASSWORD) as admin:
+            try:
+                execute(admin, """
+                  WITH n AS (SELECT TOP (205) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
+                  INSERT dbo.CUSTOMERS(SHMO,MONAME,code,active)
+                  SELECT 1000+i,N'synthetic',N'test',N'T' FROM n;
+                """)
+                with connect('synth_manager', USER_PASSWORD) as manager:
+                    rows = query(manager, 'EXEC meelano_sales_manager.list_customers')
+                    self.assertEqual(200, len(rows))
+                    self.assertEqual(21, rows[0][0])
+                    self.assertEqual(1199, rows[-1][0])
+            finally:
+                execute(admin, 'DELETE dbo.CUSTOMERS WHERE SHMO >= 1000')
+
     def test_revocation_denies_next_request(self):
         with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
             self.assertEqual(3, len(query(manager, 'EXEC meelano_sales_manager.list_prefactors')))

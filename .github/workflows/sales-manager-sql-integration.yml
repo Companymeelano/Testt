@@ -16,6 +16,14 @@ jobs:
           sparse-checkout: |
             /sales-manager/server/**
           sparse-checkout-cone-mode: false
+      - name: Verify private project files were not checked out
+        run: |
+          test ! -e mili.sql
+          test ! -e 'Atiran2-1405-7-14-15-21-49.zip'
+          test ! -e '14050603.zip'
+          test ! -e 'Test.zip'
+          test ! -e 'AtiranHamrah.zip'
+          test ! -e 'Internal storage.zip'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

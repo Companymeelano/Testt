@@ -223,3 +223,18 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; review shared-chat access and test before deployment. */
+
+/* Current workflow counters, not deadlines or push notifications. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_alert_counts
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT COUNT_BIG(*) AS total_count,
+           COUNT_BIG(CASE WHEN status = N'pending_approval' THEN 1 END) AS pending_count,
+           COUNT_BIG(CASE WHEN status = N'needs_revision' THEN 1 END) AS revision_count
+    FROM dbo.meelano_prefactors;
+END;
+GO
+/* No automatic GRANT; review and test before deployment. */

@@ -154,7 +154,35 @@ public final class MainActivity extends Activity {
         search.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence s, int st, int count, int after) {} public void onTextChanged(CharSequence s, int st, int before, int count) { update.run(); } public void afterTextChanged(Editable e) {} });
         update.run();
         LinearLayout alert = card("هشدارها و اولویت‌ها", R.drawable.sales_alert, "پیگیری پیش‌فاکتورها و مشتریان");
-        line(alert, "در دست توسعه", "هشدارها پس از تکمیل مجوز و منبع داده فعال خواهند شد.");
+        line(alert, "پیگیری وضعیت پیش‌فاکتورها", "شمارش خواندنی همه رکوردها، بدون فیلتر تاریخ؛ دریافت فقط پس از نصب قرارداد و تأیید مجوز سرور امکان‌پذیر است. اعلان خودکار فعال نیست.");
+        TextView alertStatus = text("هنوز آماری دریافت نشده است.", 11, muted, false); alertStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); alert.addView(alertStatus);
+        TextView loadAlerts = text("دریافت شمارش موارد نیازمند پیگیری", 13, Color.WHITE, true); loadAlerts.setGravity(Gravity.CENTER); loadAlerts.setPadding(dp(12), dp(10), dp(12), dp(10)); loadAlerts.setMinimumHeight(dp(48));
+        loadAlerts.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadAlerts.setClickable(true); loadAlerts.setFocusable(true);
+        LinearLayout.LayoutParams alertLp = new LinearLayout.LayoutParams(-1, -2); alertLp.setMargins(0, dp(8), 0, dp(8)); alert.addView(loadAlerts, alertLp);
+        LinearLayout alertResults = column(); alert.addView(alertResults); int generation = renderGeneration;
+        loadAlerts.setOnClickListener(v -> {
+            alertResults.removeAllViews(); loadAlerts.setEnabled(false); alertStatus.setText("در حال بررسی مجوز و دریافت شمارش...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerAlertsRepository repo = new ManagerAlertsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    ManagerAlertsRepository.Counts counts = repo.read();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 0)) return;
+                        loadAlerts.setEnabled(true); alertStatus.setText("وضعیت هنگام دریافت • بدون به‌روزرسانی خودکار");
+                        line(alertResults, "منتظر بررسی", Long.toString(counts.pending) + " پیش‌فاکتور با وضعیت pending_approval");
+                        line(alertResults, "نیازمند اصلاح", Long.toString(counts.revision) + " پیش‌فاکتور با وضعیت needs_revision");
+                        line(alertResults, "محدوده شمارش", "از " + counts.total + " رکورد با تمام وضعیت‌ها؛ این اعداد مهلت، اعلان یا فروش قطعی نیستند.");
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 0)) { loadAlerts.setEnabled(true); alertStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
     }
     private void heading(String title, String subtitle) {
         TextView h = text(title, 16, ink, true); page.addView(h);

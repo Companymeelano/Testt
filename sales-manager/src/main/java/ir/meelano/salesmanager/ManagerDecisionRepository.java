@@ -46,10 +46,7 @@ final class ManagerDecisionRepository {
 
     /** Returns true only when an identical request was previously committed. */
     boolean submit(UUID requestId, Review review, Decision decision, String note) throws Exception {
-        if (requestId == null || review == null || decision == null) throw new IllegalArgumentException("Invalid decision request");
-        String value = note == null ? "" : note;
-        if (value.length() > 700 || (decision != Decision.APPROVE && isBlank(value)))
-            throw new IllegalArgumentException("A valid decision note is required");
+        String value = validate(requestId, review, decision, note);
         try (Connection c = factory.open();
              CallableStatement st = c.prepareCall("{call meelano_sales_manager.decide_prefactor_draft(?,?,?,?,?)}")) {
             st.setString(1, requestId.toString()); st.setLong(2, review.id); st.setBytes(3, review.hashCopy());
@@ -61,6 +58,29 @@ final class ManagerDecisionRepository {
                 return previous;
             }
         }
+    }
+    enum RequestStatus { APPLIED, NOT_FOUND_AT_CHECK }
+    /** Absence at this check does not rule out a concurrent or later commit. */
+    RequestStatus checkRequest(UUID requestId, Review review, Decision decision, String note) throws Exception {
+        String value = validate(requestId, review, decision, note);
+        try (Connection c = factory.open();
+             CallableStatement st = c.prepareCall("{call meelano_sales_manager.check_decision_request_draft(?,?,?,?,?)}")) {
+            st.setString(1, requestId.toString()); st.setLong(2, review.id); st.setBytes(3, review.hashCopy());
+            st.setString(4, decision.value); st.setString(5, value); st.setQueryTimeout(30);
+            try (ResultSet r = st.executeQuery()) {
+                if (!r.next()) throw new SQLException("Missing request status");
+                boolean applied = r.getBoolean("applied");
+                if (r.wasNull() || r.next()) throw new SQLException("Invalid request status");
+                return applied ? RequestStatus.APPLIED : RequestStatus.NOT_FOUND_AT_CHECK;
+            }
+        }
+    }
+    private static String validate(UUID requestId, Review review, Decision decision, String note) {
+        if (requestId == null || review == null || decision == null) throw new IllegalArgumentException("Invalid decision request");
+        String value = note == null ? "" : note;
+        if (value.length() > 700 || (decision != Decision.APPROVE && isBlank(value)))
+            throw new IllegalArgumentException("A valid decision note is required");
+        return value;
     }
     private static boolean isBlank(String s) {
         for (int i = 0; i < s.length();) {

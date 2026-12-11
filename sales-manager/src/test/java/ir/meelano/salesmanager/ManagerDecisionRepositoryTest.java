@@ -79,4 +79,16 @@ public class ManagerDecisionRepositoryTest {
         assertThrows(IllegalArgumentException.class, () -> r.submit(UUID.randomUUID(), review, ManagerDecisionRepository.Decision.APPROVE, new String(chars)));
         assertTrue(events.isEmpty());
     }
+    @Test public void requestCheckIsNotAClaimOfFailureAndUsesIdenticalPayload() throws Exception {
+        List<String> events = new ArrayList<>(); ManagerDecisionRepository r = repo(new byte[32], "<h/>", "<i/>", events);
+        ManagerDecisionRepository.Review review = r.review(23); events.clear(); UUID id = UUID.randomUUID();
+        assertEquals(ManagerDecisionRepository.RequestStatus.NOT_FOUND_AT_CHECK,
+                r.checkRequest(id, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح"));
+        assertEquals("{call meelano_sales_manager.check_decision_request_draft(?,?,?,?,?)}", events.get(0));
+        assertTrue(events.contains("string=" + id)); assertTrue(events.contains("id=23"));
+        assertTrue(events.contains("hash=32")); assertTrue(events.contains("string=needs_revision"));
+        events.clear();
+        assertThrows(IllegalArgumentException.class, () -> r.checkRequest(id, review, ManagerDecisionRepository.Decision.REJECT, " "));
+        assertTrue(events.isEmpty());
+    }
 }

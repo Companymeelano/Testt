@@ -101,7 +101,8 @@ BEGIN
         IF @request_id IS NULL OR @prefactor_id IS NULL OR @prefactor_id <= 0
            OR @reviewed_hash IS NULL OR DATALENGTH(@reviewed_hash) <> 32
             THROW 51107, 'Invalid decision request.', 1;
-        IF @decision IS NULL OR @decision COLLATE Latin1_General_100_BIN2 NOT IN (N'approved', N'rejected', N'needs_revision')
+        IF @decision IS NULL OR DATALENGTH(@decision) <> DATALENGTH(RTRIM(@decision))
+           OR @decision COLLATE Latin1_General_100_BIN2 NOT IN (N'approved', N'rejected', N'needs_revision')
             THROW 51108, 'Invalid decision.', 1;
         SET @note = COALESCE(@note, N'');
         /* SQL LTRIM/RTRIM only removes ordinary spaces. Reject notes made solely
@@ -152,6 +153,55 @@ BEGIN
             VALUES (@request_id,@prefactor_id,@actor,@sid,@old_status,@decision,CONVERT(nvarchar(700), @note),@reviewed_hash);
         COMMIT TRANSACTION;
         SELECT CAST(0 AS bit) AS already_applied;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
+END;
+GO
+/* Diagnostic for recovering the outcome of an identical request. A zero result means
+   only that no matching committed audit entry existed at this check; it does NOT prove
+   another attempt cannot commit later. Retry only with the same request and payload. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.check_decision_request_draft
+    @request_id uniqueidentifier,
+    @prefactor_id bigint,
+    @reviewed_hash varbinary(32),
+    @decision nvarchar(30),
+    @note nvarchar(max)
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        EXEC meelano_sales_manager.assert_access;
+        IF @request_id IS NULL OR @prefactor_id IS NULL OR @prefactor_id <= 0
+           OR @reviewed_hash IS NULL OR DATALENGTH(@reviewed_hash) <> 32
+            THROW 51107, 'Invalid decision request.', 1;
+        IF @decision IS NULL OR DATALENGTH(@decision) <> DATALENGTH(RTRIM(@decision))
+           OR @decision COLLATE Latin1_General_100_BIN2 NOT IN (N'approved', N'rejected', N'needs_revision')
+            THROW 51108, 'Invalid decision.', 1;
+        SET @note = COALESCE(@note, N'');
+        IF DATALENGTH(@note) > 1400 THROW 51109, 'A valid note is required.', 1;
+        DECLARE @sid varbinary(85) = SUSER_SID(ORIGINAL_LOGIN()), @actor int, @applied bit = 0;
+        SELECT @actor = atiran_user_id FROM meelano_sales_manager.login_binding WITH (HOLDLOCK)
+            WHERE login_sid = @sid AND enabled = 1;
+        IF @actor IS NULL THROW 51110, 'Sales manager access denied.', 1;
+        IF EXISTS (SELECT 1 FROM meelano_sales_manager.decision_audit WITH (HOLDLOCK) WHERE request_id = @request_id)
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM meelano_sales_manager.decision_audit WHERE request_id = @request_id
+                AND prefactor_id = @prefactor_id AND actor_user_id = @actor AND actor_login_sid = @sid
+                AND new_status COLLATE Latin1_General_100_BIN2 = @decision COLLATE Latin1_General_100_BIN2
+                AND reviewed_hash = @reviewed_hash
+                AND CONVERT(varbinary(max), note) = CONVERT(varbinary(max), @note))
+                THROW 51111, 'Request id already used with another payload.', 1;
+            SET @applied = 1;
+        END;
+        COMMIT TRANSACTION;
+        SELECT @applied AS applied;
     END TRY
     BEGIN CATCH
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;

@@ -100,7 +100,7 @@ def prepare():
         """)
         procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'find_prefactor', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
                       'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
-                      'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft')
+                      'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft', 'check_decision_request_draft')
         for proc in procedures:
             execute(c, 'GRANT EXECUTE ON OBJECT::meelano_sales_manager.[' + proc + '] TO synthetic_app')
         for login in ('synth_manager', 'synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
@@ -267,6 +267,25 @@ class DecisionDraftTests(unittest.TestCase):
             audit = query(admin, 'SELECT old_status,new_status,actor_user_id FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')
             self.assertEqual([('pending_approval', 'approved', 1)], audit)
 
+    def test_recover_request_outcome_and_reject_wrong_identity_or_payload(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            fingerprint = self.review(manager); request = uuid.uuid4()
+            sql = 'EXEC meelano_sales_manager.check_decision_request_draft %s,%s,%s,%s,%s'
+            args = (str(request), 901, pytds.Binary(fingerprint), 'approved', '')
+            self.assertEqual([(False,)], query(manager, sql, args))
+            self.decide(manager, request, fingerprint)
+            self.assertEqual([(True,)], query(manager, sql, args))
+            with self.assertRaises(pytds.Error): query(manager, sql, (str(request), 901, pytds.Binary(fingerprint), 'approved', 'changed'))
+            with self.assertRaises(pytds.Error): query(manager, sql, (str(request), 901, pytds.Binary(fingerprint), 'approved ', ''))
+            with connect('synth_admin', USER_PASSWORD) as denied:
+                with self.assertRaises(pytds.Error): query(denied, sql, args)
+            try:
+                execute(admin, 'UPDATE meelano_sales_manager.login_binding SET enabled=0 WHERE atiran_user_id=1')
+                with self.assertRaises(pytds.Error): query(manager, sql, args)
+            finally:
+                execute(admin, 'UPDATE meelano_sales_manager.login_binding SET enabled=1 WHERE atiran_user_id=1')
+            self.assertEqual(1, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+
     def test_repeat_request_concurrently_is_idempotent(self):
         with connect('synth_manager', USER_PASSWORD) as manager:
             fingerprint = self.review(manager)
@@ -346,7 +365,7 @@ class DecisionDraftTests(unittest.TestCase):
     def test_invalid_note_status_and_unapproved_roles_are_denied(self):
         with connect('synth_manager', USER_PASSWORD) as manager, connect('synth_admin', USER_PASSWORD) as wrong, connect('sa', SA_PASSWORD) as admin:
             fingerprint = self.review(manager)
-            for decision, note in (('rejected', ''), ('needs_revision', '   '), ('rejected', '\t\n\u00a0\u2003\u3000'), ('unknown', 'reason'), ('approved', 'X' * 701)):
+            for decision, note in (('rejected', ''), ('needs_revision', '   '), ('rejected', '\t\n\u00a0\u2003\u3000'), ('unknown', 'reason'), ('approved ', ''), ('approved', 'X' * 701)):
                 with self.subTest(decision=decision, note_length=len(note)):
                     with self.assertRaises(pytds.Error): self.decide(manager, uuid.uuid4(), fingerprint, decision, note)
             with self.assertRaises(pytds.Error): self.review(wrong)

@@ -40,8 +40,18 @@ public final class DecisionJdbcSmoke {
         if (snapshot.items.get(0).stream().noneMatch(f -> f.name.equals("product_name") && f.value.equals("item")))
             throw new AssertionError("Item fields were not preserved");
         UUID request = UUID.randomUUID();
+        if (repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه")
+                != ManagerDecisionRepository.RequestStatus.NOT_FOUND_AT_CHECK)
+            throw new AssertionError("Unknown request marked applied");
         if (repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
             throw new AssertionError("First decision was incorrectly marked repeated");
+        if (repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه")
+                != ManagerDecisionRepository.RequestStatus.APPLIED)
+            throw new AssertionError("Committed request not recovered");
+        try {
+            repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "تغییر متفاوت");
+            throw new AssertionError("Mismatched payload accepted");
+        } catch (java.sql.SQLException expected) { /* collision is rejected */ }
         if (!repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
             throw new AssertionError("Repeated decision was not recognized");
         System.out.println("Synthetic jTDS decision review and idempotent retry passed.");

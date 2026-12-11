@@ -258,7 +258,7 @@ public final class MainActivity extends Activity {
     private void orders() {
         LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "خواندن مشروط به مجوز سمت سرور");
         line(c, "دسترسی امن", "برای دریافت، قرارداد آزمایشی مدیر فروش باید توسط مسئول سرور نصب و به حساب SQL اختصاصی مجوز داده شود. فهرست حداکثر ۲۰۰ مورد آخر را نشان می‌دهد.");
-        line(c, "تأیید و ثبت فاکتور", "تأیید و اصلاح هنوز فعال نیست. ثبت فاکتور رسمی در خود آتیران انجام می‌شود.");
+        line(c, "تأیید و ثبت فاکتور", "تأیید و اصلاح هنوز فعال نیست. ثبت فاکتور رسمی در خود آتیران انجام می‌شود. مرور کامل صرفاً آزمایشی و فقط‌خواندنی است و به قرارداد آزمایشی جداگانه نیاز دارد؛ آن را روی سرور عملیاتی نصب نکنید.");
         TextView status = text("دریافت داده هنوز انجام نشده است.", 11, muted, false);
         status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
         TextView load = text("دریافت فهرست پیش‌فاکتورها", 13, Color.WHITE, true);
@@ -307,7 +307,10 @@ public final class MainActivity extends Activity {
     }
     private void showPrefactorItems(ManagerPrefactorsRepository.Prefactor row, int generation) {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("اقلام پیش‌فاکتور " + row.id)
-                .setMessage("در حال دریافت اقلام...").setPositiveButton("بستن", null).create();
+                .setMessage("در حال دریافت اقلام...").setPositiveButton("بستن", null)
+                .setNeutralButton("مرور کامل آزمایشی", (d, which) -> {
+                    if (viewCurrent(generation)) showCompleteReview(row.id, generation);
+                }).create();
         dialog.show();
         dataWorker.execute(() -> {
             try {
@@ -323,6 +326,51 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> { if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage(message); });
             } catch (Exception error) {
                 runOnUiThread(() -> { if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage("دریافت اقلام انجام نشد؛ اتصال و مجوز سرور را بررسی کنید."); });
+            }
+        });
+    }
+    /** Read-only diagnostic view of the complete reviewed snapshot; no decision can be submitted here. */
+    private void showCompleteReview(long id, int generation) {
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("مرور آزمایشی پیش‌فاکتور " + id)
+                .setMessage("در حال دریافت تصویر کامل...\nاین صفحه فقط‌خواندنی است و تصمیمی ثبت نمی‌کند.")
+                .setPositiveButton("بستن", null).setNegativeButton("قبلی", null).setNeutralButton("بعدی", null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+        android.content.Context app = getApplicationContext();
+        dataWorker.execute(() -> {
+            try {
+                ManagerDecisionRepository repo = new ManagerDecisionRepository(() -> {
+                    SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                    if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                    return SqlConnectionConfig.connect(profile, null);
+                });
+                DecisionSnapshotParser.Snapshot snapshot = DecisionSnapshotParser.parse(repo.review(id));
+                runOnUiThread(() -> {
+                    if (!viewCurrent(generation) || !dialog.isShowing()) return;
+                    final int[] pageIndex = {0};
+                    Runnable update = () -> {
+                        int index = pageIndex[0];
+                        List<DecisionSnapshotParser.Field> fields = index == 0 ? snapshot.header : snapshot.items.get(index - 1);
+                        StringBuilder message = new StringBuilder("فقط‌خواندنی؛ ثبت تصمیم غیرفعال است.\n");
+                        message.append(index == 0 ? "سربرگ" : "قلم " + index + " از " + snapshot.items.size());
+                        if (index == 0 && snapshot.items.isEmpty()) message.append(" • بدون قلم");
+                        for (DecisionSnapshotParser.Field field : fields) {
+                            message.append("\n\n").append(field.name).append(":\n");
+                            message.append(field.isNull ? "(مقدار NULL)" : field.value.isEmpty() ? "(متن خالی)" : field.value);
+                        }
+                        dialog.setMessage(message.toString());
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(index > 0);
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(index < snapshot.items.size());
+                    };
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> { if (pageIndex[0] > 0) { pageIndex[0]--; update.run(); } });
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (pageIndex[0] < snapshot.items.size()) { pageIndex[0]++; update.run(); } });
+                    update.run();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage("مرور کامل دریافت نشد. این قابلیت آزمایشی به قرارداد و مجوز جداگانه در محیط آزمایشی نیاز دارد؛ اتصال و پیکربندی را با مسئول سرور بررسی کنید. هیچ تصمیمی ثبت نشده است.");
+                });
             }
         });
     }

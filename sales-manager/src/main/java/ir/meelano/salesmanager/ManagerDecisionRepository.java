@@ -6,7 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
 
-/** Experimental server decision API. Not connected to the UI or production. */
+/** Experimental server decision API. Only read-only review is exposed in the preview UI. */
 final class ManagerDecisionRepository {
     interface ConnectionFactory { Connection open() throws Exception; }
     static final int MAX_XML_CHARS = 1_048_576;

@@ -47,13 +47,24 @@ jobs:
         run: |
           set -euo pipefail
           report_failure() {
-            for log in /tmp/sales-sdk.log /tmp/sales-avd.log /tmp/sales-emulator.log /tmp/sales-device-tests.log; do
-              if [ -f "$log" ]; then
-                echo "::error::Diagnostic tail: $log"
-                grep -i -E -C 3 'error|fail|exception|what went wrong|could not' "$log" | tail -60 | while IFS= read -r line; do echo "::error::$line"; done || true
-                tail -12 "$log" | while IFS= read -r line; do echo "::error::$line"; done
-              fi
-            done
+            python3 - <<'PYTHON'
+          import pathlib, re
+          for name in ('/tmp/sales-device-tests.log', '/tmp/sales-emulator.log', '/tmp/sales-avd.log', '/tmp/sales-sdk.log'):
+              path = pathlib.Path(name)
+              if not path.exists():
+                  continue
+              lines = path.read_text(errors='replace').replace('\r', '\n').splitlines()
+              selected = []
+              for i, line in enumerate(lines):
+                  if re.search(r'error:|what went wrong|failed|could not|exception|failure', line, re.I):
+                      selected.extend(lines[max(0, i-1):min(len(lines), i+5)])
+                      if len(selected) >= 32:
+                          break
+              if not selected:
+                  selected = lines[-8:]
+              text = ('Diagnostic ' + name + '\n' + '\n'.join(selected[:32]))[:12000]
+              print('::error::' + text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PYTHON
           }
           trap 'rc=$?; echo "::error::Failed command: $BASH_COMMAND (exit $rc)"; "$ANDROID_HOME/platform-tools/adb" devices -l || true; report_failure' ERR
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-29;google_apis;x86_64' > /tmp/sales-sdk.log 2>&1

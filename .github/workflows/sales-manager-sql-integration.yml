@@ -1,0 +1,38 @@
+name: Sales manager SQL integration (synthetic data)
+on:
+  push:
+    branches: ['arena/da395aa9-testt']
+    paths: ['sales-manager/server/**', '.github/workflows/sales-manager-sql-integration.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /sales-manager/server/**
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'python-tds==1.17.1'
+      - name: Start isolated SQL Server with temporary test password
+        shell: bash
+        run: |
+          set -euo pipefail
+          password="$(python -c 'import secrets; print("Test!" + secrets.token_hex(20) + "aA1")')"
+          echo "::add-mask::$password"
+          echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
+          export MSSQL_SA_PASSWORD="$password"
+          docker run -d --name sales-manager-sql-test -p 127.0.0.1:1433:1433 \
+            -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD \
+            mcr.microsoft.com/mssql/server:2022-latest
+      - name: Test permissions and data using synthetic fixtures
+        run: python sales-manager/server/integration/test_sql_server.py
+      - name: Remove synthetic SQL Server
+        if: always()
+        run: docker rm -f sales-manager-sql-test || true

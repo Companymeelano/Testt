@@ -326,6 +326,34 @@ public final class MainActivity extends Activity {
         loadVisits.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadVisits.setClickable(true); loadVisits.setFocusable(true);
         LinearLayout.LayoutParams visitLp = new LinearLayout.LayoutParams(-1, -2); visitLp.setMargins(0, dp(8), 0, dp(8)); route.addView(loadVisits, visitLp);
         LinearLayout visitResults = column(); route.addView(visitResults);
+        TextView routesStatus = text("هنوز برنامه‌ای دریافت نشده است.", 11, muted, false); routesStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); route.addView(routesStatus);
+        TextView loadRoutes = text("دریافت برنامه‌های مسیر", 13, Color.WHITE, true); loadRoutes.setGravity(Gravity.CENTER); loadRoutes.setPadding(dp(12), dp(10), dp(12), dp(10)); loadRoutes.setMinimumHeight(dp(48));
+        loadRoutes.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadRoutes.setClickable(true); loadRoutes.setFocusable(true);
+        LinearLayout.LayoutParams routesLp = new LinearLayout.LayoutParams(-1, -2); routesLp.setMargins(0, dp(8), 0, dp(8)); route.addView(loadRoutes, routesLp);
+        LinearLayout routeResults = column(); route.addView(routeResults);
+        loadRoutes.setOnClickListener(v -> {
+            routeResults.removeAllViews(); loadRoutes.setEnabled(false); routesStatus.setText("در حال بررسی مجوز و دریافت برنامه...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerRoutesRepository repo = new ManagerRoutesRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerRoutesRepository.Route> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 2)) return;
+                        loadRoutes.setEnabled(true); routesStatus.setText(rows.isEmpty() ? "برنامه مسیری یافت نشد." : "حداکثر ۲۰۰ برنامه آخر بر اساس شناسه؛ تاریخ به‌صورت خام نمایش داده می‌شود.");
+                        for (ManagerRoutesRepository.Route row : rows) line(routeResults, "مسیر: " + display(row.routeName) + " • شناسه: " + display(row.routeId),
+                                "ویزیتور: " + display(row.visitorName) + " • شناسه: " + display(row.visitorId) + "\nتاریخ خام: " + display(row.date)
+                                + " • شناسه شهر: " + display(row.city) + " • منطقه: " + display(row.region) + " • دوره: " + display(row.quarter));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 2)) { loadRoutes.setEnabled(true); routesStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         loadVisits.setOnClickListener(v -> {
             visitResults.removeAllViews(); loadVisits.setEnabled(false); visitStatus.setText("در حال بررسی مجوز و دریافت فهرست...");
             android.content.Context app = getApplicationContext();

@@ -7,6 +7,8 @@ def schema():
     tables = {
         'Roles': ['id', 'name'],
         'visitors': ['vis_rdf', 'vis_name', 'active'],
+        'MasirDay': ['ID', 'Date_', 'VisRdf', 'MasirRdf', 'CityRdf', 'RegionRdf', 'QuarterID'],
+        'masir': ['rdf_masir', 'name'],
         'vis_goals': ['rdf', 'vis_rdf', 'baze_rdf', 'mab', 'ted', 'Active', 'CustomerGroupRdf', 'KalaGroupRdf', 'InventoryID', 'ProvinceID', 'CityID', 'RegionID', 'PathID', 'SysID', 'QuarterID'],
         'CUSTOMERS': ['SHMO', 'MONAME', 'code', 'active'],
         'meelano_visit_results': ['id', 'visitor_username', 'customer_name', 'result', 'created_at'],
@@ -46,6 +48,9 @@ class ReferenceSchemaTests(unittest.TestCase):
 
     def test_missing_goal_scope_is_not_accepted(self):
         self.assertIn('vis_goals.PathID: column not found', check(schema().replace('[PathID] [int]', '[old_path] [int]')))
+
+    def test_missing_route_date_is_not_accepted(self):
+        self.assertIn('MasirDay.Date_: column not found', check(schema().replace('[Date_] [int]', '[old_date] [int]')))
 
     def test_column_names_are_case_insensitive(self):
         self.assertEqual([], check(schema().upper()))

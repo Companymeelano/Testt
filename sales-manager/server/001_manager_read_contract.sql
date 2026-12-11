@@ -172,3 +172,20 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; review and test before deployment. */
+
+/* Raw route assignments, ordered by record id, not by date or completion. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.route_assignments
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) d.ID, d.Date_, d.VisRdf, v.vis_name, d.MasirRdf, m.name AS route_name,
+           d.CityRdf, d.RegionRdf, d.QuarterID
+    FROM dbo.MasirDay d
+    LEFT JOIN dbo.visitors v ON v.vis_rdf = d.VisRdf
+    LEFT JOIN dbo.masir m ON m.rdf_masir = d.MasirRdf
+    ORDER BY d.ID DESC;
+END;
+GO
+/* No automatic GRANT; review and test before deployment. */

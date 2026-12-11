@@ -189,3 +189,19 @@ BEGIN
 END;
 GO
 /* No automatic GRANT; review and test before deployment. */
+
+/* Bounded read-only excerpts, with an explicit truncation flag. No message send/write. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.recent_day_reports
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (100) id, visitor_username, visitor_id, created_at,
+           LEFT(report_text, 1000) AS report_excerpt,
+           CASE WHEN report_text IS NOT NULL AND DATALENGTH(report_text) > DATALENGTH(LEFT(report_text, 1000))
+                THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS truncated
+    FROM dbo.meelano_day_reports ORDER BY id DESC;
+END;
+GO
+/* No automatic GRANT; review and test before deployment. */

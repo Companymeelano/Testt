@@ -469,7 +469,34 @@ public final class MainActivity extends Activity {
             });
         });
         LinearLayout team = card("همکاری با ویزیتورها", R.drawable.sales_team, "یادداشت و درخواست اصلاح");
-        line(team, "پیام و سابقه تصمیم", "در نسخه آزمایشی پیام یا تصمیمی ثبت نمی‌شود.");
+        line(team, "گزارش روزانه", "فقط خواندن ۱۰۰ گزارش آخر؛ متن‌های بلند کوتاه و مشخص می‌شوند. ارسال پیام و ثبت تصمیم هنوز فعال نیست.");
+        TextView dailyStatus = text("هنوز گزارشی دریافت نشده است.", 11, muted, false); dailyStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); team.addView(dailyStatus);
+        TextView loadDaily = text("دریافت گزارش‌های روزانه", 13, Color.WHITE, true); loadDaily.setGravity(Gravity.CENTER); loadDaily.setPadding(dp(12), dp(10), dp(12), dp(10)); loadDaily.setMinimumHeight(dp(48));
+        loadDaily.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadDaily.setClickable(true); loadDaily.setFocusable(true);
+        LinearLayout.LayoutParams dailyLp = new LinearLayout.LayoutParams(-1, -2); dailyLp.setMargins(0, dp(8), 0, dp(8)); team.addView(loadDaily, dailyLp);
+        LinearLayout dailyResults = column(); team.addView(dailyResults);
+        loadDaily.setOnClickListener(v -> {
+            dailyResults.removeAllViews(); loadDaily.setEnabled(false); dailyStatus.setText("در حال بررسی مجوز و دریافت گزارش‌ها...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerDayReportsRepository repo = new ManagerDayReportsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerDayReportsRepository.Report> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 4)) return;
+                        loadDaily.setEnabled(true); dailyStatus.setText(rows.isEmpty() ? "گزارشی یافت نشد." : "حداکثر ۱۰۰ گزارش آخر بر اساس شناسه • گزارش‌های بلند کوتاه شده‌اند.");
+                        for (ManagerDayReportsRepository.Report row : rows) line(dailyResults, "ویزیتور: " + display(row.visitor) + " • شناسه: " + display(row.visitorId),
+                                "تاریخ ثبت: " + display(row.createdAt) + "\n" + display(row.excerpt) + (row.truncated ? "\n[متن کامل نیست؛ بیش از حد نمایش است]" : ""));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) { loadDaily.setEnabled(true); dailyStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout security = card("دسترسی و امنیت", R.drawable.tool_settings, "حساب مجاز مدیر فروش");
         line(security, "کنترل سمت سرور", "ورود و اختیار تأیید هنوز پیاده‌سازی نشده است. تنظیم SQL به‌تنهایی به معنی احراز هویت مدیر فروش نیست.");
     }

@@ -217,7 +217,8 @@ public final class MainActivity extends Activity {
             });
         });
     }
-    private boolean viewCurrent(int generation) { return !isFinishing() && !isDestroyed() && current == 1 && renderGeneration == generation; }
+    private boolean viewCurrent(int generation) { return viewCurrent(generation, 1); }
+    private boolean viewCurrent(int generation, int expectedPage) { return !isFinishing() && !isDestroyed() && current == expectedPage && renderGeneration == generation; }
     private ManagerPrefactorsRepository prefactors() {
         android.content.Context app = getApplicationContext();
         return new ManagerPrefactorsRepository(() -> {
@@ -258,8 +259,33 @@ public final class MainActivity extends Activity {
     }
     private void visitors() {
         LinearLayout c = card("ویزیتورها", R.drawable.luxe_customers, "نمایش و پیگیری عملکرد تیم فروش");
-        line(c, "کارنامه هر ویزیتور", "داده‌ای برای نمایش در پیش‌نمایش وجود ندارد.");
-        line(c, "محدوده دسترسی", "نسخه عملیاتی برای حساب مجاز مدیر فروش طراحی خواهد شد.");
+        line(c, "فهرست ویزیتورها", "دریافت آزمایشی نام و شناسه تا ۲۰۰ مورد؛ نیازمند نصب و مجوز قرارداد سمت سرور است. کارنامه و شاخص عملکرد هنوز متصل نیست.");
+        TextView status = text("هنوز فهرستی دریافت نشده است.", 11, muted, false); status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
+        TextView load = text("دریافت فهرست ویزیتورها", 13, Color.WHITE, true); load.setGravity(Gravity.CENTER); load.setPadding(dp(12), dp(10), dp(12), dp(10)); load.setMinimumHeight(dp(48));
+        load.setBackground(box(Color.parseColor("#116148"), 14, edge)); load.setClickable(true); load.setFocusable(true);
+        LinearLayout.LayoutParams loadLp = new LinearLayout.LayoutParams(-1, -2); loadLp.setMargins(0, dp(8), 0, dp(8)); c.addView(load, loadLp);
+        LinearLayout results = column(); c.addView(results); int generation = renderGeneration;
+        load.setOnClickListener(v -> {
+            results.removeAllViews(); load.setEnabled(false); status.setText("در حال بررسی مجوز و دریافت فهرست...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerVisitorsRepository repo = new ManagerVisitorsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerVisitorsRepository.Visitor> rows = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 2)) return;
+                        load.setEnabled(true); status.setText(rows.isEmpty() ? "ویزیتوری یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ مورد نخست بر اساس شناسه");
+                        for (ManagerVisitorsRepository.Visitor row : rows) line(results, display(row.name), "شناسه: " + row.id + " • مقدار وضعیت در سرور: " + display(row.active));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 2)) { load.setEnabled(true); status.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout goal = card("اهداف و عملکرد", R.drawable.sales_goal, "مقایسه نتیجه با هدف معتبر");
         line(goal, "کارنامه ویزیتور", "نمایش هدف، بازدید و عملکرد با اطلاعات تأییدشده سرور در نسخه بعدی.");
         LinearLayout route = card("برنامه بازدید و مسیر", R.drawable.sales_route, "پیگیری میدانی با مجوز مربوط");

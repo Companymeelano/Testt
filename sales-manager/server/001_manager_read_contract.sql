@@ -81,3 +81,16 @@ BEGIN
 END;
 GO
 /* Deliberately no GRANTs and no approval/write procedures. */
+
+/* Experimental directory only; status is returned unchanged, not interpreted. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.list_visitors
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) vis_rdf, vis_name, active
+    FROM dbo.visitors ORDER BY vis_rdf;
+END;
+GO
+/* As above, no GRANTs are made by this script. */

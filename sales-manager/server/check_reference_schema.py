@@ -8,6 +8,7 @@ from pathlib import Path
 
 REQUIRED = {
     'Roles': {'id', 'name'},
+    'visitors': {'vis_rdf', 'vis_name', 'active'},
     'sys_users': {'user_id', 'role_id', 'active', 'IsLocked'},
     'meelano_prefactors': {'id', 'visitor_username', 'visitor_id', 'customer_name', 'customer_code', 'grand_total', 'status', 'created_at', 'approval_reason'},
     'meelano_prefactor_items': {'id', 'prefactor_id', 'product_name', 'unit', 'qty', 'price', 'amount'},

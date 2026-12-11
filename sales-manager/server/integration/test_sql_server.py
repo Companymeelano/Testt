@@ -221,7 +221,7 @@ class DecisionDraftTests(unittest.TestCase):
 
     def decide(self, connection, request, fingerprint, decision='approved', note=''):
         return query(connection, 'EXEC meelano_sales_manager.decide_prefactor_draft %s,%s,%s,%s,%s',
-                     (str(request), 901, fingerprint, decision, note))
+                     (str(request), 901, pytds.Binary(fingerprint), decision, note))
 
     def test_approval_records_audit_and_retry_is_idempotent(self):
         with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:

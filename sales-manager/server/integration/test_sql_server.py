@@ -234,6 +234,46 @@ class DecisionDraftTests(unittest.TestCase):
             audit = query(admin, 'SELECT old_status,new_status,actor_user_id FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')
             self.assertEqual([('pending_approval', 'approved', 1)], audit)
 
+    def test_repeat_request_concurrently_is_idempotent(self):
+        with connect('synth_manager', USER_PASSWORD) as manager:
+            fingerprint = self.review(manager)
+        barrier = Barrier(2, timeout=10); request = uuid.uuid4()
+        def attempt(_):
+            with connect('synth_manager', USER_PASSWORD) as manager:
+                barrier.wait()
+                return bool(self.decide(manager, request, fingerprint)[0][0])
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual([False, True], sorted(pool.map(attempt, range(2))))
+        with connect('sa', SA_PASSWORD) as admin:
+            self.assertEqual(1, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+
+    def test_revision_clears_ready_flag_and_records_reason(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            execute(admin, 'UPDATE dbo.meelano_prefactors SET ready_for_invoice=1 WHERE id=901')
+            fingerprint = self.review(manager)
+            self.assertFalse(self.decide(manager, uuid.uuid4(), fingerprint, 'needs_revision', 'please fix')[0][0])
+            row = query(admin, 'SELECT status,ready_for_invoice,approval_reason FROM dbo.meelano_prefactors WHERE id=901')[0]
+            self.assertEqual(('needs_revision', False, 'please fix'), row)
+
+    def test_revoked_actor_cannot_submit_previously_reviewed_snapshot(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            fingerprint = self.review(manager)
+            try:
+                execute(admin, 'UPDATE dbo.sys_users SET role_id=1 WHERE user_id=1')
+                with self.assertRaises(pytds.Error): self.decide(manager, uuid.uuid4(), fingerprint)
+            finally:
+                execute(admin, 'UPDATE dbo.sys_users SET role_id=2 WHERE user_id=1')
+            self.assertEqual('pending_approval', query(admin, 'SELECT status FROM dbo.meelano_prefactors WHERE id=901')[0][0])
+            self.assertEqual(0, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+
+    def test_internal_helper_is_not_directly_granted(self):
+        with connect('synth_manager', USER_PASSWORD) as manager:
+            with self.assertRaises(pytds.Error):
+                execute(manager, """DECLARE @h xml, @i xml, @f varbinary(32);
+                    BEGIN TRANSACTION;
+                    EXEC meelano_sales_manager.snapshot_prefactor_internal 901, @h OUTPUT, @i OUTPUT, @f OUTPUT;
+                    ROLLBACK TRANSACTION;""")
+
     def test_changed_item_or_header_invalidates_review(self):
         with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
             fingerprint = self.review(manager)

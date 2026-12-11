@@ -40,6 +40,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     IF @@TRANCOUNT = 0 THROW 51103, 'A transaction is required.', 1;
+    EXEC meelano_sales_manager.assert_access;
     IF @prefactor_id IS NULL OR @prefactor_id <= 0 THROW 51104, 'Invalid prefactor id.', 1;
     IF NOT EXISTS (SELECT 1 FROM dbo.meelano_prefactors WITH (HOLDLOCK) WHERE id = @prefactor_id)
         THROW 51105, 'Prefactor does not exist.', 1;

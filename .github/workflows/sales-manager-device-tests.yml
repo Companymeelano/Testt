@@ -7,6 +7,7 @@ on:
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java'
       - 'sales-manager/src/androidTest/**'
       - 'sales-manager/build.gradle'
+      - 'sales-manager/gradle.properties'
       - '.github/workflows/sales-manager-device-tests.yml'
   workflow_dispatch:
 permissions:

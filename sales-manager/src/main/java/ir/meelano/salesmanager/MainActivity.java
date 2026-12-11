@@ -31,7 +31,9 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     static final String PREFS_NAME = "sales_manager_connection";
     private static final int CREATE_SUMMARY_CSV = 4101;
-    private byte[] pendingSummaryCsv;
+    private static final int CREATE_REVIEW_CSV = 4102;
+    private byte[] pendingExportCsv;
+    private boolean exportInProgress;
     private boolean dark;
     private int bg, surface, ink, muted, edge, accent, gold;
     private Typeface regular, bold;
@@ -95,8 +97,8 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() { renderGeneration++; dataWorker.shutdownNow(); super.onDestroy(); }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != CREATE_SUMMARY_CSV) return;
-        byte[] content = pendingSummaryCsv; pendingSummaryCsv = null;
+        if (requestCode != CREATE_SUMMARY_CSV && requestCode != CREATE_REVIEW_CSV) return;
+        byte[] content = pendingExportCsv; pendingExportCsv = null; exportInProgress = false;
         if (resultCode != RESULT_OK) return;
         Uri uri = data == null ? null : data.getData();
         if (content == null || uri == null) {
@@ -117,14 +119,16 @@ public final class MainActivity extends Activity {
         });
     }
     private void exportSummary(ManagerSummaryRepository.Summary summary) {
+        if (exportInProgress) { Toast.makeText(this, "یک خروجی دیگر در حال انجام است.", Toast.LENGTH_SHORT).show(); return; }
+        exportInProgress = true;
         try {
-            pendingSummaryCsv = SummaryCsv.encode(summary);
+            pendingExportCsv = SummaryCsv.encode(summary);
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("text/csv");
             intent.putExtra(Intent.EXTRA_TITLE, "meelano-prefactor-summary.csv");
             startActivityForResult(intent, CREATE_SUMMARY_CSV);
         } catch (Exception ignored) {
-            pendingSummaryCsv = null;
+            pendingExportCsv = null; exportInProgress = false;
             Toast.makeText(this, "باز کردن محل ذخیره خروجی ممکن نشد.", Toast.LENGTH_LONG).show();
         }
     }
@@ -389,6 +393,9 @@ public final class MainActivity extends Activity {
     private void showPrefactorItems(ManagerPrefactorsRepository.Prefactor row, int generation) {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("اقلام پیش‌فاکتور " + row.id)
                 .setMessage("در حال دریافت اقلام...").setPositiveButton("بستن", null)
+                .setNegativeButton("خروجی CSV آزمایشی", (d, which) -> {
+                    if (viewCurrent(generation)) confirmReviewExport(row.id, generation);
+                })
                 .setNeutralButton("مرور کامل آزمایشی", (d, which) -> {
                     if (viewCurrent(generation)) showCompleteReview(row.id, generation);
                 }).create();
@@ -409,6 +416,43 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> { if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage("دریافت اقلام انجام نشد؛ اتصال و مجوز سرور را بررسی کنید."); });
             }
         });
+    }
+    private void confirmReviewExport(long id, int generation) {
+        new AlertDialog.Builder(this).setTitle("خروجی کامل آزمایشی")
+                .setMessage("فایل شامل همه ستون‌های خام سربرگ و اقلام است و ممکن است اطلاعات شخصی یا محرمانه داشته باشد. این فایل فاکتور رسمی نیست. برای کاهش خطر فرمول، ابتدای متن‌های دیتابیس علامت تک‌نقل‌قول اضافه می‌شود؛ رفتار همه برنامه‌های صفحه‌گسترده تضمین نمی‌شود. فقط در محل امن ذخیره کنید.")
+                .setNegativeButton("انصراف", null).setPositiveButton("دریافت و انتخاب محل", (d, which) -> {
+                    if (!viewCurrent(generation)) return;
+                    if (exportInProgress) { Toast.makeText(this, "یک خروجی دیگر در حال انجام است.", Toast.LENGTH_SHORT).show(); return; }
+                    exportInProgress = true;
+                    Toast.makeText(this, "در حال دریافت تصویر کامل برای خروجی...", Toast.LENGTH_SHORT).show();
+                    android.content.Context app = getApplicationContext();
+                    dataWorker.execute(() -> {
+                        try {
+                            ManagerDecisionRepository repo = new ManagerDecisionRepository(() -> {
+                                SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                                if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                                return SqlConnectionConfig.connect(profile, null);
+                            });
+                            byte[] csv = ReviewCsv.encode(id, DecisionSnapshotParser.parse(repo.review(id)));
+                            runOnUiThread(() -> {
+                                if (!viewCurrent(generation)) { exportInProgress = false; return; }
+                                try {
+                                    pendingExportCsv = csv;
+                                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                                    intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("text/csv");
+                                    intent.putExtra(Intent.EXTRA_TITLE, "meelano-prefactor-" + id + "-review.csv");
+                                    startActivityForResult(intent, CREATE_REVIEW_CSV);
+                                } catch (Exception ignored) {
+                                    pendingExportCsv = null; exportInProgress = false;
+                                    Toast.makeText(this, "باز کردن محل ذخیره خروجی ممکن نشد.", Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        } catch (Exception ignored) {
+                            runOnUiThread(() -> { exportInProgress = false; if (viewCurrent(generation)) Toast.makeText(this,
+                                    "خروجی کامل آماده نشد؛ اتصال، مجوز، اندازه و قرارداد آزمایشی را بررسی کنید.", Toast.LENGTH_LONG).show(); });
+                        }
+                    });
+                }).show();
     }
     /** Read-only diagnostic view of the complete reviewed snapshot; no decision can be submitted here. */
     private void showCompleteReview(long id, int generation) {

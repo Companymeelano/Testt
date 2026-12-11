@@ -2,6 +2,10 @@ package ir.meelano.salesmanager;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.widget.Toast;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -26,6 +30,8 @@ import android.widget.TextView;
 /** Preview; server-authorized prefactor reads are experimental, approvals are disabled. */
 public final class MainActivity extends Activity {
     static final String PREFS_NAME = "sales_manager_connection";
+    private static final int CREATE_SUMMARY_CSV = 4101;
+    private byte[] pendingSummaryCsv;
     private boolean dark;
     private int bg, surface, ink, muted, edge, accent, gold;
     private Typeface regular, bold;
@@ -87,6 +93,41 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() { renderGeneration++; dataWorker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != CREATE_SUMMARY_CSV) return;
+        byte[] content = pendingSummaryCsv; pendingSummaryCsv = null;
+        if (resultCode != RESULT_OK) return;
+        Uri uri = data == null ? null : data.getData();
+        if (content == null || uri == null) {
+            Toast.makeText(this, "خروجی در دسترس نیست؛ گزارش را دوباره دریافت کنید.", Toast.LENGTH_LONG).show(); return;
+        }
+        android.content.Context app = getApplicationContext();
+        dataWorker.execute(() -> {
+            boolean success = false;
+            try (OutputStream out = app.getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new java.io.IOException("Unable to open output");
+                out.write(content); out.flush(); success = true;
+            } catch (Exception ignored) { success = false; }
+            final boolean written = success;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) Toast.makeText(this,
+                        written ? "فایل خروجی ذخیره شد." : "ذخیره کامل نشد؛ ممکن است فایل ناقص ایجاد شده باشد.", Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+    private void exportSummary(ManagerSummaryRepository.Summary summary) {
+        try {
+            pendingSummaryCsv = SummaryCsv.encode(summary);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE); intent.setType("text/csv");
+            intent.putExtra(Intent.EXTRA_TITLE, "meelano-prefactor-summary.csv");
+            startActivityForResult(intent, CREATE_SUMMARY_CSV);
+        } catch (Exception ignored) {
+            pendingSummaryCsv = null;
+            Toast.makeText(this, "باز کردن محل ذخیره خروجی ممکن نشد.", Toast.LENGTH_LONG).show();
+        }
+    }
     @Override protected void onSaveInstanceState(Bundle state) { state.putInt("page", current); super.onSaveInstanceState(state); }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); return l; }
@@ -408,7 +449,7 @@ public final class MainActivity extends Activity {
     private void reports() {
         LinearLayout c = card("گزارش‌های فروش", R.drawable.luxe_insights, "گزارش پیش‌فاکتور و عملکرد ویزیتورها");
         line(c, "خلاصه آزمایشی پیش‌فاکتورها", "همه وضعیت‌ها، شامل پیش‌نویس‌ها؛ این مبلغ فروش قطعی یا فاکتور رسمی نیست. نیازمند نصب قرارداد و مجوز سمت سرور است.");
-        line(c, "گزارش بازه‌ای و خروجی", "هنوز متصل و فعال نشده است.");
+        line(c, "خروجی خلاصه", "پس از دریافت گزارش، می‌توانید فایل CSV را در محل انتخابی خود ذخیره کنید. گزارش بازه‌ای و خروجی سایر بخش‌ها هنوز فعال نیستند.");
         TextView status = text("هنوز گزارشی دریافت نشده است.", 11, muted, false); status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
         TextView load = text("دریافت خلاصه پیش‌فاکتورها", 13, Color.WHITE, true); load.setGravity(Gravity.CENTER); load.setPadding(dp(12), dp(10), dp(12), dp(10)); load.setMinimumHeight(dp(48));
         load.setBackground(box(Color.parseColor("#116148"), 14, edge)); load.setClickable(true); load.setFocusable(true);
@@ -430,6 +471,9 @@ public final class MainActivity extends Activity {
                         load.setEnabled(true); status.setText("خلاصه کل موارد ذخیره‌شده، بدون فیلتر تاریخ یا وضعیت");
                         line(results, "تعداد پیش‌فاکتورها", Long.toString(summary.totalCount));
                         line(results, "جمع مبلغ‌های ثبت‌شده", amount(summary.sum) + " • تعداد مبالغ مشخص: " + summary.amountCount + " از " + summary.totalCount + "\nواحد مبلغ طبق دیتابیس است؛ فروش قطعی نیست.");
+                        TextView export = text("ذخیره خلاصه به صورت CSV", 13, Color.WHITE, true); export.setGravity(Gravity.CENTER); export.setPadding(dp(12), dp(10), dp(12), dp(10)); export.setMinimumHeight(dp(48));
+                        export.setBackground(box(Color.parseColor("#116148"), 14, edge)); export.setClickable(true); export.setFocusable(true); export.setOnClickListener(v2 -> exportSummary(summary));
+                        LinearLayout.LayoutParams exportLp = new LinearLayout.LayoutParams(-1, -2); exportLp.setMargins(0, dp(10), 0, 0); results.addView(export, exportLp);
                     });
                 } catch (Exception error) {
                     runOnUiThread(() -> { if (viewCurrent(generation, 3)) { load.setEnabled(true); status.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });

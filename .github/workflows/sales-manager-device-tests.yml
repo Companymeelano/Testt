@@ -50,7 +50,7 @@ jobs:
           report_failure() {
             python3 - <<'PYTHON'
           import pathlib, re
-          for name in ('/tmp/sales-device-tests.log', '/tmp/sales-emulator.log', '/tmp/sales-avd.log', '/tmp/sales-sdk.log'):
+          for name in ('/tmp/sales-restart-before.log', '/tmp/sales-restart-after.log', '/tmp/sales-device-tests.log', '/tmp/sales-emulator.log', '/tmp/sales-avd.log', '/tmp/sales-sdk.log'):
               path = pathlib.Path(name)
               if not path.exists():
                   continue
@@ -89,7 +89,8 @@ jobs:
           done
           test "$booted" = 1
           cd sales-manager
-          gradle connectedDebugAndroidTest --no-daemon --stacktrace > /tmp/sales-device-tests.log 2>&1
+          gradle connectedDebugAndroidTest --no-daemon --stacktrace \
+            -Pandroid.testInstrumentationRunnerArguments.class=ir.meelano.salesmanager.PendingDecisionStoreDeviceTest > /tmp/sales-device-tests.log 2>&1
           python3 - <<'PYTHON'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -102,6 +103,16 @@ jobs:
               raise SystemExit(f'Unexpected device test results: tests={count}, failures={failures}, skipped={skipped}')
           print(f'::notice::Android device tests passed: {count}, failures: {failures}, skipped: {skipped}')
           PYTHON
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          TEST_RUNNER=ir.meelano.salesmanager.preview.debug.test/androidx.test.runner.AndroidJUnitRunner
+          RESTART_TEST=ir.meelano.salesmanager.PendingDecisionRestartTest
+          "$ADB" shell am force-stop ir.meelano.salesmanager.preview.debug
+          timeout 120 "$ADB" shell am instrument -w -e class "$RESTART_TEST#writeBeforeStop" "$TEST_RUNNER" > /tmp/sales-restart-before.log 2>&1
+          grep -Eq 'OK \(1 test\)' /tmp/sales-restart-before.log
+          "$ADB" shell am force-stop ir.meelano.salesmanager.preview.debug
+          timeout 120 "$ADB" shell am instrument -w -e class "$RESTART_TEST#readAfterStop" "$TEST_RUNNER" > /tmp/sales-restart-after.log 2>&1
+          grep -Eq 'OK \(1 test\)' /tmp/sales-restart-after.log
+          echo '::notice::Encrypted journal recovered across separate processes after force-stop.'
           tail -30 /tmp/sales-device-tests.log
       - uses: actions/upload-artifact@v4
         if: always()

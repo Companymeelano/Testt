@@ -6,6 +6,8 @@ on:
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/PendingDecision*.java'
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionRecoveryCoordinator.java'
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionCoordinatorFactory.java'
+      - 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionUiPolicy.java'
+      - 'sales-manager/src/main/java/ir/meelano/salesmanager/MainActivity.java'
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java'
       - 'sales-manager/src/androidTest/**'
       - 'sales-manager/build.gradle'
@@ -92,7 +94,7 @@ jobs:
           test "$booted" = 1
           cd sales-manager
           gradle connectedDebugAndroidTest --no-daemon --stacktrace \
-            -Pandroid.testInstrumentationRunnerArguments.class=ir.meelano.salesmanager.PendingDecisionStoreDeviceTest > /tmp/sales-device-tests.log 2>&1
+            -Pandroid.testInstrumentationRunnerArguments.class=ir.meelano.salesmanager.PendingDecisionStoreDeviceTest,ir.meelano.salesmanager.DecisionUiSmokeTest > /tmp/sales-device-tests.log 2>&1
           python3 - <<'PYTHON'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -101,7 +103,7 @@ jobs:
           count = sum(int(suite.attrib.get('tests', 0)) for suite in suites)
           failures = sum(int(suite.attrib.get('failures', 0)) + int(suite.attrib.get('errors', 0)) for suite in suites)
           skipped = sum(int(suite.attrib.get('skipped', 0)) for suite in suites)
-          if count < 3 or failures or skipped:
+          if count < 4 or failures or skipped:
               raise SystemExit(f'Unexpected device test results: tests={count}, failures={failures}, skipped={skipped}')
           print(f'::notice::Android device tests passed: {count}, failures: {failures}, skipped: {skipped}')
           PYTHON

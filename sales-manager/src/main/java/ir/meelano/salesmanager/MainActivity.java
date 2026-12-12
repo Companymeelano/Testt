@@ -184,19 +184,23 @@ public final class MainActivity extends Activity {
             check.setEnabled(false); accessStatus.setText("در حال بررسی مجوز آزمایشی سرور...");
             android.content.Context app = getApplicationContext();
             dataWorker.execute(() -> {
+                final boolean[] profilePresent = {true}, connectionOpened = {false};
                 try {
                     ManagerAccessCheck access = new ManagerAccessCheck(() -> {
                         SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
-                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
-                        return SqlConnectionConfig.connect(profile, null);
+                        if (profile == null) { profilePresent[0] = false; throw new IllegalStateException("SQL profile not configured"); }
+                        java.sql.Connection connection = SqlConnectionConfig.connect(profile, null);
+                        connectionOpened[0] = true;
+                        return connection;
                     });
                     access.verify();
                     runOnUiThread(() -> { if (viewCurrent(generation, 4)) {
                         check.setEnabled(true); accessStatus.setText("مجوز قرارداد آزمایشی در این لحظه تأیید شد. این نتیجه ورود با رمز آتیران، امنیت ارتباط یا مجوز همه عملیات را ثابت نمی‌کند.");
                     } });
                 } catch (Exception error) {
+                    String diagnosis = AccessFailureDiagnostic.message(AccessFailureDiagnostic.classify(profilePresent[0], connectionOpened[0], error));
                     runOnUiThread(() -> { if (viewCurrent(generation, 4)) {
-                        check.setEnabled(true); accessStatus.setText("مجوز قابل تأیید نیست: اتصال، نصب رویه، اعطای مجوز یا نقش و وضعیت حساب را با مسئول سرور بررسی کنید. دسترسی تأیید نشده است.");
+                        check.setEnabled(true); accessStatus.setText(diagnosis + "\nدسترسی تأیید نشده است. این تشخیص قطعی نیست؛ اطلاعات حساس یا رمز را ارسال نکنید.");
                     } });
                 }
             });

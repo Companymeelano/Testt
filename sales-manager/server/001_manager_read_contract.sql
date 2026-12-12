@@ -169,6 +169,17 @@ END;
 GO
 /* No automatic GRANT; deploy only to a reviewed test environment. */
 
+/* Minimal visitor-submitted customer requests. No contact data, notes, decisions or writes. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.recent_customer_requests
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    SELECT TOP (200) id, visitor_username, visitor_name, customer_name, status, created_at
+    FROM dbo.meelano_customer_requests ORDER BY id DESC;
+END;
+GO
 /* Top 50 groups by known line amounts. All statuses, including drafts; not finalized sales. */
 CREATE OR ALTER PROCEDURE meelano_sales_manager.prefactor_products
 WITH EXECUTE AS OWNER

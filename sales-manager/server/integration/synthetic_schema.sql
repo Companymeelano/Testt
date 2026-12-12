@@ -11,3 +11,5 @@ CREATE TABLE dbo.CUSTOMERS(SHMO int NOT NULL PRIMARY KEY, MONAME nvarchar(500), 
 CREATE TABLE dbo.meelano_visit_results(id bigint NOT NULL PRIMARY KEY, visitor_username nvarchar(160), customer_name nvarchar(250), result nvarchar(120), created_at datetime2, lat float NULL, lng float NULL);
 CREATE TABLE dbo.meelano_day_reports(id bigint NOT NULL PRIMARY KEY, visitor_username nvarchar(160), visitor_id nvarchar(80), report_text nvarchar(max), created_at datetime2);
 CREATE TABLE dbo.meelano_chat_messages(id bigint NOT NULL PRIMARY KEY, sender nvarchar(120), display_name nvarchar(220), kind nvarchar(30), body nvarchar(max), created_at datetime2, pinned bit, deleted bit, scheduled_at datetime2);
+
+CREATE TABLE dbo.meelano_customer_requests(id bigint NOT NULL PRIMARY KEY, visitor_username nvarchar(160), visitor_name nvarchar(250), customer_name nvarchar(1000) NOT NULL, status nvarchar(20) NOT NULL, created_at datetime NOT NULL, mobile nvarchar(60) NULL, note nvarchar(2000) NULL);

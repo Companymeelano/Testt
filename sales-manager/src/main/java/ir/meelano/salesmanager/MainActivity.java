@@ -896,6 +896,34 @@ public final class MainActivity extends Activity {
                 }
             });
         });
+        line(customers, "درخواست‌های مشتری ویزیتورها", "حداکثر ۲۰۰ درخواست آخر؛ فقط خواندنی و بدون اطلاعات تماس یا یادداشت. وضعیت خام است؛ درخواست به معنای مشتری تأییدشده یا فرصت فروش قطعی نیست.");
+        TextView requestStatus = text("هنوز درخواستی دریافت نشده است.", 11, muted, false); requestStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); customers.addView(requestStatus);
+        TextView loadRequests = text("دریافت درخواست‌های مشتری", 13, Color.WHITE, true); loadRequests.setGravity(Gravity.CENTER); loadRequests.setPadding(dp(12), dp(10), dp(12), dp(10)); loadRequests.setMinimumHeight(dp(48));
+        loadRequests.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadRequests.setClickable(true); loadRequests.setFocusable(true);
+        LinearLayout.LayoutParams requestLp = new LinearLayout.LayoutParams(-1, -2); requestLp.setMargins(0, dp(8), 0, dp(8)); customers.addView(loadRequests, requestLp);
+        LinearLayout requestResults = column(); customers.addView(requestResults);
+        loadRequests.setOnClickListener(v -> {
+            requestResults.removeAllViews(); loadRequests.setEnabled(false); requestStatus.setText("در حال بررسی مجوز و دریافت درخواست‌ها...");
+            android.content.Context app = getApplicationContext();
+            dataWorker.execute(() -> {
+                try {
+                    ManagerCustomerRequestsRepository repo = new ManagerCustomerRequestsRepository(() -> {
+                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                        if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                        return SqlConnectionConfig.connect(profile, null);
+                    });
+                    List<ManagerCustomerRequestsRepository.Request> requests = repo.list();
+                    runOnUiThread(() -> {
+                        if (!viewCurrent(generation, 4)) return;
+                        loadRequests.setEnabled(true); requestStatus.setText(requests.isEmpty() ? "درخواستی یافت نشد." : "تعداد دریافتی: " + requests.size() + " • حداکثر ۲۰۰ درخواست آخر");
+                        for (ManagerCustomerRequestsRepository.Request request : requests) line(requestResults, "درخواست: " + display(request.customerName),
+                                "شناسه: " + request.id + " • وضعیت خام: " + display(request.status) + "\nویزیتور: " + display(request.visitorName) + " • نام کاربری: " + display(request.visitorUsername) + "\nتاریخ ثبت: " + display(request.createdAt));
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) { loadRequests.setEnabled(true); requestStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز مستقل سرور را بررسی کنید."); } });
+                }
+            });
+        });
         LinearLayout team = card("همکاری با ویزیتورها", R.drawable.sales_team, "یادداشت و درخواست اصلاح");
         line(team, "گزارش روزانه", "فقط خواندن ۱۰۰ گزارش آخر؛ متن‌های بلند کوتاه و مشخص می‌شوند. ارسال پیام و ثبت تصمیم هنوز فعال نیست.");
         TextView dailyStatus = text("هنوز گزارشی دریافت نشده است.", 11, muted, false); dailyStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); team.addView(dailyStatus);

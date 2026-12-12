@@ -11,6 +11,7 @@ def schema():
         'masir': ['rdf_masir', 'name'],
         'vis_goals': ['rdf', 'vis_rdf', 'baze_rdf', 'mab', 'ted', 'Active', 'CustomerGroupRdf', 'KalaGroupRdf', 'InventoryID', 'ProvinceID', 'CityID', 'RegionID', 'PathID', 'SysID', 'QuarterID'],
         'CUSTOMERS': ['SHMO', 'MONAME', 'code', 'active'],
+        'meelano_customer_requests': ['id', 'visitor_username', 'visitor_name', 'customer_name', 'status', 'created_at'],
         'meelano_visit_results': ['id', 'visitor_username', 'customer_name', 'result', 'created_at', 'lat', 'lng'],
         'meelano_day_reports': ['id', 'visitor_username', 'visitor_id', 'report_text', 'created_at'],
         'meelano_chat_messages': ['id', 'sender', 'display_name', 'kind', 'body', 'created_at', 'pinned', 'deleted', 'scheduled_at'],
@@ -41,6 +42,9 @@ class ReferenceSchemaTests(unittest.TestCase):
 
     def test_missing_customer_name_is_not_accepted(self):
         self.assertIn('CUSTOMERS.MONAME: column not found', check(schema().replace('[MONAME] [int]', '[old_name] [int]')))
+
+    def test_missing_customer_request_table_is_not_accepted(self):
+        self.assertIn('meelano_customer_requests: table not found', check(schema().replace('[dbo].[meelano_customer_requests]', '[dbo].[other_requests]')))
 
     def test_missing_product_code_is_not_accepted(self):
         self.assertIn('meelano_prefactor_items.product_code: column not found', check(schema().replace('[product_code] [int]', '[old_code] [int]')))

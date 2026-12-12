@@ -90,6 +90,7 @@ def prepare():
           (2,2,N'P1',N'item',N'piece',NULL,2.00,NULL);
         INSERT dbo.visitors VALUES(11,N'visitor',N'T');
         INSERT dbo.CUSTOMERS VALUES(21,N'customer',N'C1',N'T');
+        INSERT dbo.meelano_customer_requests VALUES(71,N'visitor',N'Visitor',N'Synthetic prospect',N'pending',SYSDATETIME(),N'private-phone',N'private-note');
         INSERT dbo.masir VALUES(31,N'route');
         INSERT dbo.MasirDay VALUES(41,'1405/08/01',11,31,1,2,3);
         INSERT dbo.vis_goals VALUES(51,11,1,100.50,2.500,1,NULL,NULL,NULL,0,0,0,0,NULL,0);
@@ -102,7 +103,7 @@ def prepare():
           (84,N'visitor',N'Visitor',N'text',REPLICATE(CAST(N'Z' AS nvarchar(max)),1001),SYSDATETIME(),1,0,NULL);
         CREATE ROLE synthetic_app;
         """)
-        procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'find_prefactor', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
+        procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'find_prefactor', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers', 'recent_customer_requests',
                       'prefactor_products', 'recent_visits', 'visit_coordinates', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                       'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft', 'check_decision_request_draft')
         for proc in procedures:
@@ -122,6 +123,9 @@ class ContractTests(unittest.TestCase):
             self.assertEqual((3, 1, 1), query(c, 'EXEC meelano_sales_manager.prefactor_alert_counts')[0])
             self.assertEqual(1, len(query(c, 'EXEC meelano_sales_manager.list_visitors')))
             self.assertEqual(1, len(query(c, 'EXEC meelano_sales_manager.list_customers')))
+            requests = query(c, 'EXEC meelano_sales_manager.recent_customer_requests')
+            self.assertEqual(1, len(requests)); self.assertEqual(6, len(requests[0]))
+            self.assertEqual(('visitor', 'Visitor', 'Synthetic prospect', 'pending'), requests[0][1:5])
             product = query(c, 'EXEC meelano_sales_manager.prefactor_products')[0]
             self.assertEqual((2, 1, 1), product[3:6])
             self.assertEqual(Decimal('1.5000'), product[6]); self.assertEqual(Decimal('3.00'), product[7])
@@ -135,7 +139,7 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(1000, len(messages[0][6])); self.assertTrue(messages[0][7])
 
     def test_denied_roles_and_missing_bindings(self):
-        calls = ('check_access', 'list_prefactors', 'list_prefactors_before 3', 'find_prefactor 1', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
+        calls = ('check_access', 'list_prefactors', 'list_prefactors_before 3', 'find_prefactor 1', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers', 'recent_customer_requests',
                  'prefactor_products', 'recent_visits', 'visit_coordinates 61', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                  'recent_messages', 'prefactor_alert_counts')
         for login in ('synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
@@ -193,6 +197,8 @@ class ContractTests(unittest.TestCase):
         with connect('synth_manager', USER_PASSWORD) as c:
             with self.assertRaises(pytds.Error):
                 query(c, 'SELECT * FROM dbo.meelano_prefactors')
+            with self.assertRaises(pytds.Error):
+                query(c, 'SELECT * FROM dbo.meelano_customer_requests')
             with self.assertRaises(pytds.Error):
                 execute(c, 'UPDATE meelano_sales_manager.allowed_role SET enabled=1')
             with self.assertRaises(pytds.Error):

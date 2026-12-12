@@ -68,6 +68,10 @@ def prepare():
             for batch in re.split(r'^\s*GO\s*$', contract, flags=re.MULTILINE | re.IGNORECASE):
                 if batch.strip():
                     execute(c, batch)
+        if query(c, 'SELECT enabled FROM meelano_sales_manager.test_write_policy WHERE singleton_id=1') != [(False,)]:
+            raise AssertionError('Test-write policy did not default to disabled')
+        # Explicitly enable only for this isolated, synthetic SQL Server fixture.
+        execute(c, 'UPDATE meelano_sales_manager.test_write_policy SET enabled=1 WHERE singleton_id=1')
         execute(c, """
         INSERT dbo.Roles(id,name) VALUES (1,N'Administrator'),(2,N'Sales manager');
         INSERT dbo.sys_users(user_id,role_id,active,IsLocked) VALUES
@@ -177,6 +181,8 @@ class ContractTests(unittest.TestCase):
             with self.assertRaises(pytds.Error):
                 execute(c, 'UPDATE meelano_sales_manager.allowed_role SET enabled=1')
             with self.assertRaises(pytds.Error):
+                execute(c, 'UPDATE meelano_sales_manager.test_write_policy SET enabled=1')
+            with self.assertRaises(pytds.Error):
                 execute(c, "UPDATE dbo.meelano_prefactors SET status=N'approved' WHERE id=1")
 
     def test_invalid_item_identifier_fails(self):
@@ -255,6 +261,20 @@ class DecisionDraftTests(unittest.TestCase):
     def decide(self, connection, request, fingerprint, decision='approved', note=''):
         return query(connection, 'EXEC meelano_sales_manager.decide_prefactor_draft %s,%s,%s,%s,%s',
                      (str(request), 901, pytds.Binary(fingerprint), decision, note))
+
+    def test_disabled_test_write_policy_blocks_changes_but_keeps_status_check_available(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            fingerprint = self.review(manager); request = uuid.uuid4()
+            try:
+                execute(admin, 'UPDATE meelano_sales_manager.test_write_policy SET enabled=0 WHERE singleton_id=1')
+                with self.assertRaises(pytds.Error): self.decide(manager, request, fingerprint)
+                result = query(manager, 'EXEC meelano_sales_manager.check_decision_request_draft %s,%s,%s,%s,%s',
+                               (str(request), 901, pytds.Binary(fingerprint), 'approved', ''))
+                self.assertEqual([(False,)], result)
+                self.assertEqual('pending_approval', query(admin, 'SELECT status FROM dbo.meelano_prefactors WHERE id=901')[0][0])
+                self.assertEqual(0, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
+            finally:
+                execute(admin, 'UPDATE meelano_sales_manager.test_write_policy SET enabled=1 WHERE singleton_id=1')
 
     def test_approval_records_audit_and_retry_is_idempotent(self):
         with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:

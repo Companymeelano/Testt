@@ -29,6 +29,19 @@ CREATE TABLE meelano_sales_manager.decision_audit (
     recorded_at_utc datetime2 NOT NULL CONSTRAINT DF_msm_decision_audit_time DEFAULT SYSUTCDATETIME()
 );
 GO
+/* Additional opt-in for isolated test copies, NOT proof that a database is a backup.
+   A privileged DBA must explicitly enable it in a reviewed disposable environment.
+   The application login must never be able to modify this table. */
+IF OBJECT_ID(N'meelano_sales_manager.test_write_policy', N'U') IS NULL
+BEGIN
+    CREATE TABLE meelano_sales_manager.test_write_policy (
+        singleton_id tinyint NOT NULL CONSTRAINT PK_msm_test_write_policy PRIMARY KEY
+            CONSTRAINT CK_msm_test_write_singleton CHECK (singleton_id = 1),
+        enabled bit NOT NULL CONSTRAINT DF_msm_test_write_disabled DEFAULT (0)
+    );
+    INSERT meelano_sales_manager.test_write_policy(singleton_id, enabled) VALUES (1, 0);
+END;
+GO
 /* Internal helper; never grant EXECUTE directly. The caller owns the transaction. */
 CREATE OR ALTER PROCEDURE meelano_sales_manager.snapshot_prefactor_internal
     @prefactor_id bigint,
@@ -98,6 +111,9 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
         EXEC meelano_sales_manager.assert_access;
+        IF NOT EXISTS (SELECT 1 FROM meelano_sales_manager.test_write_policy WITH (HOLDLOCK)
+                       WHERE singleton_id = 1 AND enabled = 1)
+            THROW 51116, 'Experimental test writes are disabled.', 1;
         IF @request_id IS NULL OR @prefactor_id IS NULL OR @prefactor_id <= 0
            OR @reviewed_hash IS NULL OR DATALENGTH(@reviewed_hash) <> 32
             THROW 51107, 'Invalid decision request.', 1;

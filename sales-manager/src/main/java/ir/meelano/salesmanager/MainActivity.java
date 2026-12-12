@@ -27,13 +27,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Preview; server-authorized prefactor reads are experimental, approvals are disabled. */
+/** Preview; decision writes are experimental, debug-only and require separate server opt-in. */
 public final class MainActivity extends Activity {
     static final String PREFS_NAME = "sales_manager_connection";
     private static final int CREATE_SUMMARY_CSV = 4101;
     private static final int CREATE_REVIEW_CSV = 4102;
     private byte[] pendingExportCsv;
     private boolean exportInProgress;
+    private boolean decisionActionInProgress;
     private boolean dark;
     private int bg, surface, ink, muted, edge, accent, gold;
     private Typeface regular, bold;
@@ -289,7 +290,7 @@ public final class MainActivity extends Activity {
     private void orders() {
         LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "خواندن مشروط به مجوز سمت سرور");
         line(c, "دسترسی امن", "برای دریافت، قرارداد آزمایشی مدیر فروش باید توسط مسئول سرور نصب و به حساب SQL اختصاصی مجوز داده شود. هر صفحه حداکثر ۲۰۰ مورد دارد. صفحه‌های بعدی تصویر ثابت از کل داده‌ها نیستند و تغییرات هم‌زمان ممکن است بر نتیجه اثر بگذارند.");
-        line(c, "تأیید و ثبت فاکتور", "تأیید و اصلاح هنوز فعال نیست. ثبت فاکتور رسمی در خود آتیران انجام می‌شود. مرور کامل صرفاً آزمایشی و فقط‌خواندنی است و به قرارداد آزمایشی جداگانه نیاز دارد؛ آن را روی سرور عملیاتی نصب نکنید.");
+        line(c, "تصمیم پیش‌فاکتور", "ثبت تصمیم فقط در نسخه دیباگ و محیط آزمایشی با فعال‌سازی صریح مسئول سرور در دست توسعه است؛ روی دیتابیس عملیاتی استفاده نکنید. فاکتور رسمی همچنان دستی در آتیران ثبت می‌شود.");
         TextView status = text("دریافت داده هنوز انجام نشده است.", 11, muted, false);
         status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
         TextView load = text("دریافت فهرست پیش‌فاکتورها", 13, Color.WHITE, true);
@@ -306,6 +307,13 @@ public final class MainActivity extends Activity {
         TextView search = text("جست‌وجو با شماره", 13, accent, true);
         search.setGravity(Gravity.CENTER); search.setPadding(dp(12), dp(10), dp(12), dp(10)); search.setMinimumHeight(dp(48));
         search.setBackground(box(bg, 14, edge)); search.setClickable(true); search.setFocusable(true); c.addView(search);
+        if (isDebugPreview()) {
+            TextView recovery = text("بررسی درخواست تصمیم آزمایشی حل‌نشده", 12, accent, true);
+            recovery.setGravity(Gravity.CENTER); recovery.setPadding(dp(12), dp(10), dp(12), dp(10)); recovery.setMinimumHeight(dp(48));
+            recovery.setBackground(box(bg, 14, edge)); recovery.setClickable(true); recovery.setFocusable(true); c.addView(recovery);
+            int token = renderGeneration;
+            recovery.setOnClickListener(v -> showDecisionRecovery(token));
+        }
         LinearLayout results = column(); c.addView(results);
         int generation = renderGeneration;
         final long[] cursor = {0};
@@ -454,10 +462,17 @@ public final class MainActivity extends Activity {
                     });
                 }).show();
     }
-    /** Read-only diagnostic view of the complete reviewed snapshot; no decision can be submitted here. */
+    private boolean isDebugPreview() {
+        return (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+    private static boolean sameSqlProfile(SqlConnectionConfig.Profile a, SqlConnectionConfig.Profile b) {
+        return a != null && b != null && a.port == b.port && a.host.equals(b.host) && a.database.equals(b.database)
+                && a.user.equals(b.user) && a.password.equals(b.password);
+    }
+    /** Experimental review; the decision path exists only in debuggable builds. */
     private void showCompleteReview(long id, int generation) {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("مرور آزمایشی پیش‌فاکتور " + id)
-                .setMessage("در حال دریافت تصویر کامل...\nاین صفحه فقط‌خواندنی است و تصمیمی ثبت نمی‌کند.")
+                .setMessage("در حال دریافت تصویر کامل...")
                 .setPositiveButton("بستن", null).setNegativeButton("قبلی", null).setNeutralButton("بعدی", null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
@@ -465,19 +480,19 @@ public final class MainActivity extends Activity {
         android.content.Context app = getApplicationContext();
         dataWorker.execute(() -> {
             try {
-                ManagerDecisionRepository repo = new ManagerDecisionRepository(() -> {
-                    SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
-                    if (profile == null) throw new IllegalStateException("SQL profile not configured");
-                    return SqlConnectionConfig.connect(profile, null);
-                });
-                DecisionSnapshotParser.Snapshot snapshot = DecisionSnapshotParser.parse(repo.review(id));
+                SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                ManagerDecisionRepository repo = new ManagerDecisionRepository(() -> SqlConnectionConfig.connect(profile, null));
+                ManagerDecisionRepository.Review review = repo.review(id);
+                DecisionSnapshotParser.Snapshot snapshot = DecisionSnapshotParser.parse(review);
                 runOnUiThread(() -> {
                     if (!viewCurrent(generation) || !dialog.isShowing()) return;
                     final int[] pageIndex = {0};
+                    final boolean[] visited = new boolean[snapshot.items.size() + 1];
                     Runnable update = () -> {
-                        int index = pageIndex[0];
+                        int index = pageIndex[0]; visited[index] = true;
                         List<DecisionSnapshotParser.Field> fields = index == 0 ? snapshot.header : snapshot.items.get(index - 1);
-                        StringBuilder message = new StringBuilder("فقط‌خواندنی؛ ثبت تصمیم غیرفعال است.\n");
+                        StringBuilder message = new StringBuilder("تمام فیلدها را بررسی کنید؛ تصمیم فقط برای محیط آزمایشی است.\n");
                         message.append(index == 0 ? "سربرگ" : "قلم " + index + " از " + snapshot.items.size());
                         if (index == 0 && snapshot.items.isEmpty()) message.append(" • بدون قلم");
                         for (DecisionSnapshotParser.Field field : fields) {
@@ -486,16 +501,139 @@ public final class MainActivity extends Activity {
                         }
                         dialog.setMessage(message.toString());
                         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(index > 0);
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(index < snapshot.items.size());
+                        boolean last = index == snapshot.items.size();
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setText(last ? "تصمیم آزمایشی" : "بعدی");
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!last || DecisionUiPolicy.canStart(isDebugPreview(), visited));
                     };
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> { if (pageIndex[0] > 0) { pageIndex[0]--; update.run(); } });
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (pageIndex[0] < snapshot.items.size()) { pageIndex[0]++; update.run(); } });
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                        if (pageIndex[0] < snapshot.items.size()) { pageIndex[0]++; update.run(); return; }
+                        if (!DecisionUiPolicy.canStart(isDebugPreview(), visited)) return;
+                        dialog.dismiss(); confirmExperimentalDecision(review, profile, generation);
+                    });
                     update.run();
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
-                    if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage("مرور کامل دریافت نشد. این قابلیت آزمایشی به قرارداد و مجوز جداگانه در محیط آزمایشی نیاز دارد؛ اتصال و پیکربندی را با مسئول سرور بررسی کنید. هیچ تصمیمی ثبت نشده است.");
+                    if (viewCurrent(generation) && dialog.isShowing()) dialog.setMessage("مرور کامل دریافت نشد. این قابلیت به قرارداد و مجوز جداگانه در محیط آزمایشی نیاز دارد؛ هیچ تصمیمی ثبت نشده است.");
                 });
+            }
+        });
+    }
+    private void confirmExperimentalDecision(ManagerDecisionRepository.Review review, SqlConnectionConfig.Profile reviewedProfile, int generation) {
+        if (!isDebugPreview() || !viewCurrent(generation)) return;
+        new AlertDialog.Builder(this).setTitle("تأیید بررسی کامل")
+                .setMessage("آیا تمام ستون‌های سربرگ و همه اقلام را بررسی کرده‌اید و مطمئن هستید پایگاه انتخاب‌شده فقط یک کپی آزمایشیِ جداشده است؟ برنامه نمی‌تواند این موضوع را تشخیص دهد. این اقدام فاکتور رسمی ایجاد نمی‌کند.")
+                .setNegativeButton("انصراف", null)
+                .setPositiveButton("بله، ادامه آزمایشی", (d, which) -> chooseExperimentalDecision(review, reviewedProfile, generation)).show();
+    }
+    private void chooseExperimentalDecision(ManagerDecisionRepository.Review review, SqlConnectionConfig.Profile profile, int generation) {
+        if (!isDebugPreview() || !viewCurrent(generation)) return;
+        final String[] labels = {"تأیید آزمایشی", "رد آزمایشی", "درخواست اصلاح آزمایشی"};
+        final ManagerDecisionRepository.Decision[] values = {ManagerDecisionRepository.Decision.APPROVE,
+                ManagerDecisionRepository.Decision.REJECT, ManagerDecisionRepository.Decision.REVISION};
+        final int[] choice = {-1};
+        EditText reason = new EditText(this); reason.setHint("دلیل؛ برای رد و اصلاح الزامی است");
+        reason.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(700)});
+        AlertDialog form = new AlertDialog.Builder(this).setTitle("تصمیم فقط روی کپی آزمایشی")
+                .setSingleChoiceItems(labels, -1, (d, index) -> choice[0] = index).setView(reason)
+                .setNegativeButton("انصراف", null).setPositiveButton("ثبت تصمیم آزمایشی", null).create();
+        form.setOnShowListener(ignored -> form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (choice[0] < 0) { reason.setError("نوع تصمیم را انتخاب کنید."); return; }
+            final PendingDecision pending;
+            try {
+                pending = PendingDecision.fromReview(java.util.UUID.randomUUID(), review, values[choice[0]], reason.getText().toString(),
+                        profile.host, profile.port, profile.database, profile.user);
+            } catch (IllegalArgumentException invalid) { reason.setError("دلیل معتبر وارد کنید؛ برای رد و اصلاح الزامی است."); return; }
+            form.dismiss(); submitExperimentalDecision(pending, profile, generation);
+        }));
+        form.show();
+    }
+    private void submitExperimentalDecision(PendingDecision pending, SqlConnectionConfig.Profile reviewedProfile, int generation) {
+        if (!isDebugPreview() || !viewCurrent(generation)) return;
+        if (decisionActionInProgress) { Toast.makeText(this, "درخواست دیگری در حال بررسی است.", Toast.LENGTH_SHORT).show(); return; }
+        decisionActionInProgress = true;
+        Toast.makeText(this, "در حال ثبت درخواست آزمایشی...", Toast.LENGTH_SHORT).show();
+        android.content.Context app = getApplicationContext();
+        dataWorker.execute(() -> {
+            try {
+                SqlConnectionConfig.Profile currentProfile = SqlConnectionConfig.selected(app);
+                if (!sameSqlProfile(reviewedProfile, currentProfile)) throw new IllegalStateException("SQL profile changed");
+                DecisionCoordinatorFactory.create(app, currentProfile).begin(pending);
+                runOnUiThread(() -> { decisionActionInProgress = false; if (viewCurrent(generation)) {
+                    new AlertDialog.Builder(this).setTitle("تصمیم آزمایشی ثبت شد")
+                            .setMessage("تصمیم در سرور آزمایشی ثبت شد. هیچ فاکتور رسمی ساخته نشده است. برای تازه‌سازی فهرست دوباره دریافت کنید.")
+                            .setPositiveButton("باشه", null).show();
+                } });
+            } catch (Exception error) {
+                runOnUiThread(() -> { decisionActionInProgress = false; if (viewCurrent(generation)) {
+                    new AlertDialog.Builder(this).setTitle("نتیجه نامشخص یا ثبت‌نشده")
+                            .setMessage("نتیجه قطعی مشخص نیست. درخواست جدید نسازید؛ از گزینه بررسی درخواست حل‌نشده استفاده کنید. در صورت خطای تنظیمات یا نبود مجوز، ممکن است اصلاً درخواستی ثبت نشده باشد.")
+                            .setPositiveButton("باشه", null).show();
+                } });
+            }
+        });
+    }
+    private void showDecisionRecovery(int generation) {
+        if (!isDebugPreview() || !viewCurrent(generation)) return;
+        android.content.Context app = getApplicationContext();
+        dataWorker.execute(() -> {
+            try {
+                PendingDecision pending = new PendingDecisionStore(app).load();
+                runOnUiThread(() -> {
+                    if (!viewCurrent(generation)) return;
+                    if (pending == null) {
+                        new AlertDialog.Builder(this).setMessage("درخواست حل‌نشده‌ای در این دستگاه وجود ندارد.").setPositiveButton("بستن", null).show(); return;
+                    }
+                    String label = pending.decision == ManagerDecisionRepository.Decision.APPROVE ? "تأیید" :
+                            pending.decision == ManagerDecisionRepository.Decision.REJECT ? "رد" : "درخواست اصلاح";
+                    new AlertDialog.Builder(this).setTitle("درخواست آزمایشی حل‌نشده")
+                            .setMessage("پیش‌فاکتور: " + pending.prefactorId + "\nتصمیم: " + label + "\nدلیل: " + (pending.note.isEmpty() ? "—" : pending.note)
+                                    + "\nپایگاه: " + pending.database + "\nابتدا وضعیت را بررسی کنید. فقط همان درخواست روی همان پروفایل قابل ارسال مجدد است.")
+                            .setPositiveButton("بستن", null)
+                            .setNeutralButton("بررسی وضعیت", (d, w) -> runDecisionRecovery(pending, false, generation))
+                            .setNegativeButton("ارسال مجدد", (d, w) -> new AlertDialog.Builder(this)
+                                    .setMessage("همان درخواست قبلی با همان شناسه روی کپی آزمایشی ارسال شود؟ نتیجه بررسی‌نشده ممکن است قبلاً ثبت شده باشد.")
+                                    .setNegativeButton("انصراف", null).setPositiveButton("ارسال مجدد آزمایشی", (x, y) -> runDecisionRecovery(pending, true, generation)).show())
+                            .show();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> { if (viewCurrent(generation)) new AlertDialog.Builder(this)
+                        .setTitle("بازیابی ممکن نیست").setMessage("فایل درخواست یا کلید آن در دسترس نیست. هیچ درخواستی را حذف یا جایگزین نکنید و با مسئول فنی بررسی کنید.")
+                        .setPositiveButton("بستن", null).show(); });
+            }
+        });
+    }
+    private void runDecisionRecovery(PendingDecision displayed, boolean retry, int generation) {
+        if (!isDebugPreview() || !viewCurrent(generation)) return;
+        if (decisionActionInProgress) { Toast.makeText(this, "درخواست دیگری در حال بررسی است.", Toast.LENGTH_SHORT).show(); return; }
+        decisionActionInProgress = true;
+        Toast.makeText(this, "در حال بررسی درخواست آزمایشی...", Toast.LENGTH_SHORT).show();
+        android.content.Context app = getApplicationContext();
+        dataWorker.execute(() -> {
+            try {
+                SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                if (profile == null || !displayed.matchesTarget(profile.host, profile.port, profile.database, profile.user))
+                    throw new IllegalStateException("SQL target changed");
+                PendingDecision actual = new PendingDecisionStore(app).load();
+                if (actual == null || !actual.requestId.equals(displayed.requestId)) throw new IllegalStateException("Request changed");
+                DecisionRecoveryCoordinator coordinator = DecisionCoordinatorFactory.create(app, profile);
+                String result;
+                if (retry) { coordinator.retry(); result = "همان درخواست از سرور آزمایشی پاسخ موفق دریافت کرد؛ فاکتور رسمی ساخته نشده است."; }
+                else {
+                    DecisionRecoveryCoordinator.Reconciliation state = coordinator.reconcile();
+                    result = state == DecisionRecoveryCoordinator.Reconciliation.APPLIED_AND_REMOVED
+                            ? "ثبت درخواست قبلی تأیید شد؛ فاکتور رسمی ساخته نشده است."
+                            : state == DecisionRecoveryCoordinator.Reconciliation.NO_REQUEST
+                            ? "درخواست دیگر در دستگاه موجود نیست؛ برای اطمینان با مسئول سرور بررسی کنید."
+                            : "ثبت این درخواست در زمان بررسی پیدا نشد؛ این به معنی شکست قطعی نیست. درخواست همچنان نگهداری می‌شود.";
+                }
+                String message = result;
+                runOnUiThread(() -> { decisionActionInProgress = false; if (viewCurrent(generation)) new AlertDialog.Builder(this).setMessage(message).setPositiveButton("بستن", null).show(); });
+            } catch (Exception error) {
+                runOnUiThread(() -> { decisionActionInProgress = false; if (viewCurrent(generation)) new AlertDialog.Builder(this)
+                        .setMessage("نتیجه مشخص نشد؛ درخواست را جایگزین نکنید و پروفایل، مجوز و اتصال آزمایشی را بررسی کنید.")
+                        .setPositiveButton("بستن", null).show(); });
             }
         });
     }

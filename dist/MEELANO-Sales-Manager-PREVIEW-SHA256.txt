@@ -1,1 +1,1 @@
-48c789f29205e4064ed310f5bd079803dfc3f02db89e4371cde3b000520b23ae  dist/MEELANO-Sales-Manager-PREVIEW-debug.apk
+8af9058880ddcc0929b76cc6c16b703801be82f1a39ca5d8010eefe2c843d432  dist/MEELANO-Sales-Manager-PREVIEW-debug.apk

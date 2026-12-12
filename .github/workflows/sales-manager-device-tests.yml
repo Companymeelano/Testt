@@ -104,6 +104,12 @@ jobs:
           print(f'::notice::Android device tests passed: {count}, failures: {failures}, skipped: {skipped}')
           PYTHON
           ADB="$ANDROID_HOME/platform-tools/adb"
+          # connectedDebugAndroidTest can uninstall the test APK after completion.
+          APP_APK=$(find build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          TEST_APK=$(find build/outputs/apk/androidTest/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$APP_APK" && test -n "$TEST_APK"
+          "$ADB" install -r "$APP_APK"
+          "$ADB" install -r "$TEST_APK"
           TEST_RUNNER=ir.meelano.salesmanager.preview.debug.test/androidx.test.runner.AndroidJUnitRunner
           RESTART_TEST=ir.meelano.salesmanager.PendingDecisionRestartTest
           "$ADB" shell am force-stop ir.meelano.salesmanager.preview.debug

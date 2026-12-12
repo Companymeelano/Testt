@@ -45,6 +45,13 @@ public final class DecisionJdbcSmoke {
             throw new AssertionError("Invalid synthetic prefactor page");
         if (pages.findById(902) == null || pages.findById(902).id != 902 || pages.findById(900000) != null)
             throw new AssertionError("Invalid synthetic exact prefactor lookup");
+        ManagerVisitLocationRepository locations = new ManagerVisitLocationRepository(() -> {
+            Properties p = new Properties(); p.setProperty("user", "synth_manager"); p.setProperty("password", password);
+            return DriverManager.getConnection("jdbc:jtds:sqlserver://127.0.0.1:1433/arena_sales_synthetic;loginTimeout=5;socketTimeout=30;", p);
+        });
+        ManagerVisitLocationRepository.Coordinates point = locations.get(61);
+        if (point == null || Math.abs(point.latitude - 35.7) > 0.0001 || Math.abs(point.longitude - 51.4) > 0.0001
+                || locations.get(999999) != null) throw new AssertionError("Invalid synthetic visit location");
         ManagerDecisionRepository.Review review = repo.review(902);
         if (!review.headerXml.contains("customer") || !review.itemsXml.contains("item") || review.hashCopy().length != 32)
             throw new AssertionError("Review did not include synthetic header and items");

@@ -93,7 +93,7 @@ def prepare():
         INSERT dbo.masir VALUES(31,N'route');
         INSERT dbo.MasirDay VALUES(41,'1405/08/01',11,31,1,2,3);
         INSERT dbo.vis_goals VALUES(51,11,1,100.50,2.500,1,NULL,NULL,NULL,0,0,0,0,NULL,0);
-        INSERT dbo.meelano_visit_results VALUES(61,N'visitor',N'customer',N'visited',SYSDATETIME());
+        INSERT dbo.meelano_visit_results VALUES(61,N'visitor',N'customer',N'visited',SYSDATETIME(),35.7,51.4);
         INSERT dbo.meelano_day_reports VALUES(71,N'visitor',N'11',REPLICATE(CAST(N'X' AS nvarchar(max)),1001),SYSDATETIME());
         INSERT dbo.meelano_chat_messages VALUES
           (81,N'visitor',N'Visitor',N'text',N'visible',SYSDATETIME(),0,0,NULL),
@@ -103,7 +103,7 @@ def prepare():
         CREATE ROLE synthetic_app;
         """)
         procedures = ('check_access', 'list_prefactors', 'list_prefactors_before', 'find_prefactor', 'prefactor_items', 'list_visitors', 'prefactor_summary', 'list_customers',
-                      'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
+                      'prefactor_products', 'recent_visits', 'visit_coordinates', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                       'recent_messages', 'prefactor_alert_counts', 'review_prefactor_draft', 'decide_prefactor_draft', 'check_decision_request_draft')
         for proc in procedures:
             execute(c, 'GRANT EXECUTE ON OBJECT::meelano_sales_manager.[' + proc + '] TO synthetic_app')
@@ -136,7 +136,7 @@ class ContractTests(unittest.TestCase):
 
     def test_denied_roles_and_missing_bindings(self):
         calls = ('check_access', 'list_prefactors', 'list_prefactors_before 3', 'find_prefactor 1', 'prefactor_items 1', 'list_visitors', 'prefactor_summary', 'list_customers',
-                 'prefactor_products', 'recent_visits', 'visitor_goals', 'route_assignments', 'recent_day_reports',
+                 'prefactor_products', 'recent_visits', 'visit_coordinates 61', 'visitor_goals', 'route_assignments', 'recent_day_reports',
                  'recent_messages', 'prefactor_alert_counts')
         for login in ('synth_admin', 'synth_locked', 'synth_inactive', 'synth_unbound', 'synth_null'):
             for call in calls:
@@ -144,6 +144,21 @@ class ContractTests(unittest.TestCase):
                 with self.subTest(login=login, call=call), connect(login, USER_PASSWORD) as c:
                     with self.assertRaises(pytds.Error):
                         query(c, 'EXEC meelano_sales_manager.' + call)
+
+    def test_single_visit_coordinates_are_authorized_and_not_bulk(self):
+        with connect('synth_manager', USER_PASSWORD) as manager, connect('sa', SA_PASSWORD) as admin:
+            coords = query(manager, 'EXEC meelano_sales_manager.visit_coordinates %s', (61,))
+            self.assertEqual(1, len(coords)); self.assertEqual(61, coords[0][0])
+            self.assertAlmostEqual(35.7, coords[0][1]); self.assertAlmostEqual(51.4, coords[0][2])
+            self.assertEqual([], query(manager, 'EXEC meelano_sales_manager.visit_coordinates %s', (999999,)))
+            for invalid in (0, -1, None):
+                with self.assertRaises(pytds.Error): query(manager, 'EXEC meelano_sales_manager.visit_coordinates %s', (invalid,))
+            with self.assertRaises(pytds.Error): query(manager, 'SELECT lat,lng FROM dbo.meelano_visit_results')
+            try:
+                execute(admin, 'UPDATE dbo.meelano_visit_results SET lat=NULL WHERE id=61')
+                self.assertIsNone(query(manager, 'EXEC meelano_sales_manager.visit_coordinates 61')[0][1])
+            finally:
+                execute(admin, 'UPDATE dbo.meelano_visit_results SET lat=35.7 WHERE id=61')
 
     def test_exact_prefactor_lookup(self):
         with connect('synth_manager', USER_PASSWORD) as manager:

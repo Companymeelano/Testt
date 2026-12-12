@@ -700,7 +700,7 @@ public final class MainActivity extends Activity {
             });
         });
         LinearLayout route = card("برنامه بازدید و مسیر", R.drawable.sales_route, "پیگیری میدانی با مجوز مربوط");
-        line(route, "نتایج بازدید", "فهرست آزمایشی حداکثر ۲۰۰ مورد آخر؛ نیازمند نصب قرارداد و مجوز اختصاصی سمت سرور است. موقعیت، یادداشت و ردیابی دریافت نمی‌شود.");
+        line(route, "نتایج بازدید", "حداکثر ۲۰۰ مورد آخر. محل ذخیره‌شده هر بازدید به درخواست شما و با مجوز جداگانه دریافت می‌شود؛ موقعیت زنده یا ردیابی نیست و صحت مختصات تضمین نمی‌شود.");
         TextView visitStatus = text("هنوز فهرستی دریافت نشده است.", 11, muted, false); visitStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); route.addView(visitStatus);
         TextView loadVisits = text("دریافت نتایج بازدید", 13, Color.WHITE, true); loadVisits.setGravity(Gravity.CENTER); loadVisits.setPadding(dp(12), dp(10), dp(12), dp(10)); loadVisits.setMinimumHeight(dp(48));
         loadVisits.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadVisits.setClickable(true); loadVisits.setFocusable(true);
@@ -748,13 +748,58 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation, 2)) return;
                         loadVisits.setEnabled(true); visitStatus.setText(rows.isEmpty() ? "بازدیدی یافت نشد." : "تعداد دریافتی: " + rows.size() + " • حداکثر ۲۰۰ مورد آخر بر اساس شناسه");
-                        for (ManagerVisitsRepository.Visit row : rows) line(visitResults, "مشتری: " + display(row.customer),
-                                "ویزیتور: " + display(row.visitor) + " • نتیجه: " + display(row.result) + "\nتاریخ ثبت: " + display(row.createdAt));
+                        for (ManagerVisitsRepository.Visit row : rows) visitLocationRow(visitResults, row, generation);
                     });
                 } catch (Exception error) {
                     runOnUiThread(() -> { if (viewCurrent(generation, 2)) { loadVisits.setEnabled(true); visitStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
                 }
             });
+        });
+    }
+    private void visitLocationRow(LinearLayout results, ManagerVisitsRepository.Visit row, int generation) {
+        TextView item = text("مشتری: " + display(row.customer) + "\nویزیتور: " + display(row.visitor)
+                + " • نتیجه: " + display(row.result) + "\nتاریخ ثبت: " + display(row.createdAt) + "\nبررسی محل ثبت‌شده  ‹", 12, ink, false);
+        item.setPadding(dp(12), dp(10), dp(12), dp(10)); item.setMinimumHeight(dp(52)); item.setBackground(box(bg, 14, edge));
+        item.setClickable(true); item.setFocusable(true); item.setOnClickListener(v -> showVisitLocation(row.id, generation));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(8), 0, 0); results.addView(item, lp);
+    }
+    private void showVisitLocation(long id, int generation) {
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("محل ثبت‌شده بازدید " + id)
+                .setMessage("در حال دریافت مختصات ذخیره‌شده...")
+                .setPositiveButton("بستن", null).setNeutralButton("بازکردن نقشه", null).create();
+        dialog.show(); dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+        android.content.Context app = getApplicationContext();
+        dataWorker.execute(() -> {
+            try {
+                ManagerVisitLocationRepository repo = new ManagerVisitLocationRepository(() -> {
+                    SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
+                    if (profile == null) throw new IllegalStateException("SQL profile not configured");
+                    return SqlConnectionConfig.connect(profile, null);
+                });
+                ManagerVisitLocationRepository.Coordinates coordinates = repo.get(id);
+                runOnUiThread(() -> {
+                    if (!viewCurrent(generation, 2) || !dialog.isShowing()) return;
+                    if (coordinates == null) { dialog.setMessage("بازدید پیدا نشد یا مختصات کامل ذخیره نشده است."); return; }
+                    String lat = Double.toString(coordinates.latitude), lng = Double.toString(coordinates.longitude);
+                    dialog.setMessage("عرض: " + lat + "\nطول: " + lng
+                            + "\nاین مختصات قبلاً ثبت شده‌اند؛ موقعیت زنده نیستند و دقت یا صحت آن‌ها تأیید نشده است.");
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> new AlertDialog.Builder(this)
+                            .setTitle("باز کردن برنامه نقشه")
+                            .setMessage("مختصات این بازدید به برنامه نقشه انتخابی فرستاده می‌شود و آن برنامه ممکن است آن‌ها را به سرویس دیگری ارسال کند. ادامه می‌دهید؟")
+                            .setNegativeButton("انصراف", null).setPositiveButton("باز کردن نقشه", (d, w) -> {
+                                try {
+                                    Uri uri = Uri.parse("geo:" + lat + "," + lng + "?q=" + lat + "," + lng);
+                                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                                } catch (Exception unavailable) {
+                                    Toast.makeText(this, "برنامه نقشه قابل استفاده پیدا نشد.", Toast.LENGTH_LONG).show();
+                                }
+                            }).show());
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> { if (viewCurrent(generation, 2) && dialog.isShowing())
+                    dialog.setMessage("محل دریافت نشد؛ اتصال، مجوز مستقل موقعیت و اعتبار مختصات را با مسئول سرور بررسی کنید."); });
+            }
         });
     }
     private void reports() {

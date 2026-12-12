@@ -11,7 +11,7 @@ def schema():
         'masir': ['rdf_masir', 'name'],
         'vis_goals': ['rdf', 'vis_rdf', 'baze_rdf', 'mab', 'ted', 'Active', 'CustomerGroupRdf', 'KalaGroupRdf', 'InventoryID', 'ProvinceID', 'CityID', 'RegionID', 'PathID', 'SysID', 'QuarterID'],
         'CUSTOMERS': ['SHMO', 'MONAME', 'code', 'active'],
-        'meelano_visit_results': ['id', 'visitor_username', 'customer_name', 'result', 'created_at'],
+        'meelano_visit_results': ['id', 'visitor_username', 'customer_name', 'result', 'created_at', 'lat', 'lng'],
         'meelano_day_reports': ['id', 'visitor_username', 'visitor_id', 'report_text', 'created_at'],
         'meelano_chat_messages': ['id', 'sender', 'display_name', 'kind', 'body', 'created_at', 'pinned', 'deleted', 'scheduled_at'],
         'sys_users': ['user_id', 'role_id', 'active', 'IsLocked'],
@@ -47,6 +47,10 @@ class ReferenceSchemaTests(unittest.TestCase):
 
     def test_missing_visit_result_is_not_accepted(self):
         self.assertIn('meelano_visit_results.result: column not found', check(schema().replace('[result] [int]', '[old_result] [int]')))
+
+    def test_missing_visit_coordinates_are_not_accepted(self):
+        self.assertIn('meelano_visit_results.lat: column not found', check(schema().replace('[lat] [int]', '[old_lat] [int]')))
+        self.assertIn('meelano_visit_results.lng: column not found', check(schema().replace('[lng] [int]', '[old_lng] [int]')))
 
     def test_missing_goal_scope_is_not_accepted(self):
         self.assertIn('vis_goals.PathID: column not found', check(schema().replace('[PathID] [int]', '[old_path] [int]')))

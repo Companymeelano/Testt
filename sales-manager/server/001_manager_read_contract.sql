@@ -202,6 +202,17 @@ END;
 GO
 /* No automatic GRANT; review and test before deployment. */
 
+/* Explicitly requested historic coordinate for one visit. No notes, bulk tracking, or GRANT. */
+CREATE OR ALTER PROCEDURE meelano_sales_manager.visit_coordinates @visit_id bigint
+WITH EXECUTE AS OWNER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    EXEC meelano_sales_manager.assert_access;
+    IF @visit_id IS NULL OR @visit_id <= 0 THROW 51006, 'Invalid visit id.', 1;
+    SELECT id, lat, lng FROM dbo.meelano_visit_results WHERE id = @visit_id;
+END;
+GO
 /* Individual raw goal definitions only: no inferred period, scope or achievement. */
 CREATE OR ALTER PROCEDURE meelano_sales_manager.visitor_goals
 WITH EXECUTE AS OWNER

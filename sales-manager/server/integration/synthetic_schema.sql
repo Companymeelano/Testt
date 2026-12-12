@@ -8,6 +8,6 @@ CREATE TABLE dbo.vis_goals(rdf int NOT NULL PRIMARY KEY, vis_rdf int, baze_rdf i
 CREATE TABLE dbo.MasirDay(ID int NOT NULL PRIMARY KEY, Date_ varchar(10), VisRdf int, MasirRdf int, CityRdf int, RegionRdf int, QuarterID int);
 CREATE TABLE dbo.masir(rdf_masir int NOT NULL PRIMARY KEY, name nvarchar(70));
 CREATE TABLE dbo.CUSTOMERS(SHMO int NOT NULL PRIMARY KEY, MONAME nvarchar(500), code nvarchar(250), active char(1));
-CREATE TABLE dbo.meelano_visit_results(id bigint NOT NULL PRIMARY KEY, visitor_username nvarchar(160), customer_name nvarchar(250), result nvarchar(120), created_at datetime2);
+CREATE TABLE dbo.meelano_visit_results(id bigint NOT NULL PRIMARY KEY, visitor_username nvarchar(160), customer_name nvarchar(250), result nvarchar(120), created_at datetime2, lat float NULL, lng float NULL);
 CREATE TABLE dbo.meelano_day_reports(id bigint NOT NULL PRIMARY KEY, visitor_username nvarchar(160), visitor_id nvarchar(80), report_text nvarchar(max), created_at datetime2);
 CREATE TABLE dbo.meelano_chat_messages(id bigint NOT NULL PRIMARY KEY, sender nvarchar(120), display_name nvarchar(220), kind nvarchar(30), body nvarchar(max), created_at datetime2, pinned bit, deleted bit, scheduled_at datetime2);

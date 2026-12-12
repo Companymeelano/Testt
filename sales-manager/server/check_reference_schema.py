@@ -13,7 +13,7 @@ REQUIRED = {
     'masir': {'rdf_masir', 'name'},
     'vis_goals': {'rdf', 'vis_rdf', 'baze_rdf', 'mab', 'ted', 'Active', 'CustomerGroupRdf', 'KalaGroupRdf', 'InventoryID', 'ProvinceID', 'CityID', 'RegionID', 'PathID', 'SysID', 'QuarterID'},
     'CUSTOMERS': {'SHMO', 'MONAME', 'code', 'active'},
-    'meelano_visit_results': {'id', 'visitor_username', 'customer_name', 'result', 'created_at'},
+    'meelano_visit_results': {'id', 'visitor_username', 'customer_name', 'result', 'created_at', 'lat', 'lng'},
     'meelano_day_reports': {'id', 'visitor_username', 'visitor_id', 'report_text', 'created_at'},
     'meelano_chat_messages': {'id', 'sender', 'display_name', 'kind', 'body', 'created_at', 'pinned', 'deleted', 'scheduled_at'},
     'sys_users': {'user_id', 'role_id', 'active', 'IsLocked'},

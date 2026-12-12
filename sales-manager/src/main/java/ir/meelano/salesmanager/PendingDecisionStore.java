@@ -13,7 +13,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
 /** Experimental single-entry journal. Not wired to UI, retry, or production. */
-final class PendingDecisionStore {
+final class PendingDecisionStore implements DecisionRecoveryCoordinator.Store {
     private static final Object LOCK = new Object();
     private static final String KEY = "sales_pending_decision_v1";
     private final AtomicFile file;
@@ -21,7 +21,7 @@ final class PendingDecisionStore {
         file = new AtomicFile(new File(context.getApplicationContext().getFilesDir(), "pending_decision_v1.bin"));
     }
     /** Persist before attempting a write; never silently overwrite an unresolved request. */
-    void create(PendingDecision pending) throws Exception {
+    @Override public void create(PendingDecision pending) throws Exception {
         synchronized (LOCK) {
             if (readBytes() != null) throw new IllegalStateException("Unresolved decision exists");
             byte[] encoded = PendingDecisionCodec.seal(pending, key(true));
@@ -32,14 +32,14 @@ final class PendingDecisionStore {
         }
     }
     /** Null only when no journal exists. Corruption or key loss is an error, never absence. */
-    PendingDecision load() throws Exception {
+    @Override public PendingDecision load() throws Exception {
         synchronized (LOCK) {
             byte[] encoded = readBytes();
             return encoded == null ? null : PendingDecisionCodec.open(encoded, key(false));
         }
     }
     /** Caller must establish a safe resolution first; this method does not determine outcome. */
-    void removeResolved(UUID expected) throws Exception {
+    @Override public void removeResolved(UUID expected) throws Exception {
         synchronized (LOCK) {
             PendingDecision current = load();
             if (current == null || expected == null || !expected.equals(current.requestId))

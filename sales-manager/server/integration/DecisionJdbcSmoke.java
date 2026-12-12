@@ -7,6 +7,22 @@ import java.util.UUID;
 
 /** Synthetic-only test against a temporary local SQL Server; never use real credentials. */
 public final class DecisionJdbcSmoke {
+    private static final class MemoryStore implements DecisionRecoveryCoordinator.Store {
+        byte[] encrypted; final javax.crypto.SecretKey key;
+        MemoryStore(javax.crypto.SecretKey key) { this.key = key; }
+        @Override public void create(PendingDecision request) throws Exception {
+            if (encrypted != null) throw new IllegalStateException("Existing request");
+            encrypted = PendingDecisionCodec.seal(request, key);
+        }
+        @Override public PendingDecision load() throws Exception {
+            return encrypted == null ? null : PendingDecisionCodec.open(encrypted, key);
+        }
+        @Override public void removeResolved(UUID id) throws Exception {
+            PendingDecision found = load();
+            if (found == null || !found.requestId.equals(id)) throw new IllegalStateException("Wrong request");
+            encrypted = null;
+        }
+    }
     public static void main(String[] args) throws Exception {
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
         final String password = System.getenv("SYNTHETIC_SQL_PASSWORD");
@@ -43,8 +59,28 @@ public final class DecisionJdbcSmoke {
         if (repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه")
                 != ManagerDecisionRepository.RequestStatus.NOT_FOUND_AT_CHECK)
             throw new AssertionError("Unknown request marked applied");
-        if (repo.submit(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه"))
-            throw new AssertionError("First decision was incorrectly marked repeated");
+        javax.crypto.KeyGenerator keys = javax.crypto.KeyGenerator.getInstance("AES"); keys.init(256);
+        javax.crypto.SecretKey key = keys.generateKey();
+        PendingDecision pending = PendingDecision.fromReview(request, review, ManagerDecisionRepository.Decision.REVISION,
+                "اصلاح نمونه", "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager");
+        MemoryStore journal = new MemoryStore(key);
+        DecisionRecoveryCoordinator.Gateway uncertain = new DecisionRecoveryCoordinator.Gateway() {
+            @Override public void submit(PendingDecision p) throws Exception {
+                if (repo.submitPending(p, "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager"))
+                    throw new AssertionError("First decision marked repeated");
+                throw new java.io.IOException("Simulated lost response after commit");
+            }
+            @Override public ManagerDecisionRepository.RequestStatus check(PendingDecision p) throws Exception {
+                return repo.checkPending(p, "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager");
+            }
+        };
+        DecisionRecoveryCoordinator coordinator = new DecisionRecoveryCoordinator(journal, uncertain,
+                "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager");
+        try { coordinator.begin(pending); throw new AssertionError("Lost response was not simulated"); }
+        catch (java.io.IOException expected) { /* committed response is ambiguous */ }
+        if (journal.load() == null) throw new AssertionError("Ambiguous request lost from journal");
+        if (coordinator.reconcile() != DecisionRecoveryCoordinator.Reconciliation.APPLIED_AND_REMOVED || journal.load() != null)
+            throw new AssertionError("Committed request was not reconciled");
         if (repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "اصلاح نمونه")
                 != ManagerDecisionRepository.RequestStatus.APPLIED)
             throw new AssertionError("Committed request not recovered");
@@ -52,10 +88,6 @@ public final class DecisionJdbcSmoke {
             repo.checkRequest(request, review, ManagerDecisionRepository.Decision.REVISION, "تغییر متفاوت");
             throw new AssertionError("Mismatched payload accepted");
         } catch (java.sql.SQLException expected) { /* collision is rejected */ }
-        javax.crypto.KeyGenerator keys = javax.crypto.KeyGenerator.getInstance("AES"); keys.init(256);
-        javax.crypto.SecretKey key = keys.generateKey();
-        PendingDecision pending = PendingDecision.fromReview(request, review, ManagerDecisionRepository.Decision.REVISION,
-                "اصلاح نمونه", "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager");
         PendingDecision restored = PendingDecisionCodec.open(PendingDecisionCodec.seal(pending, key), key);
         if (repo.checkPending(restored, "127.0.0.1", 1433, "arena_sales_synthetic", "synth_manager")
                 != ManagerDecisionRepository.RequestStatus.APPLIED)

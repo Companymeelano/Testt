@@ -4,6 +4,8 @@ on:
     branches: ['arena/da395aa9-testt']
     paths:
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/PendingDecision*.java'
+      - 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionRecoveryCoordinator.java'
+      - 'sales-manager/src/main/java/ir/meelano/salesmanager/DecisionCoordinatorFactory.java'
       - 'sales-manager/src/main/java/ir/meelano/salesmanager/ManagerDecisionRepository.java'
       - 'sales-manager/src/androidTest/**'
       - 'sales-manager/build.gradle'

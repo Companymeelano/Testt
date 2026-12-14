@@ -262,8 +262,8 @@ public final class MainActivity extends Activity {
         if (count == 0) { TextView empty = text("بخشی پیدا نشد؛ عبارت دیگری را امتحان کنید.", 12, muted, false); empty.setPadding(dp(8), dp(18), dp(8), dp(18)); results.addView(empty); }
     }
     private void orders() {
-        LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "خواندن مشروط به مجوز سمت سرور");
-        line(c, "دسترسی امن", "برای دریافت، قرارداد آزمایشی مدیر فروش باید توسط مسئول سرور نصب و به حساب SQL اختصاصی مجوز داده شود. هر صفحه حداکثر ۲۰۰ مورد دارد. صفحه‌های بعدی تصویر ثابت از کل داده‌ها نیستند و تغییرات هم‌زمان ممکن است بر نتیجه اثر بگذارند.");
+        LinearLayout c = card("پیش‌فاکتورهای ارسالی", R.drawable.luxe_orders, "دریافت مستقیم و فقط‌خواندنی");
+        line(c, "فهرست مستقیم", "برای خواندن، حساب SQL باید مجوز مشاهده جدول‌های پیش‌فاکتور و اقلام را داشته باشد. هر صفحه حداکثر ۲۰۰ مورد دارد و صفحه‌های بعدی تصویر ثابت از کل داده‌ها نیستند. نقش مدیر فروش در برنامه احراز نمی‌شود.");
         line(c, "تصمیم پیش‌فاکتور", "ثبت تصمیم فقط در نسخه دیباگ و محیط آزمایشی با فعال‌سازی صریح مسئول سرور در دست توسعه است؛ روی دیتابیس عملیاتی استفاده نکنید. فاکتور رسمی همچنان دستی در آتیران ثبت می‌شود.");
         TextView status = text("دریافت داده هنوز انجام نشده است.", 11, muted, false);
         status.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(status);
@@ -295,7 +295,7 @@ public final class MainActivity extends Activity {
         java.util.function.Consumer<Boolean> fetch = before -> {
             long requestedCursor = before ? cursor[0] : 0;
             load.setEnabled(false); older.setEnabled(false); search.setEnabled(false); idInput.setEnabled(false);
-            status.setText("در حال بررسی مجوز و دریافت صفحه...");
+            status.setText("در حال دریافت صفحه از دیتابیس...");
             dataWorker.execute(() -> {
                 try {
                     List<ManagerPrefactorsRepository.Prefactor> rows = before
@@ -319,7 +319,7 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation)) return;
                         load.setEnabled(true); search.setEnabled(true); idInput.setEnabled(true); older.setEnabled(mayHaveOlder[0]);
-                        status.setText("دریافت صفحه انجام نشد؛ اتصال، نصب رویه و مجوز سرور را بررسی کنید. صفحه قبلی تغییر نکرده است.");
+                        status.setText("دریافت صفحه انجام نشد؛ اتصال، جدول‌های پیش‌فاکتور و مجوز خواندن حساب SQL را بررسی کنید. صفحه قبلی تغییر نکرده است.");
                     });
                 }
             });
@@ -331,7 +331,7 @@ public final class MainActivity extends Activity {
             try { id = PrefactorIdInput.parse(idInput.getText().toString()); }
             catch (IllegalArgumentException invalid) { status.setText("شماره معتبر و مثبت پیش‌فاکتور را وارد کنید."); return; }
             search.setEnabled(false); idInput.setEnabled(false); load.setEnabled(false); older.setEnabled(false);
-            status.setText("در حال جست‌وجو و بررسی مجوز...");
+            status.setText("در حال جست‌وجو در دیتابیس...");
             dataWorker.execute(() -> {
                 try {
                     ManagerPrefactorsRepository.Prefactor found = prefactors().findById(id);
@@ -346,11 +346,12 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (!viewCurrent(generation)) return;
                         search.setEnabled(true); idInput.setEnabled(true); load.setEnabled(true); older.setEnabled(mayHaveOlder[0]);
-                        status.setText("جست‌وجو انجام نشد؛ اتصال، رویه آزمایشی و مجوز سرور را بررسی کنید. نتیجه قبلی تغییر نکرده است.");
+                        status.setText("جست‌وجو انجام نشد؛ اتصال، جدول‌ها و مجوز خواندن حساب SQL را بررسی کنید. نتیجه قبلی تغییر نکرده است.");
                     });
                 }
             });
         });
+        if (SqlConnectionConfig.selected(this) != null) fetch.accept(false);
     }
 
     private boolean viewCurrent(int generation) { return viewCurrent(generation, 1); }
@@ -870,6 +871,7 @@ public final class MainActivity extends Activity {
                 }
             });
         });
+        if (SqlConnectionConfig.selected(this) != null) loadCustomers.performClick();
         line(customers, "درخواست‌های مشتری ویزیتورها", "حداکثر ۲۰۰ درخواست آخر؛ فقط خواندنی و بدون اطلاعات تماس یا یادداشت. وضعیت خام است؛ درخواست به معنای مشتری تأییدشده یا فرصت فروش قطعی نیست.");
         TextView requestStatus = text("هنوز درخواستی دریافت نشده است.", 11, muted, false); requestStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); customers.addView(requestStatus);
         TextView loadRequests = text("دریافت درخواست‌های مشتری", 13, Color.WHITE, true); loadRequests.setGravity(Gravity.CENTER); loadRequests.setPadding(dp(12), dp(10), dp(12), dp(10)); loadRequests.setMinimumHeight(dp(48));

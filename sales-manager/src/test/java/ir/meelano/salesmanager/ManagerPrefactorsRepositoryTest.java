@@ -2,7 +2,7 @@ package ir.meelano.salesmanager;
 
 import org.junit.Test;
 import java.lang.reflect.Proxy;
-import java.sql.CallableStatement;
+import java.sql.PreparedStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -15,30 +15,31 @@ public class ManagerPrefactorsRepositoryTest {
     private static <T> T proxy(Class<T> type, java.lang.reflect.InvocationHandler h) {
         return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, h);
     }
-    @Test public void callsOnlyContractAndClosesResources() throws Exception {
+    @Test public void directReadQueriesCloseResources() throws Exception {
         List<String> events = new ArrayList<>();
         ResultSet rows = proxy(ResultSet.class, (p, m, a) -> {
             if (m.getName().equals("next")) return false;
             if (m.getName().equals("close")) { events.add("rows closed"); return null; }
             throw new AssertionError(m.getName());
         });
-        CallableStatement statement = proxy(CallableStatement.class, (p, m, a) -> {
+        PreparedStatement statement = proxy(PreparedStatement.class, (p, m, a) -> {
+            if (m.getName().equals("setQueryTimeout")) { assertEquals(15, a[0]); return null; }
             if (m.getName().equals("executeQuery")) return rows;
             if (m.getName().equals("setLong")) { events.add("id=" + a[1]); return null; }
             if (m.getName().equals("close")) { events.add("statement closed"); return null; }
             throw new AssertionError(m.getName());
         });
         Connection connection = proxy(Connection.class, (p, m, a) -> {
-            if (m.getName().equals("prepareCall")) { events.add((String) a[0]); return statement; }
+            if (m.getName().equals("prepareStatement")) { events.add((String) a[0]); return statement; }
             if (m.getName().equals("close")) { events.add("connection closed"); return null; }
             throw new AssertionError(m.getName());
         });
         ManagerPrefactorsRepository repo = new ManagerPrefactorsRepository(() -> connection);
         assertTrue(repo.list().isEmpty());
-        assertEquals("{call meelano_sales_manager.list_prefactors}", events.get(0));
+        assertEquals(ManagerPrefactorsRepository.LIST_SQL, events.get(0));
         assertEquals("rows closed", events.get(1)); assertEquals("statement closed", events.get(2)); assertEquals("connection closed", events.get(3));
         events.clear(); assertTrue(repo.items(42).isEmpty());
-        assertEquals("{call meelano_sales_manager.prefactor_items(?)}", events.get(0)); assertEquals("id=42", events.get(1));
+        assertEquals(ManagerPrefactorsRepository.ITEMS_SQL, events.get(0)); assertEquals("id=42", events.get(1));
     }
     @Test public void errorsAreNotSwallowedAndInvalidIdsDoNotConnect() throws Exception {
         ManagerPrefactorsRepository repo = new ManagerPrefactorsRepository(() -> { throw new SQLException("access denied"); });
@@ -57,8 +58,9 @@ public class ManagerPrefactorsRepositoryTest {
                 default: throw new AssertionError(m.getName());
             }
         });
-        CallableStatement statement = proxy(CallableStatement.class, (p, m, a) -> {
+        PreparedStatement statement = proxy(PreparedStatement.class, (p, m, a) -> {
             switch (m.getName()) {
+                case "setQueryTimeout": assertEquals(15, a[0]); return null;
                 case "executeQuery": return rows;
                 case "setLong": events.add("cursor=" + a[1]); return null;
                 case "close": return null;
@@ -66,7 +68,7 @@ public class ManagerPrefactorsRepositoryTest {
             }
         });
         Connection connection = proxy(Connection.class, (p, m, a) -> {
-            if (m.getName().equals("prepareCall")) { events.add((String)a[0]); return statement; }
+            if (m.getName().equals("prepareStatement")) { events.add((String)a[0]); return statement; }
             if (m.getName().equals("close")) return null;
             throw new AssertionError(m.getName());
         });
@@ -76,7 +78,7 @@ public class ManagerPrefactorsRepositoryTest {
         List<String> events = new ArrayList<>();
         List<ManagerPrefactorsRepository.Prefactor> rows = pages(new long[]{19, 12, 1}, events).listBefore(20);
         assertEquals(3, rows.size()); assertEquals(19, rows.get(0).id); assertEquals(1, rows.get(2).id);
-        assertEquals("{call meelano_sales_manager.list_prefactors_before(?)}", events.get(0));
+        assertEquals(ManagerPrefactorsRepository.BEFORE_SQL, events.get(0));
         assertEquals("cursor=20", events.get(1));
         assertThrows(UnsupportedOperationException.class, () -> rows.clear());
     }
@@ -90,7 +92,7 @@ public class ManagerPrefactorsRepositoryTest {
     @Test public void exactLookupDoesNotConfuseDenialOrMalformedResultWithNoMatch() throws Exception {
         List<String> events = new ArrayList<>();
         assertNull(pages(new long[]{}, events).findById(5));
-        assertEquals("{call meelano_sales_manager.find_prefactor(?)}", events.get(0));
+        assertEquals(ManagerPrefactorsRepository.FIND_SQL, events.get(0));
         assertEquals("cursor=5", events.get(1));
         assertEquals(5, pages(new long[]{5}, new ArrayList<>()).findById(5).id);
         assertThrows(SQLException.class, () -> pages(new long[]{4}, new ArrayList<>()).findById(5));

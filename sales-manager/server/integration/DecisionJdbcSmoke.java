@@ -40,6 +40,9 @@ public final class DecisionJdbcSmoke {
             Properties p = new Properties(); p.setProperty("user", "synth_manager"); p.setProperty("password", password);
             return DriverManager.getConnection("jdbc:jtds:sqlserver://127.0.0.1:1433/arena_sales_synthetic;loginTimeout=5;socketTimeout=30;", p);
         });
+        java.util.List<ManagerPrefactorsRepository.Prefactor> latest = pages.list();
+        if (latest.size() != 4 || latest.get(0).id != 902 || pages.items(902).size() != 1)
+            throw new AssertionError("Invalid direct synthetic prefactors or items");
         java.util.List<ManagerPrefactorsRepository.Prefactor> older = pages.listBefore(3);
         if (older.size() != 2 || older.get(0).id != 2 || older.get(1).id != 1)
             throw new AssertionError("Invalid synthetic prefactor page");

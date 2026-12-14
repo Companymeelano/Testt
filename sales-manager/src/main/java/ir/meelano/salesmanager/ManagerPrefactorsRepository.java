@@ -1,7 +1,7 @@
 package ir.meelano.salesmanager;
 
 import java.math.BigDecimal;
-import java.sql.CallableStatement;
+import java.sql.PreparedStatement;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -9,10 +9,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Reads only through the experimental server-authorized contract; never issues table SQL. */
+/** Direct read-only queries using the configured SQL account; no role authentication. */
 final class ManagerPrefactorsRepository {
     interface ConnectionFactory { Connection open() throws Exception; }
     static final int SERVER_LIMIT = 200;
+    private static final String FIELDS = "p.id, p.visitor_username, p.visitor_id, p.customer_name, p.customer_code, p.grand_total, p.status, p.created_at, p.approval_reason, COUNT_BIG(i.id) AS item_count ";
+    private static final String FROM = "FROM dbo.meelano_prefactors p LEFT JOIN dbo.meelano_prefactor_items i ON i.prefactor_id = p.id ";
+    private static final String GROUP = " GROUP BY p.id, p.visitor_username, p.visitor_id, p.customer_name, p.customer_code, p.grand_total, p.status, p.created_at, p.approval_reason";
+    static final String LIST_SQL = "SELECT TOP (200) " + FIELDS + FROM + GROUP + " ORDER BY p.id DESC";
+    static final String BEFORE_SQL = "SELECT TOP (200) " + FIELDS + FROM + "WHERE p.id < ?" + GROUP + " ORDER BY p.id DESC";
+    static final String FIND_SQL = "SELECT " + FIELDS + FROM + "WHERE p.id = ?" + GROUP;
+    static final String ITEMS_SQL = "SELECT product_name, qty, unit, price, amount FROM dbo.meelano_prefactor_items WHERE prefactor_id = ? ORDER BY id";
     private final ConnectionFactory connections;
 
     ManagerPrefactorsRepository(ConnectionFactory connections) { this.connections = connections; }
@@ -46,9 +53,8 @@ final class ManagerPrefactorsRepository {
     private List<Prefactor> page(Long beforeId) throws Exception {
         List<Prefactor> out = new ArrayList<>();
         try (Connection connection = connections.open();
-             CallableStatement statement = connection.prepareCall(beforeId == null
-                     ? "{call meelano_sales_manager.list_prefactors}"
-                     : "{call meelano_sales_manager.list_prefactors_before(?)}")) {
+             PreparedStatement statement = connection.prepareStatement(beforeId == null ? LIST_SQL : BEFORE_SQL)) {
+            statement.setQueryTimeout(15);
             if (beforeId != null) statement.setLong(1, beforeId);
             try (ResultSet rows = statement.executeQuery()) {
                 long previous = beforeId == null ? Long.MAX_VALUE : beforeId;
@@ -67,7 +73,8 @@ final class ManagerPrefactorsRepository {
     Prefactor findById(long id) throws Exception {
         if (id <= 0) throw new IllegalArgumentException("Invalid prefactor id");
         try (Connection connection = connections.open();
-             CallableStatement statement = connection.prepareCall("{call meelano_sales_manager.find_prefactor(?)}")) {
+             PreparedStatement statement = connection.prepareStatement(FIND_SQL)) {
+            statement.setQueryTimeout(15);
             statement.setLong(1, id);
             try (ResultSet rows = statement.executeQuery()) {
                 if (!rows.next()) return null;
@@ -81,7 +88,8 @@ final class ManagerPrefactorsRepository {
         if (prefactorId <= 0) throw new IllegalArgumentException("Invalid prefactor id");
         List<Item> out = new ArrayList<>();
         try (Connection connection = connections.open();
-             CallableStatement statement = connection.prepareCall("{call meelano_sales_manager.prefactor_items(?)}")) {
+             PreparedStatement statement = connection.prepareStatement(ITEMS_SQL)) {
+            statement.setQueryTimeout(15);
             statement.setLong(1, prefactorId);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) out.add(new Item(rows));

@@ -388,6 +388,12 @@ class DecisionDraftTests(unittest.TestCase):
                   INSERT dbo.meelano_prefactor_items(id,prefactor_id,product_code,product_name,unit,qty,price,amount)
                   VALUES(902,902,N'P1',N'item',N'piece',1.5,2.00,3.00);
                 """)
+                # The client now reads prefactors directly; permissions remain SQL-controlled.
+                with connect('synth_manager', USER_PASSWORD) as manager:
+                    with self.assertRaises(pytds.Error): query(manager, 'SELECT id FROM dbo.meelano_prefactors')
+                    with self.assertRaises(pytds.Error): query(manager, 'SELECT id FROM dbo.meelano_prefactor_items')
+                execute(admin, 'GRANT SELECT ON OBJECT::dbo.meelano_prefactors TO synth_manager')
+                execute(admin, 'GRANT SELECT ON OBJECT::dbo.meelano_prefactor_items TO synth_manager')
                 env = os.environ.copy(); env['SYNTHETIC_SQL_PASSWORD'] = USER_PASSWORD
                 result = subprocess.run(['java', '-cp', classpath, 'ir.meelano.salesmanager.DecisionJdbcSmoke'],
                                         env=env, text=True, capture_output=True, timeout=60)
@@ -397,6 +403,8 @@ class DecisionDraftTests(unittest.TestCase):
                     'SELECT status,ready_for_invoice,approval_reason FROM dbo.meelano_prefactors WHERE id=902')[0])
                 self.assertEqual(1, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=902')[0][0])
             finally:
+                execute(admin, 'REVOKE SELECT ON OBJECT::dbo.meelano_prefactors FROM synth_manager')
+                execute(admin, 'REVOKE SELECT ON OBJECT::dbo.meelano_prefactor_items FROM synth_manager')
                 execute(admin, 'DELETE meelano_sales_manager.decision_audit WHERE prefactor_id=902')
                 execute(admin, 'DELETE dbo.meelano_prefactor_items WHERE prefactor_id=902')
                 execute(admin, 'DELETE dbo.meelano_prefactors WHERE id=902')

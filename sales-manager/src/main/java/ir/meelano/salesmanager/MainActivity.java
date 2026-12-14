@@ -168,43 +168,13 @@ public final class MainActivity extends Activity {
     private void notice() {
         LinearLayout c = card("تنظیم سرور اختصاصی", R.drawable.tool_settings, "اتصال مستقیم SQL • نسخه آزمایشی");
         boolean configured = !SqlConnectionConfig.savedDatabase(this).isEmpty();
-        line(c, configured ? "پروفایل سرور ذخیره شده است" : "سرور و پایگاه داده تنظیم نشده‌اند", "وضعیت فعلی ارتباط به‌صورت زنده بررسی نشده است. ورود آتیران، گزارش و تأیید هنوز فعال نیستند؛ خواندن پیش‌فاکتور به نصب و مجوز سروری نیاز دارد.");
+        line(c, configured ? "پروفایل سرور ذخیره شده است" : "سرور و پایگاه داده تنظیم نشده‌اند", "هویت و نقش مدیر فروش در برنامه بررسی نمی‌شود. دسترسی به اطلاعات به مجوزهای حساب SQL بستگی دارد؛ اتصال امن و حفاظت از حساب بر عهده مسئول سرور است. برخی بخش‌ها هنوز به قرارداد سروری نیاز دارند.");
         TextView action = text(configured ? "بازبینی تنظیمات سرور" : "تنظیم IP و انتخاب پایگاه داده", 13, Color.WHITE, true);
         action.setGravity(Gravity.CENTER); action.setPadding(dp(12), dp(10), dp(12), dp(10)); action.setMinimumHeight(dp(48));
         action.setBackground(box(Color.parseColor("#116148"), 14, edge)); action.setClickable(true); action.setFocusable(true);
         action.setOnClickListener(v -> SqlConnectionSetupDialog.show(this, !dark, regular, this::render));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(10), 0, 0); c.addView(action, lp);
-        TextView accessStatus = text("مجوز سرور هنوز بررسی نشده است.", 11, muted, false);
-        accessStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); c.addView(accessStatus);
-        TextView check = text("بررسی آزمایشی مجوز مدیر فروش", 13, accent, true);
-        check.setGravity(Gravity.CENTER); check.setPadding(dp(12), dp(10), dp(12), dp(10)); check.setMinimumHeight(dp(48));
-        check.setBackground(box(bg, 14, edge)); check.setClickable(true); check.setFocusable(true); c.addView(check);
-        int generation = renderGeneration;
-        check.setOnClickListener(v -> {
-            check.setEnabled(false); accessStatus.setText("در حال بررسی مجوز آزمایشی سرور...");
-            android.content.Context app = getApplicationContext();
-            dataWorker.execute(() -> {
-                final boolean[] profilePresent = {true}, connectionOpened = {false};
-                try {
-                    ManagerAccessCheck access = new ManagerAccessCheck(() -> {
-                        SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(app);
-                        if (profile == null) { profilePresent[0] = false; throw new IllegalStateException("SQL profile not configured"); }
-                        java.sql.Connection connection = SqlConnectionConfig.connect(profile, null);
-                        connectionOpened[0] = true;
-                        return connection;
-                    });
-                    access.verify();
-                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) {
-                        check.setEnabled(true); accessStatus.setText("مجوز قرارداد آزمایشی در این لحظه تأیید شد. این نتیجه ورود با رمز آتیران، امنیت ارتباط یا مجوز همه عملیات را ثابت نمی‌کند.");
-                    } });
-                } catch (Exception error) {
-                    String diagnosis = AccessFailureDiagnostic.message(AccessFailureDiagnostic.classify(profilePresent[0], connectionOpened[0], error));
-                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) {
-                        check.setEnabled(true); accessStatus.setText(diagnosis + "\nدسترسی تأیید نشده است. این تشخیص قطعی نیست؛ اطلاعات حساس یا رمز را ارسال نکنید.");
-                    } });
-                }
-            });
-        });
+
     }
     private void home() {
         LinearLayout hero = column(); hero.setPadding(dp(20), dp(20), dp(20), dp(20));
@@ -873,14 +843,14 @@ public final class MainActivity extends Activity {
     }
     private void more() {
         LinearLayout customers = card("مشتریان و فرصت‌ها", R.drawable.tool_customer, "آخرین خرید و پیگیری مشتری");
-        line(customers, "فهرست مشتریان", "خواندن آزمایشی نام و کد تا ۲۰۰ مشتری؛ نیازمند نصب قرارداد و مجوز اختصاصی سرور است. یادآوری و ثبت فرصت هنوز فعال نیست.");
+        line(customers, "فهرست مشتریان", "خواندن مستقیم نام و کد حداکثر ۲۰۰ مشتری از دیتابیس؛ نیازمند مجوز خواندن جدول مشتریان برای حساب SQL است. یادآوری و ثبت فرصت فعال نیست.");
         TextView customerStatus = text("هنوز فهرستی دریافت نشده است.", 11, muted, false); customerStatus.setPadding(dp(4), dp(10), dp(4), dp(4)); customers.addView(customerStatus);
         TextView loadCustomers = text("دریافت فهرست مشتریان", 13, Color.WHITE, true); loadCustomers.setGravity(Gravity.CENTER); loadCustomers.setPadding(dp(12), dp(10), dp(12), dp(10)); loadCustomers.setMinimumHeight(dp(48));
         loadCustomers.setBackground(box(Color.parseColor("#116148"), 14, edge)); loadCustomers.setClickable(true); loadCustomers.setFocusable(true);
         LinearLayout.LayoutParams loadLp = new LinearLayout.LayoutParams(-1, -2); loadLp.setMargins(0, dp(8), 0, dp(8)); customers.addView(loadCustomers, loadLp);
         LinearLayout customerResults = column(); customers.addView(customerResults); int generation = renderGeneration;
         loadCustomers.setOnClickListener(v -> {
-            customerResults.removeAllViews(); loadCustomers.setEnabled(false); customerStatus.setText("در حال بررسی مجوز و دریافت فهرست...");
+            customerResults.removeAllViews(); loadCustomers.setEnabled(false); customerStatus.setText("در حال دریافت فهرست از دیتابیس...");
             android.content.Context app = getApplicationContext();
             dataWorker.execute(() -> {
                 try {
@@ -896,7 +866,7 @@ public final class MainActivity extends Activity {
                         for (ManagerCustomersRepository.Customer row : rows) line(customerResults, display(row.name), "شناسه: " + row.id + " • کد: " + display(row.code) + " • وضعیت خام: " + display(row.active));
                     });
                 } catch (Exception error) {
-                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) { loadCustomers.setEnabled(true); customerStatus.setText("دریافت انجام نشد؛ اتصال، نصب قرارداد و مجوز سرور را بررسی کنید."); } });
+                    runOnUiThread(() -> { if (viewCurrent(generation, 4)) { loadCustomers.setEnabled(true); customerStatus.setText("دریافت انجام نشد؛ اتصال، وجود جدول مشتریان و مجوز خواندن حساب SQL را بررسی کنید."); } });
                 }
             });
         });
@@ -987,8 +957,8 @@ public final class MainActivity extends Activity {
                 }
             });
         });
-        LinearLayout security = card("دسترسی و امنیت", R.drawable.tool_settings, "حساب مجاز مدیر فروش");
-        line(security, "کنترل سمت سرور", "ورود و اختیار تأیید هنوز پیاده‌سازی نشده است. تنظیم SQL به‌تنهایی به معنی احراز هویت مدیر فروش نیست.");
+        LinearLayout security = card("دسترسی و امنیت", R.drawable.tool_settings, "حفاظت از اتصال SQL");
+        line(security, "کنترل سمت سرور", "برنامه نقش مدیر فروش را احراز نمی‌کند؛ هر فرد دارای حساب SQL و مجوز خواندن می‌تواند از آن استفاده کند. امنیت اتصال و مجوزهای حساب را مسئول سرور تعیین می‌کند. تأیید پیش‌فاکتور همچنان آزمایشی و وابسته به قرارداد سرور است.");
     }
     private void buildDock() {
         dock.removeAllViews();

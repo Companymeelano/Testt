@@ -359,6 +359,23 @@ class DecisionDraftTests(unittest.TestCase):
             self.assertEqual('pending_approval', query(admin, 'SELECT status FROM dbo.meelano_prefactors WHERE id=901')[0][0])
             self.assertEqual(0, query(admin, 'SELECT COUNT(*) FROM meelano_sales_manager.decision_audit WHERE prefactor_id=901')[0][0])
 
+    def test_direct_customer_access_requires_sql_select(self):
+        classpath = os.environ.get('JDBC_TEST_CLASSPATH')
+        if not classpath: self.fail('Synthetic jTDS smoke-test classpath was not configured')
+        env = os.environ.copy(); env['SYNTHETIC_SQL_PASSWORD'] = USER_PASSWORD
+        def run(mode):
+            result = subprocess.run(['java', '-cp', classpath, 'ir.meelano.salesmanager.DirectCustomersJdbcSmoke', mode],
+                                    env=env, text=True, capture_output=True, timeout=60)
+            if result.returncode: self.fail('Direct customer JDBC smoke failed:\n' + result.stdout + result.stderr)
+        with connect('sa', SA_PASSWORD) as admin:
+            run('denied')
+            try:
+                execute(admin, 'GRANT SELECT ON OBJECT::dbo.CUSTOMERS TO synth_manager')
+                run('allowed')
+            finally:
+                execute(admin, 'REVOKE SELECT ON OBJECT::dbo.CUSTOMERS FROM synth_manager')
+            run('denied')
+
     def test_jtds_review_and_idempotent_decision(self):
         classpath = os.environ.get('JDBC_TEST_CLASSPATH')
         if not classpath:

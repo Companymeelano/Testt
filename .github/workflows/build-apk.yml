@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -96,10 +96,34 @@ jobs:
           python3 -m json.tool build-delivery/latest-unified.json >/dev/null
           ls -la build-delivery/
 
-      - name: Upload verified APK artifact (no public release or cross-branch push)
+      - name: Upload verified APK artifact (no public release)
         uses: actions/upload-artifact@v4
         with:
           name: MEELANO-v7.0.3-unified-installable
           path: build-delivery/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Deliver verified APK into dist on this branch only
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build-delivery/MEELANO-v7.0.3-release.apk dist/MEELANO-v7.0.3-release.apk
+          cp build-delivery/latest-unified.json dist/latest-unified.json
+          {
+            echo "Version: 7.0.3 (versionCode 203; package ir.meelano.visitor)"
+            echo "Source commit: $(git rev-parse --short HEAD)"
+            echo "Workflow run: ${GITHUB_RUN_ID}"
+            echo "Built at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "SHA-256: $(sha256sum dist/MEELANO-v7.0.3-release.apk | cut -d' ' -f1)"
+            echo "Signer SHA-256: 1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616"
+          } > dist/BUILD-INFO.txt
+          git config user.name "arena-ci"
+          git config user.email "arena-ci@local"
+          git add -f dist/MEELANO-v7.0.3-release.apk dist/latest-unified.json dist/BUILD-INFO.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "dist: deliver verified unified APK"
+            git push origin HEAD:refs/heads/arena/3a131779-testt
+          else
+            echo "Verified APK already matches the current delivery files; nothing to commit."
+          fi

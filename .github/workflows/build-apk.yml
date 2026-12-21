@@ -1,13 +1,10 @@
-name: MEELANO v7 — unified licensed app + edition APKs
+name: MEELANO v7 — build unified installable APK (artifact only)
 
-# این workflow روی شاخهٔ این سشن اجرا می‌شود و APKهای نهایی را:
-#   ۱) به‌عنوان Artifact و Release در گیت‌هاب می‌گذارد،
-#   ۲) در پوشهٔ dist/ داخل همین شاخه کامیت می‌کند تا از محیط سندباکس هم قابل برداشت باشد.
-# در صورت خطای build، دنبالهٔ کامل لاگ در build-error-tail.txt همان شاخه ذخیره می‌شود.
-
+# This workflow is scoped to the current Arena branch. It builds and uploads the signed unified
+# APK as a short-lived Actions artifact; it does not publish a GitHub Release or push to another branch.
 on:
   push:
-    branches: ["arena/29e01a09-testt"]
+    branches: ["arena/3a131779-testt"]
     paths:
       - "app/**"
       - "gradle/**"
@@ -19,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -51,8 +48,6 @@ jobs:
           gradle-version: 8.13
 
       - name: Prepare the original license-app signing key (never commit the extracted key)
-        # Prefer a repository secret if configured. The fallback is the original install-key passphrase
-        # already present in the upstream public signing configuration for this user-supplied p12.
         env:
           MEELANO_INSTALL_PASSWORD: ${{ secrets.MEELANO_INSTALL_PASSWORD || 'derakhshan-install' }}
         run: |
@@ -68,23 +63,21 @@ jobs:
           EOF
           openssl pkcs12 -in app/signing/meelano-install.p12 -nokeys -passin env:MEELANO_INSTALL_PASSWORD | openssl x509 -noout -fingerprint -sha256
 
-      - name: Build debug editions + release of the original licensed all-in-one app
+      - name: Run unified unit tests and build the release APK
         run: |
           set -o pipefail
-          gradle testUnifiedDebugUnitTest assembleDebug assembleUnifiedRelease --stacktrace --no-daemon 2>&1 | tee build-full.log | tail -80
+          gradle testUnifiedDebugUnitTest assembleUnifiedRelease --stacktrace --no-daemon 2>&1 | tee build-full.log | tail -80
 
-      - name: Collect APKs and verify original installation identity/signature
+      - name: Verify package identity, embedded manager module and signing certificate
         run: |
           set -euo pipefail
-          mkdir -p dist
-          rm -f dist/app-*-debug.apk dist/MEELANO-v*-release.apk dist/latest-unified.json
-          find app/build/outputs/apk -path '*/debug/*.apk' -type f -print -exec cp -t dist/ {} +
-          cp app/build/outputs/apk/unified/release/app-unified-release.apk dist/MEELANO-v7.0.3-release.apk
-          APK=dist/MEELANO-v7.0.3-release.apk
+          mkdir -p build-delivery
+          APK=app/build/outputs/apk/unified/release/app-unified-release.apk
+          test -s "$APK"
           python3 - <<'PY'
           from zipfile import ZipFile
           from pathlib import Path
-          apk=Path('dist/MEELANO-v7.0.3-release.apk')
+          apk=Path('app/build/outputs/apk/unified/release/app-unified-release.apk')
           descriptor=b'Lir/meelano/android/ProductionActivity;'
           with ZipFile(apk) as archive:
               dex=[name for name in archive.namelist() if name == 'classes.dex' or (name.startswith('classes') and name.endswith('.dex'))]
@@ -96,79 +89,17 @@ jobs:
           "$BT/aapt" dump badging "$APK" | grep -F "package: name='ir.meelano.visitor' versionCode='203' versionName='7.0.3'"
           "$BT/apksigner" verify --verbose --print-certs "$APK" > signing-check.txt
           grep -F "Signer #1 certificate SHA-256 digest: 1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616" signing-check.txt
-          SHA256=$(sha256sum "$APK" | cut -d' ' -f1)
-          SIZE=$(stat -c %s "$APK")
-          printf '{"versionCode":203,"versionName":"7.0.3","packageName":"ir.meelano.visitor","url":"https://github.com/Companymeelano/Testt/releases/download/apk-v7-0-3/MEELANO-v7.0.3-release.apk","sha256":"%s","signerSha256":"1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616","size":%s}\n' "$SHA256" "$SIZE" > dist/latest-unified.json
-          python3 -m json.tool dist/latest-unified.json >/dev/null
-          ls -la dist/
+          cp "$APK" build-delivery/MEELANO-v7.0.3-release.apk
+          SHA256=$(sha256sum build-delivery/MEELANO-v7.0.3-release.apk | cut -d' ' -f1)
+          SIZE=$(stat -c %s build-delivery/MEELANO-v7.0.3-release.apk)
+          printf '{"versionCode":203,"versionName":"7.0.3","packageName":"ir.meelano.visitor","artifactName":"MEELANO-v7.0.3-release.apk","sha256":"%s","signerSha256":"1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616","size":%s}\n' "$SHA256" "$SIZE" > build-delivery/latest-unified.json
+          python3 -m json.tool build-delivery/latest-unified.json >/dev/null
+          ls -la build-delivery/
 
-      - name: Upload artifacts
+      - name: Upload verified APK artifact (no public release or cross-branch push)
         uses: actions/upload-artifact@v4
         with:
-          name: meelano-v7-apks-debug-and-unified-release
-          path: |
-            dist/*.apk
-            dist/latest-unified.json
-          if-no-files-found: warn
-
-      - name: Publish rolling release (download link for the phone)
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-v7-0-3
-          prerelease: true
-          name: MEELANO v7.0.3 — برنامهٔ یکپارچهٔ امضاشده + نسخه‌های تخصصی
-          body: |
-            ## نسخهٔ اصلاح‌شدهٔ برنامهٔ اصلیِ یکپارچه و لایسنس‌دار
-            **`MEELANO-v7.0.3-release.apk` — فایل اصلی برای به‌روزرسانی نصب فعلی**
-
-            این APK با همان شناسهٔ بستهٔ نسخهٔ یکپارچهٔ قبلی (`ir.meelano.visitor`) و همان گواهی امضای نصب قبلی ساخته شده است؛ آیکون اصلی حرف طلایی D حفظ می‌شود و نصب روی نسخهٔ قبلی باید بدون حذف برنامه/پاک‌شدن داده‌ها انجام شود. صفحهٔ تولیدِ محدود به مدیر، مدیریت، فروش، انبار و مالی داخل همین APK است.
-
-            `app-manager-debug.apk` یک برنامهٔ مدیرِ جداگانه با شناسه و آیکون متفاوت است؛ **برای ارتقای نصب اصلی از آن استفاده نکنید**. نسخه‌های پرسنل/فروشگاه/مودیان هم همچنان جداگانه‌اند.
-          files: |
-            dist/*.apk
-            dist/latest-unified.json
-
-      - name: Commit APKs + build info to dist/ (delivery into the session branch)
-        if: success()
-        run: |
-          git config user.name "arena-ci"
-          git config user.email "arena-ci@local"
-          {
-            echo "نسخهٔ برنامهٔ یکپارچه: 7.0.3 (versionCode 203; package ir.meelano.visitor)"
-            echo "گواهی امضا: نسخهٔ نصب فعلی / Pakhsh Derakhshan (fingerprint را CI بررسی می‌کند)"
-            echo "APK اصلی: MEELANO-v7.0.3-release.apk"
-            echo "کامیت: $(git rev-parse --short HEAD)"
-            echo "تاریخ build: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "Gradle: $(gradle --version | grep Gradle | head -1)"
-            echo "فایل‌ها:"
-            ls -la dist/ | tail -n +2
-            echo "--- sha256 ---"
-            (cd dist && sha256sum *.apk)
-          } > dist/BUILD-INFO.txt
-          git rm -q --cached build-error-tail.txt 2>/dev/null || true
-          rm -f build-error-tail.txt
-          git add -A -f dist/
-          git commit -m "dist: publish verified unified APKs from CI"
-          for attempt in 1 2 3 4 5; do
-            git fetch origin arena/29e01a09-testt
-            git rebase origin/arena/29e01a09-testt
-            if git push origin HEAD:arena/29e01a09-testt; then
-              exit 0
-            fi
-            echo "Push attempt ${attempt} failed; retrying after syncing with the session branch."
-            sleep $((attempt * 2))
-          done
-          echo "Could not publish verified APKs to the session branch after five attempts." >&2
-          exit 1
-
-      - name: Save diagnostics on failure (so the agent can read the real error)
-        if: failure()
-        run: |
-          { echo "=== commit: $(git rev-parse --short HEAD) ==="; tail -c 300000 build-full.log; } > build-error-tail.txt || echo "no log" > build-error-tail.txt
-          git config user.name "arena-ci"
-          git config user.email "arena-ci@local"
-          git add -f build-error-tail.txt
-          git commit -m "CI diagnostics: build failure tail (temporary)" || true
-          git pull --rebase --strategy-option=ours origin arena/29e01a09-testt || true
-          git push origin HEAD:arena/29e01a09-testt || true
+          name: MEELANO-v7.0.3-unified-installable
+          path: build-delivery/*
+          if-no-files-found: error
+          retention-days: 14

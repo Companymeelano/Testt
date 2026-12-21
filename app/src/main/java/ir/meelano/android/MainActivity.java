@@ -865,7 +865,7 @@ public class MainActivity extends Activity {
             long id = 0;
             JSONArray pending = queryCustomerRequests(true, false);
             for (int i = 0; i < pending.length(); i++) if (name.equals(pending.optJSONObject(i).optString("name"))) id = pending.optJSONObject(i).optLong("id");
-            session = new UserSession(1, null, "Admin");
+            session = new UserSession(1, null, "Admin", "admin", "");
             sessionLoginName = "Admin";
             selfTestLog("CUSTREQ approver canApprove=" + canApproveCustomerRequests());
             String msg = approveCustomerRequest(id, name, 1, 1);
@@ -878,7 +878,7 @@ public class MainActivity extends Activity {
                 long id2 = 0;
                 JSONArray p2 = queryCustomerRequests(true, false);
                 for (int i = 0; i < p2.length(); i++) if (req2.optString("name").equals(p2.optJSONObject(i).optString("name"))) id2 = p2.optJSONObject(i).optLong("id");
-                session = new UserSession(1, null, "Admin"); sessionLoginName = "Admin";
+                session = new UserSession(1, null, "Admin", "admin", ""); sessionLoginName = "Admin";
                 selfTestLog("CUSTREQ empty_route " + approveCustomerRequest(id2, req2.optString("name"), 4, 1));
             } catch (Exception e2) { selfTestLog("STEP customer_request_empty_route FAIL " + e2.getMessage()); }
             session = visitor; sessionLoginName = visitorLogin;
@@ -1016,7 +1016,7 @@ public class MainActivity extends Activity {
     private void showNotice(CharSequence message, boolean longDuration) { showNotice(message, longDuration, null, null); }
 
     private void showNotice(CharSequence message, boolean longDuration, String actionLabel, Runnable action) {
-        final String msg = message == null ? "" : message.toString().trim();
+        final String msg = publicBrandText(message == null ? "" : message.toString().trim());
         if (msg.isEmpty()) return;
         if (Looper.myLooper() != Looper.getMainLooper()) { runOnUiThread(() -> showNotice(msg, longDuration, actionLabel, action)); return; }
         ViewGroup host = null;
@@ -1253,7 +1253,7 @@ public class MainActivity extends Activity {
     private void initNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                NotificationChannel ch = new NotificationChannel(NOTIFY_CHANNEL, "هشدارهای مدیریتی پخش درخشان", NotificationManager.IMPORTANCE_DEFAULT);
+                NotificationChannel ch = new NotificationChannel(NOTIFY_CHANNEL, publicBrandText("هشدارهای مدیریتی پخش درخشان"), NotificationManager.IMPORTANCE_DEFAULT);
                 ch.setDescription("یادآوری چک‌ها، مطالبات و هشدارهای مهم داشبورد");
                 NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 if (nm != null) nm.createNotificationChannel(ch);
@@ -1893,7 +1893,7 @@ public class MainActivity extends Activity {
 
     private TextView text(String value, float size, int color, int style) {
         TextView t = new TextView(this);
-        t.setText(storeWording(value));
+        t.setText(publicBrandText(storeWording(value)));
         t.setTextSize(fs(size));
         t.setTextColor(color);
         t.setTypeface(faceFor(style));
@@ -1910,7 +1910,7 @@ public class MainActivity extends Activity {
     private TextView fitText(String value, float maxSize, float minSize, int color) {
         float max = fs(maxSize);
         MeelanoFitText t = new MeelanoFitText(this, max, Math.min(max, minSize));
-        t.setText(storeWording(value));
+        t.setText(publicBrandText(storeWording(value)));
         t.setTextColor(color);
         t.setTypeface(faceFor(Typeface.BOLD));
         t.setIncludeFontPadding(true);
@@ -1921,7 +1921,7 @@ public class MainActivity extends Activity {
 
     private View liveMeelanoLogo(boolean compact) {
         LiveMeelanoLogoView logo = new LiveMeelanoLogoView(this, compact);
-        logo.setContentDescription("لوگوی پخش درخشان");
+        logo.setContentDescription(publicBrandText("لوگوی پخش درخشان"));
         logo.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         logo.setMinimumWidth(dp(compact ? 48 : 96));
         logo.setMinimumHeight(dp(compact ? 48 : 96));
@@ -1935,9 +1935,9 @@ public class MainActivity extends Activity {
         shell.setPadding(dp(3), dp(3), dp(3), dp(3));
         shell.setBackground(MANAGER_EDITION ? roundedStroke(Color.rgb(40, 30, 17), 20, alpha(GOLD_2, 170)) : roundedStroke(alpha(Color.WHITE, isLightTheme() ? 70 : 18), 20, alpha(GOLD, isLightTheme() ? 95 : 120)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) shell.setElevation(dp(7));
-        // App mark = the same gold «D» as the launcher icon, so header, login and home-screen icon match.
+        // Use the flavor's established mark; the unified flavor shares its Milano artwork with the launcher.
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.meelano_3d);
+        logo.setImageResource(appLogoResource());
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         logo.setContentDescription(editionTitle());
         logo.setBackground(roundedStroke(Color.TRANSPARENT, 14, Color.TRANSPARENT));
@@ -1949,7 +1949,7 @@ public class MainActivity extends Activity {
     /** Phase 4: manager brand logo tile — launcher art as a rounded, elevated dark tile so its backdrop reads intentional. */
     private ImageView managerLogoTile(int size, float radiusDp) {
         ImageView v = new ImageView(this);
-        v.setImageResource(R.drawable.meelano_3d);
+        v.setImageResource(appLogoResource());
         v.setScaleType(ImageView.ScaleType.CENTER_CROP);
         v.setBackground(roundedStroke(Color.rgb(40, 30, 17), radiusDp, alpha(GOLD_2, 190)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) { v.setClipToOutline(true); v.setElevation(dp(8)); }
@@ -2272,8 +2272,8 @@ public class MainActivity extends Activity {
     }
 
     private String headerSubtitleText() {
-        if (session == null) return UNIFIED_EDITION ? "ورود امن پخش درخشان" : MANAGER_EDITION ? "ورود امن مدیر" : STAFF_EDITION ? "ورود امن پرسنل" : STORE_EDITION ? "ورود امن کارکنان فروشگاه" : "ورود امن ویزیتور";
-        return headerPersonName() + (UNIFIED_EDITION ? " • پخش درخشان" : MANAGER_EDITION ? " • مدیر" : STAFF_EDITION ? " • پرسنل" : STORE_EDITION ? " • کارمند فروشگاه" : " • ویزیتور فعال");
+        if (session == null) return publicBrandText(UNIFIED_EDITION ? "ورود امن پخش درخشان" : MANAGER_EDITION ? "ورود امن مدیر" : STAFF_EDITION ? "ورود امن پرسنل" : STORE_EDITION ? "ورود امن کارکنان فروشگاه" : "ورود امن ویزیتور");
+        return publicBrandText(headerPersonName() + (UNIFIED_EDITION ? " • پخش درخشان" : MANAGER_EDITION ? " • مدیر" : STAFF_EDITION ? " • پرسنل" : STORE_EDITION ? " • کارمند فروشگاه" : " • ویزیتور فعال"));
     }
 
     private void refreshHeaderName() {
@@ -2576,21 +2576,21 @@ public class MainActivity extends Activity {
 
     private Button primaryButton(String label) {
         Button b = new Button(this);
-        b.setText(storeWording(label));
+        b.setText(publicBrandText(storeWording(label)));
         styleMeelanoButton(b, label, GOLD, true, compactUi() ? 12.4f : 13.2f);
         return b;
     }
 
     private Button secondaryButton(String label) {
         Button b = new Button(this);
-        b.setText(storeWording(label));
+        b.setText(publicBrandText(storeWording(label)));
         styleMeelanoButton(b, label, GOLD, false, compactUi() ? 12.0f : 12.8f);
         return b;
     }
 
     private Button themedActionButton(String label, int accent, boolean primary) {
         Button b = new Button(this);
-        b.setText(label);
+        b.setText(publicBrandText(storeWording(label)));
         styleMeelanoButton(b, label, accent, primary, compactUi() ? 11.2f : 12.0f);
         b.setPadding(dp(10), 0, dp(10), 0);
         return b;
@@ -3022,7 +3022,7 @@ public class MainActivity extends Activity {
         if (visitorCartItems != null) resetCartState();
         setConnectionStatus("idle");
         refreshHeaderTools();
-        subtitle.setText(MANAGER_EDITION ? "ورود مدیر" : STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود مستقیم ویزیتور" : "ورود با حساب پخش درخشان");
+        subtitle.setText(publicBrandText(UNIFIED_EDITION ? "ورود امن میلانو" : MANAGER_EDITION ? "ورود مدیر" : STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود مستقیم ویزیتور" : "ورود با حساب پخش درخشان"));
         stage.removeAllViews();
 
         FrameLayout backdrop = new FrameLayout(this);
@@ -3103,7 +3103,7 @@ public class MainActivity extends Activity {
             loginCard.addView(brand, bp);
         } else {
         ImageView logo = new ImageView(this);
-        logo.setImageResource(ir.meelano.android.R.drawable.meelano_3d);
+        logo.setImageResource(appLogoResource());
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         logo.setPadding(dp(5), dp(5), dp(5), dp(5));
         logo.setBackground(roundedStroke(alpha(GOLD, 18), 28, alpha(GOLD, 72)));
@@ -3111,7 +3111,7 @@ public class MainActivity extends Activity {
         logoLp.setMargins(0, 0, 0, dp(8));
         loginCard.addView(logo, logoLp);
 
-        TextView h = text(STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود ویزیتور" : "ورود پخش درخشان", 23, TEXT, Typeface.BOLD);
+        TextView h = text(UNIFIED_EDITION ? "ورود به میلانو" : STAFF_EDITION ? "ورود پرسنل" : STORE_EDITION ? "ورود کارکنان فروشگاه" : VISITOR_EDITION ? "ورود ویزیتور" : "ورود پخش درخشان", 23, TEXT, Typeface.BOLD);
         h.setGravity(Gravity.CENTER);
         loginCard.addView(h, new LinearLayout.LayoutParams(-1, -2));
 
@@ -3159,7 +3159,7 @@ public class MainActivity extends Activity {
             loginCard.addView(bioLogin, blp);
         }
 
-        TextView note = text("طراحی و برنامه‌نویسی: " + DEVELOPER_NAME, 10.5f, MUTED, Typeface.BOLD);
+        TextView note = text("طراحی و برنامه‌نویسی: " + developerCreditName(), 10.5f, MUTED, Typeface.BOLD);
         note.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
         noteLp.setMargins(0, dp(14), 0, 0);
@@ -3618,8 +3618,19 @@ public class MainActivity extends Activity {
         String[][] items = UNIFIED_EDITION ? (isFullAccessUser() ? new String[][]{
                 {"dashboard", "مدیریت", "⌂"}, {"showcase", "کالا", "◈"}, {"cart", "فروش", "⊕"},
                 {"warehouse", "انبار", "▧"}, {"finance", "مالی", "↗"}, {"manager_more", "بیشتر", "☰"}
+        } : MeelanoAccessPolicy.isManagementRole(currentAccessRole()) ? new String[][]{
+                {"dashboard", "خانه", "⌂"}, {"manager_approvals", "تأییدها", "✓"},
+                {"reports", "گزارش‌ها", "↗"}, {"warehouse", "انبار", "▧"}, {"manager_more", "بیشتر", "☰"}
         } : "warehouse".equals(currentAccessRole()) ? new String[][]{
-                {"warehouse", "انبار", "▧"}, {"products", "کالاها", "◈"}, {"showcase", "موجودی", "▣"}, {"attendance", "حضور", "◷"}
+                {"warehouse", "انبار", "▧"}, {"products", "کالاها", "◈"}, {"showcase", "موجودی", "▣"}, {"attendance", "حضور", "◷"}, {"settings", "تنظیمات", "⚙"}
+        } : "driver".equals(currentAccessRole()) ? new String[][]{
+                {"staff_delivery", "تحویل بار", "🚚"}, {"attendance", "حضور", "☝"}, {"staff_pay", "حقوق", "💵"}, {"settings", "تنظیمات", "⚙"}
+        } : ("employee".equals(currentAccessRole()) || "worker".equals(currentAccessRole())) ? new String[][]{
+                {"attendance", "حضور", "☝"}, {"staff_pay", "حقوق", "💵"}, {"settings", "تنظیمات", "⚙"}
+        } : ("accountant".equals(currentAccessRole()) || "senior_accountant".equals(currentAccessRole()) || "collections".equals(currentAccessRole())) ? new String[][]{
+                {"reports", "گزارش‌ها", "↗"}, {"customers", "مشتری", "♙"}, {"taxpayers", "مودیان", "▤"}, {"settings", "تنظیمات", "⚙"}
+        } : "user".equals(currentAccessRole()) ? new String[][]{
+                {"settings", "تنظیمات", "⚙"}
         } : new String[][]{
                 {"visitor_dashboard", "خانه", "⌂"}, {"visit", "ویزیت", "✦"}, {"showcase", "کالا", "◈"},
                 {"cart", "سبد", "⊕"}, {"visitor_more", "بیشتر", "☰"}
@@ -3696,6 +3707,25 @@ public class MainActivity extends Activity {
                 if ("dashboard".equals(page) || "showcase".equals(page) || "cart".equals(page) || "warehouse".equals(page) || "finance".equals(page) || "manager_more".equals(page)) return page;
                 if ("warehouse".equals(currentAccessRole()) && ("products".equals(page) || "attendance".equals(page))) return page;
                 if ("visitor_dashboard".equals(page) || "visit".equals(page) || "visitor_more".equals(page)) return page;
+                if (MeelanoAccessPolicy.isManagementRole(currentAccessRole())) {
+                    if ("manager_approvals".equals(page) || "reports".equals(page)) return page;
+                    return "manager_more";
+                }
+                String role = currentAccessRole();
+                if ("driver".equals(role)) {
+                    if ("staff_delivery_detail".equals(page)) return "staff_delivery";
+                    if ("staff_delivery".equals(page) || "attendance".equals(page) || "staff_pay".equals(page) || "settings".equals(page)) return page;
+                    return "staff_delivery";
+                }
+                if ("employee".equals(role) || "worker".equals(role)) {
+                    if ("attendance".equals(page) || "staff_pay".equals(page) || "settings".equals(page)) return page;
+                    return "attendance";
+                }
+                if ("accountant".equals(role) || "senior_accountant".equals(role) || "collections".equals(role)) {
+                    if ("reports".equals(page) || "customers".equals(page) || "taxpayers".equals(page) || "settings".equals(page)) return page;
+                    return "reports";
+                }
+                if ("user".equals(role) && "settings".equals(page)) return page;
                 return isFullAccessUser() ? "manager_more" : "visitor_more";
             }
             if ("dashboard".equals(page) || "manager_approvals".equals(page) || "reports".equals(page) || "personnel".equals(page)) return page;
@@ -3783,6 +3813,9 @@ public class MainActivity extends Activity {
         TextView title = text(dockLabel, 9.0f * dockScale, active ? tc(accent) : (MANAGER_EDITION ? tc(INFO) : MUTED), active ? Typeface.BOLD : Typeface.NORMAL);
         title.setGravity(Gravity.CENTER);
         title.setSingleLine(true);
+        // Large system fonts on a narrow phone must truncate cleanly, not paint into adjacent tabs.
+        // The parent keeps the full Persian label as its accessibility description.
+        title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
         tp.setMargins(0, dp(2 * dockScale), 0, 0);
         item.addView(title, tp);
@@ -3889,7 +3922,7 @@ public class MainActivity extends Activity {
             case "products": loadProducts(productsCacheQuery == null ? "" : productsCacheQuery, productsCacheFilter == null ? "all" : productsCacheFilter); break;
             case "sales": loadTable("فروش و اسناد", "نمای مستقیم از جدول فروش", "sailfact", ""); break;
             case "checks": loadTable("چک‌ها و وصول", "نمای مستقیم از چک‌های دریافتی", "getchk", ""); break;
-            case "reports": if (MANAGER_EDITION || (UNIFIED_EDITION && isFullAccessUser())) loadManagerReports(); else loadReports(); break;
+            case "reports": if (MANAGER_EDITION || (UNIFIED_EDITION && MeelanoAccessPolicy.isManagementRole(currentAccessRole()))) loadManagerReports(); else loadReports(); break;
             case "diagnostics": loadDiagnosticsPage(); break;
             case "settings": renderSettings(); break;
             case "management": loadAccessManagement(); break;
@@ -3897,7 +3930,7 @@ public class MainActivity extends Activity {
             case "manager_approvals": loadManagerApprovals(); break;
             case "health": renderConnectionHealthPage(); break;
             case "dashboard":
-                if (MANAGER_EDITION || (UNIFIED_EDITION && isFullAccessUser())) { loadManagerExecutive(); break; }
+                if (MANAGER_EDITION || (UNIFIED_EDITION && MeelanoAccessPolicy.isManagementRole(currentAccessRole()))) { loadManagerExecutive(); break; }
             case "mgr_drill": loadManagerDrill(); break;
             case "mgr_cockpit": loadManagerCockpit(); break;
             case "mgr_collection": loadManagerCollection(); break;
@@ -4101,7 +4134,7 @@ public class MainActivity extends Activity {
     private void exportTodayCsv(JSONObject today) {
         try {
             File dir = getExternalFilesDir(null); if (dir == null) dir = getFilesDir();
-            File file = new File(dir, "Darakhshan-Today-Command-v3.42.csv");
+            File file = new File(dir, publicBrandText("Darakhshan-Today-Command-v3.42.csv"));
             StringBuilder b = new StringBuilder("section,label,value\n");
             appendCsvMetricRows(b, "sales", today == null ? null : today.optJSONObject("sales"));
             appendCsvMetricRows(b, "purchases", today == null ? null : today.optJSONObject("purchases"));
@@ -4393,7 +4426,12 @@ public class MainActivity extends Activity {
     }
 
     private void addHero(String title, String text) {
-        if (VISITOR_EDITION) { addVisitorHero(title, text); return; }
+        // VISITOR_EDITION is also true in the all-in-one APK so sales screens remain available.
+        // Pick the hero by the signed-in role as well, otherwise admin/warehouse pages are branded
+        // as visitor-only and inherit a field-sales-only workflow ribbon.
+        boolean fieldSalesUi = !UNIFIED_EDITION ? VISITOR_EDITION
+                : MeelanoDesignKit.useVisitorHero(VISITOR_EDITION, UNIFIED_EDITION, currentAccessRole());
+        if (fieldSalesUi) { addVisitorHero(title, text); return; }
         // از این نسخه، هدر همهٔ صفحه‌ها با «لایهٔ لوکس» ساخته می‌شود: مدالیون آیکون گرادیانی،
         // گوشه‌های طلایی، درخشش گذرنده و چیپ‌های وضعیت (نسخه، تم، تراکم، حرکت).
         int accent = themeAccent(title);
@@ -4440,7 +4478,9 @@ public class MainActivity extends Activity {
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setPadding(dp(11), 0, dp(8), 0);
-        TextView badge = text(STORE_EDITION ? "فروشگاه • فاکتور قطعی و گزارش" : "حالت ویزیت • فقط فروش میدانی", 9.2f, onColorFor(accent), Typeface.BOLD);
+        String heroBadge = STORE_EDITION ? "فروشگاه • فاکتور قطعی و گزارش"
+                : UNIFIED_EDITION ? "نسخه یکپارچه • فروش میدانی" : "حالت ویزیت • فقط فروش میدانی";
+        TextView badge = text(heroBadge, 9.2f, onColorFor(accent), Typeface.BOLD);
         badge.setGravity(Gravity.CENTER);
         badge.setSingleLine(true);
         badge.setPadding(dp(8), dp(3), dp(8), dp(3));
@@ -4456,7 +4496,9 @@ public class MainActivity extends Activity {
         copy.addView(s, new LinearLayout.LayoutParams(-1, -2));
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
         hero.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        if (!STORE_EDITION) addVisitorFlowRibbon(hero, accent);
+        if (!STORE_EDITION && MeelanoDesignKit.showVisitorFlow(UNIFIED_EDITION, page)) {
+            addVisitorFlowRibbon(hero, accent);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 0, 0, dp(12));
         content.addView(hero, lp);
@@ -4726,23 +4768,39 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { return String.valueOf(System.currentTimeMillis()); }
     }
 
+    private String configuredSqlHost() throws DbException {
+        String host = (debugDbHost != null && isDebuggableBuild()) ? debugDbHost : hidden(S_HOST);
+        String override = prefs == null ? "" : prefs.getString("db_host_override", "");
+        if (!MeelanoServerEndpoint.validHostOverride(override)) {
+            throw new DbException("آدرس سرور نامعتبر است؛ نام میزبان، IPv4 یا IPv6 را بدون مسیر/گزینه وارد کنید.");
+        }
+        if (!MeelanoServerEndpoint.cleanHost(override).isEmpty()) host = MeelanoServerEndpoint.cleanHost(override);
+        if (!MeelanoServerEndpoint.validHost(host)) throw new DbException("آدرس سرور نامعتبر است.");
+        return host;
+    }
+
+    private int configuredSqlPort() throws DbException {
+        String override = prefs == null ? "" : prefs.getString("db_port_override", "");
+        if (!MeelanoServerEndpoint.validPortOverride(override)) throw new DbException("پورت باید عددی بین ۱ تا ۶۵۵۳۵ باشد.");
+        return MeelanoServerEndpoint.parsePort(override);
+    }
+
     private Connection openConnection() throws Exception {
         if (designPreview) throw new DbException("حالت پیش‌نمایش طراحی: اتصال به پایگاه داده غیرفعال است.");
         bindSqlNetworkForVpnIfNeeded();
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
-        String host = (debugDbHost != null && isDebuggableBuild()) ? debugDbHost : hidden(S_HOST);
-        String hostOv = prefs == null ? "" : prefs.getString("db_host_override", "").trim();
-        String portOv = prefs == null ? "" : prefs.getString("db_port_override", "").trim();
-        if (!hostOv.isEmpty()) host = hostOv;
-        int port = SQL_PORT; try { if (!portOv.isEmpty()) port = Integer.parseInt(portOv); } catch (Exception ignored) { }
-        String url = "jdbc:jtds:sqlserver://" + host + ":" + port + "/" + hidden(S_DB)
+        String host = configuredSqlHost();
+        int port = configuredSqlPort();
+        String jdbcHost = MeelanoServerEndpoint.jdbcHost(host);
+        String socketHost = MeelanoServerEndpoint.socketHost(host);
+        String url = "jdbc:jtds:sqlserver://" + jdbcHost + ":" + port + "/" + hidden(S_DB)
                 + ";loginTimeout=8;socketTimeout=30;appName=MEELANOAndroid;";
         Properties props = new Properties();
         props.setProperty("user", hidden(S_USER));
         props.setProperty("password", hidden(S_PASS));
         props.setProperty("charset", "UTF-8");
         props.setProperty("sendStringParametersAsUnicode", "true");
-        preflightTcp(host, port);
+        preflightTcp(socketHost, port);
         try {
             return validatedConnection(DriverManager.getConnection(url, props));
         } catch (Exception first) {
@@ -4777,30 +4835,79 @@ public class MainActivity extends Activity {
     }
 
     private void showDbOverrideDialog(final Runnable retry) {
+        if (UNIFIED_EDITION && !canUsePermission("server_endpoint")) {
+            showNotice("تنظیم آدرس سرور فقط برای مدیر دارای مجوز فعال است.", true);
+            return;
+        }
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(18); box.setPadding(pad, pad, pad, 0);
-        final EditText eh = new EditText(this); eh.setHint("آدرس سرور (خالی = آدرس فعلی)"); eh.setText(prefs.getString("db_host_override", ""));
-        final EditText ep = new EditText(this); ep.setHint("پورت (خالی = 1433)"); ep.setText(prefs.getString("db_port_override", "")); ep.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        final EditText eh = new EditText(this);
+        eh.setHint("آدرس سرور (نام میزبان، IPv4 یا IPv6؛ خالی = پیش‌فرض)");
+        eh.setText(prefs.getString("db_host_override", ""));
+        eh.setSingleLine(true);
+        eh.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        final EditText ep = new EditText(this);
+        ep.setHint("پورت SQL Server (خالی = 1433)");
+        ep.setText(prefs.getString("db_port_override", ""));
+        ep.setSingleLine(true);
+        ep.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         box.addView(eh, new LinearLayout.LayoutParams(-1, -2));
         box.addView(ep, new LinearLayout.LayoutParams(-1, -2));
-        new android.app.AlertDialog.Builder(this).setView(box).setTitle("تنظیم اتصال سرور")
-            .setPositiveButton("ذخیره و تلاش مجدد", (d, w) -> {
-                prefs.edit().putString("db_host_override", eh.getText().toString().trim()).putString("db_port_override", ep.getText().toString().trim()).apply();
-                ManagerAnalytics.clearMetadataCache();   // سرور دیگری ⇒ متادیتای کش‌شده بی‌اعتبار است
-                retry.run();
-            }).setNegativeButton("انصراف", null).show();
+        box.addView(text("این تنظیم فقط آدرس اتصال را تغییر می‌دهد؛ نام کاربری و رمز ذخیره‌شده نمایش داده نمی‌شوند.", 10.5f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new MeelanoDialogBuilder().setTitle("تنظیم اتصال سرور").setView(box)
+                .setPositiveButton("ذخیره و تلاش مجدد", null).setNegativeButton("انصراف", null).create();
+        dialog.setOnShowListener(d -> {
+            styleMeelanoDialog(dialog, INFO);
+            Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (save != null) save.setOnClickListener(v -> {
+                String host = MeelanoServerEndpoint.cleanHost(eh.getText().toString());
+                String port = MeelanoServerEndpoint.normalizeDigits(ep.getText().toString().trim());
+                if (!MeelanoServerEndpoint.validHostOverride(host)) {
+                    eh.setError("آدرس میزبان نامعتبر است.");
+                    eh.requestFocus();
+                    return;
+                }
+                if (!MeelanoServerEndpoint.validPortOverride(port)) {
+                    ep.setError("پورت باید بین ۱ تا ۶۵۵۳۵ باشد.");
+                    ep.requestFocus();
+                    return;
+                }
+                prefs.edit().putString("db_host_override", host).putString("db_port_override", port).apply();
+                ManagerAnalytics.clearMetadataCache(); // سرور دیگری ⇒ متادیتای کش‌شده بی‌اعتبار است
+                dialog.dismiss();
+                if (retry != null) retry.run();
+            });
+        });
+        dialog.show();
     }
 
     /** Same server and credentials as {@link #openConnection()}, for the staff app's background delivery job (no Activity). */
     static Connection backgroundConnection(Context ctx) throws Exception {
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
         String host = hidden(S_HOST);
+        int port = SQL_PORT;
         try {
+            android.content.SharedPreferences endpointPrefs = ctx.getSharedPreferences(PREFS, MODE_PRIVATE);
+            boolean unifiedEdition = false;
+            try { unifiedEdition = ctx.getResources().getBoolean(R.bool.meelano_unified_edition); }
+            catch (Exception ignored) { }
+            if (unifiedEdition) {
+                String hostOverride = endpointPrefs.getString("db_host_override", "");
+                String portOverride = endpointPrefs.getString("db_port_override", "");
+                if (!MeelanoServerEndpoint.validHostOverride(hostOverride) || !MeelanoServerEndpoint.validPortOverride(portOverride)) {
+                    throw new DbException("تنظیم آدرس یا پورت سرور نامعتبر است.");
+                }
+                if (!MeelanoServerEndpoint.cleanHost(hostOverride).isEmpty()) host = MeelanoServerEndpoint.cleanHost(hostOverride);
+                port = MeelanoServerEndpoint.parsePort(portOverride);
+            }
             boolean debuggable = (ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-            String test = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString("bg_db_host", "");
+            String test = endpointPrefs.getString("bg_db_host", "");
             if (debuggable && test != null && !test.trim().isEmpty()) host = test.trim();
+        } catch (DbException invalid) {
+            throw invalid;
         } catch (Exception ignored) { }
-        String url = "jdbc:jtds:sqlserver://" + host + ":" + SQL_PORT + "/" + hidden(S_DB) + ";loginTimeout=15;socketTimeout=45;appName=MEELANOStaffJob;";
+        if (!MeelanoServerEndpoint.validHost(host)) throw new DbException("آدرس سرور نامعتبر است.");
+        String url = "jdbc:jtds:sqlserver://" + MeelanoServerEndpoint.jdbcHost(host) + ":" + port + "/" + hidden(S_DB) + ";loginTimeout=15;socketTimeout=45;appName=MEELANOStaffJob;";
         Properties props = new Properties();
         props.setProperty("user", hidden(S_USER));
         props.setProperty("password", hidden(S_PASS));
@@ -5398,7 +5505,9 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams dashboardMiniLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(84), 1f);
+        // Role dashboards put three compact metrics in one row. Give them extra vertical room when
+        // Android's accessibility font scale is enlarged, rather than clipping the values/details.
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(largeFontScale() ? 104 : 84), 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);
         return lp;
     }
@@ -5412,6 +5521,7 @@ public class MainActivity extends Activity {
         TextView l = text(label, 8.9f, MUTED, Typeface.BOLD);
         l.setGravity(Gravity.CENTER);
         l.setSingleLine(true);
+        l.setEllipsize(TextUtils.TruncateAt.END);
         TextView v = text(value == null || value.trim().isEmpty() ? "—" : value, 9.8f, TEXT, Typeface.BOLD);
         v.setGravity(Gravity.CENTER);
         v.setSingleLine(true);
@@ -5624,7 +5734,7 @@ public class MainActivity extends Activity {
             String summary = buildWidgetSummary(today);
             if (prefs != null) prefs.edit().putString(KEY_WIDGET_SUMMARY, summary).apply();
             RemoteViews views = new RemoteViews(getPackageName(), ir.meelano.android.R.layout.widget_meelano);
-            views.setTextViewText(ir.meelano.android.R.id.widget_title, "پخش درخشان امروز");
+            views.setTextViewText(ir.meelano.android.R.id.widget_title, publicBrandText("پخش درخشان امروز"));
             views.setTextViewText(ir.meelano.android.R.id.widget_summary, summary);
             Intent intent = new Intent(this, MainActivity.class);
             PendingIntent pi = PendingIntent.getActivity(this, 1818, intent, Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
@@ -6892,10 +7002,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isAdminUser() {
-        if (UNIFIED_EDITION) {
-            String role = currentAccessRole();
-            return "admin".equals(role) || "manager".equals(role);
-        }
+        if (UNIFIED_EDITION) return "admin".equals(currentAccessRole());
         return identityLooksAdmin(currentAccountName(), session == null ? "" : session.userName);
     }
 
@@ -6909,9 +7016,9 @@ public class MainActivity extends Activity {
         String role = currentAccessRole();
         if (!UNIFIED_EDITION) return isAdminUser() || "admin".equals(role) || "manager".equals(role);
         if ("admin".equals(role)) return true;
-        // Managers receive the broad default profile, but a deliberately narrowed user-level
-        // profile must not be silently promoted back to full access here.
-        String raw = session == null ? "" : session.permissions;
+        // Managers and other roles become full-access only when the currently-defined permission
+        // catalog was explicitly granted. Old manager defaults are rebased to their scoped profile.
+        String raw = session == null ? "" : normalizePermissionProfile(role, session.permissions);
         if (raw == null || raw.trim().isEmpty()) raw = defaultPermissionString(role);
         return permissionSet(raw).containsAll(permissionSet(allPermissionString()));
     }
@@ -6926,8 +7033,9 @@ public class MainActivity extends Activity {
 
     private Set<String> currentPermissionSet() {
         if (isFullAccessUser()) return permissionSet(allPermissionString());
-        String raw = session == null ? "" : session.permissions;
-        if (raw == null || raw.trim().isEmpty()) raw = defaultPermissionString(currentAccessRole());
+        String role = currentAccessRole();
+        String raw = session == null ? "" : normalizePermissionProfile(role, session.permissions);
+        if (raw == null || raw.trim().isEmpty()) raw = defaultPermissionString(role);
         return permissionSet(raw);
     }
 
@@ -6973,6 +7081,7 @@ public class MainActivity extends Activity {
         if (key == null || key.trim().isEmpty()) return true;
         String k = key.trim();
         if (k.startsWith("mgr_")) return true; // every manager analytics page (mgr_cockpit, mgr_collection, mgr_visits, mgr_products, mgr_field, mgr_credit, mgr_executive, mgr_drill, ...)
+        if (UNIFIED_EDITION && ("manager_analytics".equals(k) || "management_tools".equals(k))) return true;
         if ("warehouse".equals(k) || "finance".equals(k)) return true; // ماژول‌های انبار هوشمند و اتاق فرمان مالی
         return "dashboard".equals(k) || "reports".equals(k) || "command".equals(k) || "personnel".equals(k)
                 || "attendance".equals(k) || "attendance_admin".equals(k) || "leave_balance".equals(k) || "leave_request".equals(k)
@@ -7007,14 +7116,18 @@ public class MainActivity extends Activity {
     }
 
     private String pagePermissionKey(String page) {
-        if ("visit".equals(page) || "visitor_more".equals(page)) return "visitor_dashboard";
-        if ("store_receipt".equals(page)) return "visitor_receipt";
-        if ("health".equals(page)) return "connection_health";
-        if ("management".equals(page)) return "management_access";
-        if ("manager_more".equals(page)) return "settings";
-        if ("manager_approvals".equals(page)) return "management_access";
-        if ("settings".equals(page)) return "settings";
-        return page == null ? "" : page;
+        if (!UNIFIED_EDITION) {
+            // Preserve the long-standing route aliases of the dedicated visitor/manager flavors.
+            if ("visit".equals(page) || "visitor_more".equals(page)) return "visitor_dashboard";
+            if ("store_receipt".equals(page)) return "visitor_receipt";
+            if ("health".equals(page)) return "connection_health";
+            if ("management".equals(page)) return "management_access";
+            if ("manager_more".equals(page)) return "settings";
+            if ("manager_approvals".equals(page)) return "management_access";
+            if ("settings".equals(page)) return "settings";
+            return page == null ? "" : page;
+        }
+        return MeelanoAccessPolicy.permissionForPage(page);
     }
 
     private String resolveHeuristicAccessRole(String login, String display, Integer visitorId) {
@@ -7094,7 +7207,7 @@ public class MainActivity extends Activity {
     }
 
     private String[][] permissionCatalog() {
-        return new String[][]{
+        String[][] catalog = new String[][]{
                 {"dashboard", "داشبورد", "اصلی"},
                 {"visitor_dashboard", "داشبورد ویزیتور", "ویزیتور"},
                 {"showcase", "کالاها", "ویزیتور"},
@@ -7110,6 +7223,7 @@ public class MainActivity extends Activity {
                 {"cart_pdf", "PDF و اشتراک پیش‌فاکتور", "ویزیتور"},
                 {"offline_queue", "صف ارسال آفلاین", "ویزیتور"},
                 {"day_report", "گزارش پایان روز ویزیتور", "ویزیتور"},
+                {"visitor_reports", "گزارش‌های ویزیتور", "ویزیتور"},
                 {"customers", "مشتریان", "اصلی"},
                 {"customer_detail", "جزئیات و گردش مشتری", "مشتریان"},
                 {"customer_call", "تماس سریع با مشتری", "مشتریان"},
@@ -7122,8 +7236,16 @@ public class MainActivity extends Activity {
                 {"leave_request", "ارسال درخواست مرخصی", "پرسنلی"},
                 {"attendance_admin", "مدیریت حضور و مرخصی همه", "پرسنلی"},
                 {"personnel", "پرسنل", "مدیریتی"},
+                {"staff_delivery", "تحویل بار کاربر", "پرسنلی"},
+                {"staff_pay", "حقوق کاربر", "پرسنلی"},
                 {"reports", "گزارشات", "مدیریتی"},
                 {"command", "فرماندهی", "مدیریتی"},
+                {"manager_approvals", "صف تأییدهای مدیریتی", "مدیریتی"},
+                {"management_tools", "ابزارهای مدیریتی", "مدیریتی"},
+                {"manager_analytics", "تحلیل‌های مدیریتی", "مدیریتی"},
+                {"warehouse", "انبار هوشمند", "مدیریتی"},
+                {"finance", "اتاق فرمان مالی", "مدیریتی"},
+                {"delivery_admin", "مدیریت تحویل بار", "مدیریتی"},
                 {"assistant", "دستیار هوشمند", "هوشمند"},
                 {"ai_settings", "تنظیم کلیدهای AI", "هوشمند"},
                 {"chat", "گفتگو", "همکاری"},
@@ -7135,26 +7257,27 @@ public class MainActivity extends Activity {
                 {"hardware_control", "فرمان سخت‌افزار امنیتی", "سخت‌افزار"},
                 {"settings", "تنظیمات عمومی", "مدیریتی"},
                 {"connection_health", "سلامت اتصال", "مدیریتی"},
+                {"diagnostics", "عیب‌یابی مرحله‌ای اتصال", "مدیریتی"},
                 {"management_access", "مدیریت دسترسی کاربران", "مدیریتی"},
+                {"server_endpoint", "تنظیم آدرس سرور", "مدیریتی"},
                 {"production", "مشاهده و ثبت تولید", "مدیریتی"}
         };
+        if (UNIFIED_EDITION) return catalog;
+        List<String[]> legacyCatalog = new ArrayList<>();
+        for (String[] permission : catalog) {
+            if (!"diagnostics".equals(permission[0]) && !"server_endpoint".equals(permission[0])) {
+                legacyCatalog.add(permission);
+            }
+        }
+        return legacyCatalog.toArray(new String[legacyCatalog.size()][]);
     }
 
     private Set<String> permissionSet(String raw) {
-        Set<String> out = new HashSet<>();
-        if (raw == null) return out;
-        for (String part : raw.split("[,;\\s]+")) {
-            String p = part == null ? "" : part.trim();
-            if (!p.isEmpty()) out.add(p);
-        }
-        return out;
+        return MeelanoAccessPolicy.parsePermissions(raw);
     }
 
     private String permissionCsv(Set<String> set) {
-        if (set == null || set.isEmpty()) return "";
-        List<String> list = new ArrayList<>(set);
-        Collections.sort(list);
-        return join(list, ",");
+        return MeelanoAccessPolicy.permissionCsv(set);
     }
 
     private String allPermissionString() {
@@ -7165,8 +7288,23 @@ public class MainActivity extends Activity {
 
     private String defaultPermissionString(String role) {
         role = canonicalAccessRole(role);
-        if ("admin".equals(role) || "manager".equals(role)) return allPermissionString();
-        return permissionCsv(MeelanoAccessPolicy.defaultPermissions(role));
+        if ("admin".equals(role) || (!UNIFIED_EDITION && "manager".equals(role))) return allPermissionString();
+        Set<String> defaults = UNIFIED_EDITION
+                ? MeelanoAccessPolicy.defaultPermissions(role)
+                : MeelanoAccessPolicy.legacyDefaultPermissions(role);
+        return permissionCsv(defaults);
+    }
+
+    /** Rebase the previous manager-wide defaults without reducing a deliberately current grant. */
+    private String normalizePermissionProfile(String role, String raw) {
+        String canonical = canonicalAccessRole(role);
+        if (!UNIFIED_EDITION || !"manager".equals(canonical) || raw == null || raw.trim().isEmpty()) return raw;
+        Set<String> grants = permissionSet(raw);
+        Set<String> currentCatalog = permissionSet(allPermissionString());
+        if (MeelanoAccessPolicy.hasLegacyFullManagerGrants(grants) && !grants.containsAll(currentCatalog)) {
+            return defaultPermissionString(canonical);
+        }
+        return raw;
     }
 
     private boolean permissionEnabled(String raw, String key) {
@@ -7196,6 +7334,7 @@ public class MainActivity extends Activity {
         String permissions = defaultPermissionString(role);
         boolean enabled = true;
         boolean explicit = false;
+        boolean userPermissionsExplicit = false;
         try {
             if (c != null && tableExists(c, "meelano_access_users") && login != null && !login.trim().isEmpty()) {
                 // In the licensed unified app, authorization profiles are bound to the
@@ -7213,15 +7352,24 @@ public class MainActivity extends Activity {
                             if (!storedRole.isEmpty()) { role = storedRole; permissions = defaultPermissionString(role); explicit = true; }
                             enabled = r.getBoolean(3);
                             String userPerms = stringOr(r.getString(2), "").trim();
-                            if (!userPerms.isEmpty()) permissions = userPerms;
+                            if (!userPerms.isEmpty()) {
+                                permissions = normalizePermissionProfile(role, userPerms);
+                                userPermissionsExplicit = true;
+                            }
                         }
                     }
                 }
             }
-            if ((permissions == null || permissions.trim().isEmpty() || permissions.equals(defaultPermissionString(role))) && c != null && tableExists(c, "meelano_access_roles")) {
+            if ((!UNIFIED_EDITION || !userPermissionsExplicit)
+                    && (permissions == null || permissions.trim().isEmpty() || permissions.equals(defaultPermissionString(role)))
+                    && c != null && tableExists(c, "meelano_access_roles")) {
                 try (PreparedStatement ps = c.prepareStatement("SELECT TOP (1) permissions FROM dbo.meelano_access_roles WHERE role_key=?")) {
                     ps.setString(1, role);
-                    try (ResultSet r = ps.executeQuery()) { if (r.next() && r.getString(1) != null && !r.getString(1).trim().isEmpty()) permissions = r.getString(1).trim(); }
+                    try (ResultSet r = ps.executeQuery()) {
+                        if (r.next() && r.getString(1) != null && !r.getString(1).trim().isEmpty()) {
+                            permissions = normalizePermissionProfile(role, r.getString(1).trim());
+                        }
+                    }
                 }
             }
         } catch (Exception ignored) { }
@@ -7568,10 +7716,17 @@ public class MainActivity extends Activity {
     private String firstAllowedPage() {
         if (MANAGER_EDITION || UNIFIED_EDITION) {
             if (UNIFIED_EDITION) {
-                if ("warehouse".equals(currentAccessRole()) && !isFullAccessUser()) {
-                    String[] warehousePages = {"warehouse", "products", "showcase", "attendance"};
+                String role = currentAccessRole();
+                if (MeelanoAccessPolicy.isManagementRole(role)) {
+                    String[] managerPages = {"dashboard", "manager_approvals", "reports", "command", "personnel", "warehouse", "finance", "customers", "products", "delivery_admin", "manager_more", "attendance", "chat", "settings", "health"};
+                    for (String p : managerPages) if (canOpenPage(p)) return p;
+                }
+                if ("warehouse".equals(role) && !isFullAccessUser()) {
+                    String[] warehousePages = {"warehouse", "products", "showcase", "attendance", "staff_pay", "settings"};
                     for (String p : warehousePages) if (canOpenPage(p)) return p;
                 }
+                String preferredHome = MeelanoAccessPolicy.unifiedHomePage(role, isFullAccessUser());
+                if (canOpenPage(preferredHome)) return preferredHome;
                 String[] allInOnePages = isFullAccessUser()
                         ? new String[]{"dashboard", "showcase", "cart", "warehouse", "finance", "manager_more", "reports", "command", "personnel", "attendance", "customers", "products", "management", "visitor_dashboard", "visit", "visitor_reports", "taxpayers", "cameras", "alarm", "assistant", "chat", "settings", "health"}
                         : new String[]{"visitor_dashboard", "visit", "cart", "visitor_more", "showcase", "customers", "products", "reports", "command", "warehouse", "finance", "personnel", "attendance", "taxpayers", "assistant", "chat", "visitor_reports", "settings", "manager_more"};
@@ -7774,7 +7929,7 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setPadding(dp(24), dp(40), dp(24), dp(28));
         MeelanoLoadingView ring = new MeelanoLoadingView(this, GOLD, mix(GOLD, INFO, 0.45f), alpha(TEXT, isLightTheme() ? 24 : 34), TEXT, MUTED, MEELANO_BOLD, MEELANO_REGULAR);
-        try { ring.setIcon(BitmapFactory.decodeResource(getResources(), R.drawable.meelano_3d)); } catch (Throwable ignored) { }
+        try { ring.setIcon(BitmapFactory.decodeResource(getResources(), R.drawable.ic_launcher_art)); } catch (Throwable ignored) { }
         col.addView(ring, new LinearLayout.LayoutParams(dp(210), dp(210)));
         TextView title = text("در حال آماده‌سازی اطلاعات", 17f, TEXT, Typeface.BOLD); title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2); tlp.setMargins(0, dp(14), 0, 0); col.addView(title, tlp);
@@ -7802,7 +7957,7 @@ public class MainActivity extends Activity {
             loginLoadingRows.put(st[0], new View[]{mark, row, detail});
         }
         col.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        TextView credit = text(editionTitle() + " • " + DEVELOPER_NAME, 9.5f, alpha(MUTED, 200), Typeface.BOLD); credit.setGravity(Gravity.CENTER);
+        TextView credit = text(editionTitle() + " • " + developerCreditName(), 9.5f, alpha(MUTED, 200), Typeface.BOLD); credit.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2); clp.setMargins(0, dp(18), 0, 0); col.addView(credit, clp);
         scroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
         overlay.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -9068,7 +9223,7 @@ public class MainActivity extends Activity {
     private void exportAttendanceCsv(JSONArray rows, JSONArray leaves) {
         try {
             File dir=getExternalFilesDir(null); if(dir==null)dir=getFilesDir();
-            File file=new File(dir,"Darakhshan-Attendance-v3.42.csv");
+            File file=new File(dir, publicBrandText("Darakhshan-Attendance-v3.42.csv"));
             StringBuilder b=new StringBuilder("section,user,display,type,time,ssid,status,start,end,hours,reason\n");
             if(rows!=null) for(int i=0;i<rows.length();i++){ JSONObject r=rows.optJSONObject(i); if(r==null)continue; b.append("attendance,").append(csvSafe(r.optString("username"))).append(',').append(csvSafe(r.optString("display"))).append(',').append(csvSafe(r.optString("type"))).append(',').append(csvSafe(r.optString("time"))).append(',').append(csvSafe(r.optString("ssid"))).append(",,,,,\n"); }
             if(leaves!=null) for(int i=0;i<leaves.length();i++){ JSONObject l=leaves.optJSONObject(i); if(l==null)continue; b.append("leave,").append(csvSafe(l.optString("username"))).append(',').append(csvSafe(l.optString("display"))).append(',').append(csvSafe(l.optString("type"))).append(",,,").append(csvSafe(l.optString("status"))).append(',').append(csvSafe(l.optString("start"))).append(',').append(csvSafe(l.optString("end"))).append(',').append(csvSafe(l.optString("hours"))).append(',').append(csvSafe(l.optString("reason"))).append('\n'); }
@@ -9080,11 +9235,11 @@ public class MainActivity extends Activity {
     private void exportAttendancePdf(JSONArray rows, JSONArray leaves) {
         try {
             File dir=getExternalFilesDir(null); if(dir==null)dir=getFilesDir();
-            File file=new File(dir,"Darakhshan-Attendance-v3.42.pdf");
+            File file=new File(dir, publicBrandText("Darakhshan-Attendance-v3.42.pdf"));
             PdfDocument doc=new PdfDocument();
             PdfDocument.Page page=doc.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create());
             Canvas canvas=page.getCanvas(); Paint pnt=new Paint(Paint.ANTI_ALIAS_FLAG);
-            pnt.setColor(Color.rgb(20,30,45)); pnt.setTextSize(18); pnt.setTypeface(MEELANO_BOLD); canvas.drawText("Pakhsh Darakhshan Attendance Summary",40,50,pnt);
+            pnt.setColor(Color.rgb(20,30,45)); pnt.setTextSize(18); pnt.setTypeface(MEELANO_BOLD); canvas.drawText(publicBrandText("Pakhsh Darakhshan Attendance Summary"),40,50,pnt);
             pnt.setTextSize(12); pnt.setTypeface(MEELANO_REGULAR); pnt.setColor(Color.rgb(60,70,90));
             int y=82; canvas.drawText("Generated: "+nowText(),40,y,pnt); y+=28;
             canvas.drawText("Today attendance records: "+(rows==null?0:rows.length()),40,y,pnt); y+=22;
@@ -9298,8 +9453,34 @@ public class MainActivity extends Activity {
         runDb(() -> { try(Connection c=openConnection()){ ensureMeelanoCollabTables(c); try(PreparedStatement ps=c.prepareStatement("INSERT INTO dbo.meelano_leave_requests(username,display_name,leave_type,start_date,end_date,hours,reason) VALUES(?,?,?,?,?,?,?)")){ ps.setString(1,currentAccountName()); ps.setString(2,session==null?currentAccountName():session.userName); ps.setString(3,type); ps.setString(4,start); ps.setString(5,end); ps.setString(6,hours); ps.setString(7,reason); ps.executeUpdate(); } } return "ok"; }, new DbCallback(){ @Override public void ok(String b){ showNotice("درخواست مرخصی ارسال شد.", false); showLocalNotification("درخواست مرخصی", "درخواست شما ثبت شد و برای مدیر قابل مشاهده است.", false); if (STORE_EDITION) { storeDataCache = null; loadStoreAttendance(); } else loadAttendance(); } @Override public void fail(Exception e){ if (STORE_EDITION) showNotice("درخواست مرخصی ثبت نشد: " + shortError(e), true); else showPageError("مرخصی",e,()->loadAttendance()); }});
     }
 
-    private void decideLeave(long id, boolean approve){ decideLeave(id, approve, this::loadAttendance); }
-    private void decideLeave(long id, boolean approve, Runnable after){ runDb(() -> { try(Connection c=openConnection()){ ensureMeelanoCollabTables(c); try(PreparedStatement ps=c.prepareStatement("UPDATE dbo.meelano_leave_requests SET status=?, decided_at=SYSDATETIME(), manager_note=? WHERE id=?")){ ps.setString(1,approve?"approved":"rejected"); ps.setString(2,approve?"تأیید مدیر":"رد مدیر"); ps.setLong(3,id); ps.executeUpdate(); } } return "ok"; }, new DbCallback(){ @Override public void ok(String b){ showNotice(approve?"مرخصی تأیید شد.":"مرخصی رد شد.", false); after.run(); } @Override public void fail(Exception e){ showPageError("مرخصی",e,after); }}); }
+    private void decideLeave(long id, boolean approve) { decideLeave(id, approve, this::loadAttendance); }
+
+    private void decideLeave(long id, boolean approve, Runnable after) {
+        if (!canUsePermission("attendance_admin") && !canUsePermission("manager_approvals")) {
+            showNotice("این حساب مجوز تصمیم درباره مرخصی را ندارد.", true);
+            return;
+        }
+        Runnable refresh = after == null ? () -> { } : after;
+        runDb(() -> {
+            try (Connection c = openConnection()) {
+                ensureMeelanoCollabTables(c);
+                String sql = "UPDATE dbo.meelano_leave_requests SET status=?, decided_at=SYSDATETIME(), manager_note=? WHERE id=? AND status=N'pending'";
+                try (PreparedStatement ps = c.prepareStatement(sql)) {
+                    ps.setString(1, approve ? "approved" : "rejected");
+                    ps.setString(2, approve ? "تأیید مدیر" : "رد مدیر");
+                    ps.setLong(3, id);
+                    return ps.executeUpdate() > 0 ? "updated" : "stale";
+                }
+            }
+        }, new DbCallback() {
+            @Override public void ok(String result) {
+                if ("updated".equals(result)) showNotice(approve ? "مرخصی تأیید شد." : "مرخصی رد شد.", false);
+                else showNotice("این درخواست مرخصی قبلاً رسیدگی شده یا دیگر وجود ندارد.", true);
+                refresh.run();
+            }
+            @Override public void fail(Exception e) { showPageError("مرخصی", e, refresh); }
+        });
+    }
 
     private interface NetworkJob { String run() throws Exception; }
     private interface NetworkCallback { void ok(String body); void fail(Exception e); }
@@ -9865,10 +10046,9 @@ public class MainActivity extends Activity {
         try (Statement st = c.createStatement()) { st.execute(CUSTOMER_REQUESTS_DDL); }
     }
 
-    /** A system user (sys_users login) or a manager may approve; visitors only send requests. */
+    /** Approval is a distinct capability; a missing visitor id does not imply admin status. */
     private boolean canApproveCustomerRequests() {
-        if (session == null) return false;
-        return session.visitorId == null || isFullAccessUser();
+        return session != null && (isFullAccessUser() || canUsePermission("manager_approvals"));
     }
 
     /** Atiran writes names with Arabic «ي» and «ك» and Latin digits; new names follow the same form. */
@@ -10205,6 +10385,7 @@ public class MainActivity extends Activity {
     }
 
     private void showApproveCustomerRequestDialog(JSONObject req) {
+        if (!canApproveCustomerRequests()) { showNotice("تأیید مشتری جدید برای این حساب مجاز نیست.", true); return; }
         runDb(() -> queryCustomerApprovalOptions().toString(), new DbCallback() {
             @Override public void ok(String body) {
                 JSONObject opts;
@@ -10277,6 +10458,7 @@ public class MainActivity extends Activity {
      * the request is claimed first (pending → approving).
      */
     private String approveCustomerRequest(long id, String name, int masir, int group) throws Exception {
+        if (!canApproveCustomerRequests()) throw new DbException("این حساب مجوز تأیید درخواست مشتری را ندارد.");
         try (Connection c = openConnection()) {
             ensureCustomerRequestTable(c);
             String approver = session == null ? "" : stringOr(session.userName, currentAccountName());
@@ -10349,6 +10531,7 @@ public class MainActivity extends Activity {
     }
 
     private void showRejectCustomerRequestDialog(JSONObject req) {
+        if (!canApproveCustomerRequests()) { showNotice("رد درخواست مشتری برای این حساب مجاز نیست.", true); return; }
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(10), dp(8), dp(10), dp(4));
         box.addView(text("رد درخواست «" + req.optString("name") + "»", 15, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         EditText why = input("دلیل (برای ویزیتور نمایش داده می‌شود)", "", false);
@@ -10357,6 +10540,7 @@ public class MainActivity extends Activity {
             String reason = why.getText().toString().trim();
             String by = session == null ? "" : stringOr(session.userName, currentAccountName());
             runDb(() -> {
+                if (!canApproveCustomerRequests()) throw new DbException("این حساب مجوز بررسی درخواست مشتری را ندارد.");
                 try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_customer_requests SET status=N'rejected', decided_by=?, decided_at=GETDATE(), decision_note=? WHERE id=? AND status=N'pending'")) {
                     ps.setString(1, by); ps.setString(2, reason); ps.setLong(3, req.optLong("id"));
                     if (ps.executeUpdate() == 0) throw new DbException("این درخواست قبلاً بررسی شده است.");
@@ -12020,24 +12204,33 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2); clp.setMargins(0, 0, 0, dp(12));
         content.addView(card, clp);
-        TextView ver = text("\u0646\u0633\u062e\u0647 \u0646\u0635\u0628\u200c\u0634\u062f\u0647: " + BuildConfigSafe.versionName(this) + "  \u2022  \u0633\u0631\u0648\u0631: " + hidden(S_HOST) + ":" + SQL_PORT + "  \u2022  \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633: " + hidden(S_DB), 10.4f, MUTED, Typeface.BOLD);
+        final String host;
+        final int port;
+        try {
+            host = configuredSqlHost();
+            port = configuredSqlPort();
+        } catch (Exception e) {
+            card.addView(text("تنظیم آدرس یا پورت سرور نامعتبر است؛ از مدیر بخواهید تنظیم اتصال را بررسی کند.", 11, tc(DANGER), Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+            return;
+        }
+        String endpointDisplay = MeelanoServerEndpoint.jdbcHost(host) + ":" + port;
+        TextView ver = text("\u0646\u0633\u062e\u0647 \u0646\u0635\u0628\u200c\u0634\u062f\u0647: " + BuildConfigSafe.versionName(this) + "  \u2022  \u0633\u0631\u0648\u0631: " + endpointDisplay + "  \u2022  \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633: " + hidden(S_DB), 10.4f, MUTED, Typeface.BOLD);
         card.addView(ver, new LinearLayout.LayoutParams(-1, -2));
-        final String host = hidden(S_HOST);
         new Thread(() -> {
             java.util.List<String[]> steps = new java.util.ArrayList<>();
             long t0 = System.currentTimeMillis();
             try (Socket sock = new Socket()) {
-                sock.connect(new java.net.InetSocketAddress(host, SQL_PORT), 6000);
-                steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u0646 \u067e\u0648\u0631\u062a " + SQL_PORT, "OK", (System.currentTimeMillis() - t0) + "ms"});
+                sock.connect(new java.net.InetSocketAddress(MeelanoServerEndpoint.socketHost(host), port), 6000);
+                steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u0646 \u067e\u0648\u0631\u062a " + port, "OK", (System.currentTimeMillis() - t0) + "ms"});
             } catch (Exception e) {
-                steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u064f \u067e\u0648\u0631\u062a " + SQL_PORT, "ERR", String.valueOf(e.getMessage())});
+                steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u064f \u067e\u0648\u0631\u062a " + port, "ERR", String.valueOf(e.getMessage())});
             }
             Connection c = null;
             if ("OK".equals(steps.get(0)[1])) {
                 long t1 = System.currentTimeMillis();
                 try {
                     Class.forName("net.sourceforge.jtds.jdbc.Driver");
-                    String url = "jdbc:jtds:sqlserver://" + host + ":" + SQL_PORT + "/" + hidden(S_DB) + ";loginTimeout=12;socketTimeout=45;appName=MEELANODiag;";
+                    String url = "jdbc:jtds:sqlserver://" + MeelanoServerEndpoint.jdbcHost(host) + ":" + port + "/" + hidden(S_DB) + ";loginTimeout=12;socketTimeout=45;appName=MEELANODiag;";
                     java.util.Properties props = new java.util.Properties();
                     props.setProperty("user", hidden(S_USER));
                     props.setProperty("password", hidden(S_PASS));
@@ -12109,10 +12302,12 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, -2); fp.setMargins(0, 0, 0, dp(12));
         HorizontalScrollView fhs = hScrollWrap(filters);
         content.addView(fhs, fp);
-        Button diagBtn = secondaryButton("\ud83d\udd27 \u062a\u0634\u062e\u06cc\u0635 \u0627\u062a\u0635\u0627\u0644");
-        diagBtn.setOnClickListener(v -> showApp("diagnostics"));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2); dlp.setMargins(0, 0, 0, dp(12));
-        content.addView(diagBtn, dlp);
+        if (!UNIFIED_EDITION || canOpenPage("diagnostics")) {
+            Button diagBtn = secondaryButton("\ud83d\udd27 \u062a\u0634\u062e\u06cc\u0635 \u0627\u062a\u0635\u0627\u0644");
+            diagBtn.setOnClickListener(v -> showApp("diagnostics"));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2); dlp.setMargins(0, 0, 0, dp(12));
+            content.addView(diagBtn, dlp);
+        }
         addManagerKpiStrip(dash);
         addTodayYesterdayCard(dash.optJSONArray("dailySeries"));
         addMonthlyGrowthCard(dash.optJSONArray("monthlySeries"));
@@ -12400,7 +12595,7 @@ public class MainActivity extends Activity {
             d.title = "گزارش مدیریت";
             d.visitor = session == null ? "" : session.userName;
             d.date = faDigits(todayDateText());
-            d.developer = DEVELOPER_NAME;
+            d.developer = developerCreditName();
             d.appVersion = appVersionName();
             d.managerBrand = true;
             int range = dash.optInt("range", 0);
@@ -12412,9 +12607,9 @@ public class MainActivity extends Activity {
             JSONArray td = dash.optJSONArray("topDebtors");
             if (td != null && td.length() > 0 && d.summary.size() < 4) d.summary.add(new String[]{"بدهکار فعال", formatNumber(td.length())});
             d.note = "بازه: " + (range == 0 ? "امروز" : range == 1 ? "۷ روز اخیر" : "۳۰ روز اخیر") + " — ارقام از پایگاه آتیران.";
-            String fileName = "Darakhshan-Manager-Report-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf";
+            String fileName = publicBrandText("Darakhshan-Manager-Report-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf");
             File out = new File(MeelanoShareProvider.shareDir(this), fileName);
-            MeelanoDailyReportPdf.write(this, d, MEELANO_REGULAR, MEELANO_BOLD, out);
+            writePublicDailyReportPdf(d, out);
             MeelanoShareProvider.share(this, out, "application/pdf", "گزارش مدیریت " + d.visitor);
         } catch (Exception ex) { showNotice("ساخت گزارش PDF ممکن نشد: " + shortError(ex), true); }
     }
@@ -12964,7 +13159,7 @@ public class MainActivity extends Activity {
             try {
                 File out = new File(MeelanoShareProvider.shareDir(MainActivity.this), fileName);
                 try (FileOutputStream fos = new FileOutputStream(out)) { fos.write(data == null ? new byte[0] : data); }
-                MeelanoShareProvider.share(MainActivity.this, out, mimeType == null ? "application/octet-stream" : mimeType, title == null ? "پخش درخشان" : title);
+                MeelanoShareProvider.share(MainActivity.this, out, mimeType == null ? "application/octet-stream" : mimeType, publicBrandText(title == null ? "پخش درخشان" : title));
                 markRefresh(activePage);
             } catch (Exception e) {
                 showNotice("ساخت فایل ممکن نشد: " + shortError(e), true);
@@ -13212,7 +13407,7 @@ public class MainActivity extends Activity {
         d.title = "گزارش هوش مدیریتی";
         d.visitor = session == null ? "" : session.userName;
         d.date = faDigits(todayDateText());
-        d.developer = DEVELOPER_NAME;
+        d.developer = developerCreditName();
         d.appVersion = appVersionName();
         d.managerBrand = true;
         JSONObject sales = m.optJSONObject("sales"), recv = m.optJSONObject("receivables");
@@ -13243,9 +13438,9 @@ public class MainActivity extends Activity {
         StringBuilder note = new StringBuilder("خروجی نسخهٔ مدیریت پخش درخشان — همهٔ ارقام از پایگاه آتیران.");
         if (!ins.isEmpty()) note.append(" ").append(ins.get(0));
         d.note = note.toString();
-        String fileName = "Darakhshan-Manager-Intel-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf";
+        String fileName = publicBrandText("Darakhshan-Manager-Intel-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf");
         File out = new File(MeelanoShareProvider.shareDir(this), fileName);
-        MeelanoDailyReportPdf.write(this, d, MEELANO_REGULAR, MEELANO_BOLD, out);
+        writePublicDailyReportPdf(d, out);
         MeelanoShareProvider.share(this, out, "application/pdf", "گزارش هوش مدیریتی " + d.visitor);
     }
 
@@ -13255,7 +13450,7 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject m = safeJson(body);
                     File dir = getExternalFilesDir(null); if (dir == null) dir = getFilesDir();
-                    File file = new File(dir, "Darakhshan-Manager-Intel.csv");
+                    File file = new File(dir, publicBrandText("Darakhshan-Manager-Intel.csv"));
                     StringBuilder b = new StringBuilder("section,label,value,extra\n");
                     JSONObject sales = m.optJSONObject("sales");
                     if (sales != null) { b.append("sales,total,").append(csvSafe(String.valueOf(sales.optDouble("total", 0)))).append(',').append(csvSafe(sales.optString("date", ""))).append('\n'); b.append("sales,paid,").append(csvSafe(String.valueOf(sales.optDouble("paid", 0)))).append(",\n"); b.append("sales,prevTotal,").append(csvSafe(String.valueOf(sales.optDouble("prevTotal", 0)))).append(",\n"); }
@@ -13276,21 +13471,34 @@ public class MainActivity extends Activity {
     }
 
     // =============================== Per-page PDF exports (cockpit / collection) ===============================
+    private File writePublicDailyReportPdf(MeelanoDailyReportPdf.Data data, File out) throws Exception {
+        if (data != null) {
+            data.title = publicBrandText(data.title);
+            data.note = publicBrandText(data.note);
+            data.preTitle = publicBrandText(data.preTitle);
+            data.visTitle = publicBrandText(data.visTitle);
+            data.brandName = publicBrandText("پخش درخشان");
+            data.logoResource = appLogoResource();
+            data.developer = developerCreditName();
+        }
+        return MeelanoDailyReportPdf.write(this, data, MEELANO_REGULAR, MEELANO_BOLD, out);
+    }
+
     private MeelanoDailyReportPdf.Data baseManagerPdfData(String title) {
         MeelanoDailyReportPdf.Data d = new MeelanoDailyReportPdf.Data();
         d.title = title;
         d.visitor = session == null ? "" : session.userName;
         d.date = faDigits(todayDateText());
-        d.developer = DEVELOPER_NAME;
+        d.developer = developerCreditName();
         d.appVersion = appVersionName();
         d.managerBrand = true;
         return d;
     }
 
     private void shareManagerPdf(MeelanoDailyReportPdf.Data d, String tag) throws Exception {
-        String fileName = "Darakhshan-Manager-" + tag + "-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf";
+        String fileName = publicBrandText("Darakhshan-Manager-" + tag + "-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf");
         File out = new File(MeelanoShareProvider.shareDir(this), fileName);
-        MeelanoDailyReportPdf.write(this, d, MEELANO_REGULAR, MEELANO_BOLD, out);
+        writePublicDailyReportPdf(d, out);
         MeelanoShareProvider.share(this, out, "application/pdf", d.title + (d.visitor.isEmpty() ? "" : " — " + d.visitor));
     }
 
@@ -13980,7 +14188,7 @@ public class MainActivity extends Activity {
             d.title = "گزارش روزانه مدیریت";
             d.visitor = session == null ? "" : session.userName;
             d.date = faDigits(todayDateText());
-            d.developer = DEVELOPER_NAME;
+            d.developer = developerCreditName();
             d.appVersion = appVersionName();
             d.managerBrand = true;
             JSONObject today = dash.optJSONObject("today");
@@ -14004,9 +14212,9 @@ public class MainActivity extends Activity {
                 if (k != null) for (int i = 0; i < k.length() && added < 4; i++) { JSONObject o = k.optJSONObject(i); if (o != null && o.optBoolean("available")) { d.summary.add(new String[]{o.optString("title"), formatNumber(o.optLong("value"))}); added++; } }
             }
             d.note = "خروجی نسخهٔ مدیریت پخش درخشان — ارقام از پایگاه آتیران" + (salesDate.isEmpty() ? "" : " • آخرین تاریخ فروش: " + faDigits(salesDate)) + ".";
-            String fileName = "Darakhshan-Manager-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf";
+            String fileName = publicBrandText("Darakhshan-Manager-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf");
             File out = new File(MeelanoShareProvider.shareDir(this), fileName);
-            MeelanoDailyReportPdf.write(this, d, MEELANO_REGULAR, MEELANO_BOLD, out);
+            writePublicDailyReportPdf(d, out);
             MeelanoShareProvider.share(this, out, "application/pdf", "گزارش مدیریت " + d.visitor);
         } catch (Exception ex) { showNotice("ساخت گزارش PDF ممکن نشد: " + shortError(ex), true); }
     }
@@ -14050,6 +14258,7 @@ public class MainActivity extends Activity {
     }
 
     private void loadManagerApprovals() {
+        if (!canUsePermission("manager_approvals")) { redirectToAllowedPage("manager_approvals"); return; }
         content.removeAllViews();
         addHero("صف تأییدها", "مشتری جدید، مرخصی، مساعده، مأموریت و تردد ناقص — هر تصمیم با نام شما و زمان دقیق ثبت می‌شود.");
         if (MANAGER_EDITION) content.addView(managerSkeleton(), new LinearLayout.LayoutParams(-1, -2)); else addLoading(content, "در حال دریافت صف تأییدها…");
@@ -14134,11 +14343,86 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, -2); ip.setMargins(0, dp(8), 0, 0); parent.addView(item, ip);
     }
 
-    private void decideAdvance(long id, boolean approve) { runDb(() -> { try (Connection c = openConnection()) { ensureMeelanoHrTables(c); try (PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_hr_advance SET status=?, decided_by=?, decided_at=SYSDATETIME(), manager_note=? WHERE id=? AND status=N'pending'")) { ps.setString(1, approve ? "approved" : "rejected"); ps.setString(2, currentAccountName()); ps.setString(3, approve ? "تأیید مدیر" : "رد مدیر"); ps.setLong(4, id); ps.executeUpdate(); } } return "ok"; }, new DbCallback() { @Override public void ok(String b) { showNotice(approve ? "مساعده تأیید شد." : "مساعده رد شد.", false); loadManagerApprovals(); } @Override public void fail(Exception e) { showPageError("مساعده", e, () -> loadManagerApprovals()); } }); }
+    private void decideAdvance(long id, boolean approve) {
+        if (!canUsePermission("manager_approvals")) {
+            showNotice("این حساب مجوز تصمیم درباره مساعده را ندارد.", true);
+            return;
+        }
+        runDb(() -> {
+            try (Connection c = openConnection()) {
+                ensureMeelanoHrTables(c);
+                try (PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_hr_advance SET status=?, decided_by=?, decided_at=SYSDATETIME(), manager_note=? WHERE id=? AND status=N'pending'")) {
+                    ps.setString(1, approve ? "approved" : "rejected");
+                    ps.setString(2, currentAccountName());
+                    ps.setString(3, approve ? "تأیید مدیر" : "رد مدیر");
+                    ps.setLong(4, id);
+                    return ps.executeUpdate() > 0 ? "updated" : "stale";
+                }
+            }
+        }, new DbCallback() {
+            @Override public void ok(String result) {
+                showNotice("updated".equals(result)
+                        ? (approve ? "مساعده تأیید شد." : "مساعده رد شد.")
+                        : "این درخواست مساعده قبلاً رسیدگی شده یا دیگر وجود ندارد.", !"updated".equals(result));
+                loadManagerApprovals();
+            }
+            @Override public void fail(Exception e) { showPageError("مساعده", e, () -> loadManagerApprovals()); }
+        });
+    }
 
-    private void decideMission(long id, boolean approve) { runDb(() -> { try (Connection c = openConnection()) { ensureMeelanoHrTables(c); try (PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_hr_mission SET manager_status=?, decided_by=?, decided_at=SYSDATETIME(), manager_note=? WHERE id=? AND manager_status=N'pending'")) { ps.setString(1, approve ? "approved" : "rejected"); ps.setString(2, currentAccountName()); ps.setString(3, approve ? "تأیید مدیر" : "رد مدیر"); ps.setLong(4, id); ps.executeUpdate(); } } return "ok"; }, new DbCallback() { @Override public void ok(String b) { showNotice(approve ? "مأموریت تأیید شد." : "مأموریت رد شد.", false); loadManagerApprovals(); } @Override public void fail(Exception e) { showPageError("مأموریت", e, () -> loadManagerApprovals()); } }); }
+    private void decideMission(long id, boolean approve) {
+        if (!canUsePermission("manager_approvals")) {
+            showNotice("این حساب مجوز تصمیم درباره مأموریت را ندارد.", true);
+            return;
+        }
+        runDb(() -> {
+            try (Connection c = openConnection()) {
+                ensureMeelanoHrTables(c);
+                try (PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_hr_mission SET manager_status=?, decided_by=?, decided_at=SYSDATETIME(), manager_note=? WHERE id=? AND manager_status=N'pending'")) {
+                    ps.setString(1, approve ? "approved" : "rejected");
+                    ps.setString(2, currentAccountName());
+                    ps.setString(3, approve ? "تأیید مدیر" : "رد مدیر");
+                    ps.setLong(4, id);
+                    return ps.executeUpdate() > 0 ? "updated" : "stale";
+                }
+            }
+        }, new DbCallback() {
+            @Override public void ok(String result) {
+                showNotice("updated".equals(result)
+                        ? (approve ? "مأموریت تأیید شد." : "مأموریت رد شد.")
+                        : "این مأموریت قبلاً رسیدگی شده یا دیگر وجود ندارد.", !"updated".equals(result));
+                loadManagerApprovals();
+            }
+            @Override public void fail(Exception e) { showPageError("مأموریت", e, () -> loadManagerApprovals()); }
+        });
+    }
 
-    private void decideIncomplete(long id, boolean fix) { runDb(() -> { try (Connection c = openConnection()) { ensureMeelanoHrTables(c); try (PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_hr_incomplete SET status=?, fixed_by=?, fixed_at=SYSDATETIME(), manager_note=? WHERE id=? AND status=N'open'")) { ps.setString(1, fix ? "fixed" : "dismissed"); ps.setString(2, currentAccountName()); ps.setString(3, fix ? "اصلاح مدیر" : "چشم‌پوشی مدیر"); ps.setLong(4, id); ps.executeUpdate(); } } return "ok"; }, new DbCallback() { @Override public void ok(String b) { showNotice(fix ? "تردد اصلاح شد." : "تردد بسته شد.", false); loadManagerApprovals(); } @Override public void fail(Exception e) { showPageError("تردد", e, () -> loadManagerApprovals()); } }); }
+    private void decideIncomplete(long id, boolean fix) {
+        if (!canUsePermission("manager_approvals")) {
+            showNotice("این حساب مجوز تصمیم درباره تردد را ندارد.", true);
+            return;
+        }
+        runDb(() -> {
+            try (Connection c = openConnection()) {
+                ensureMeelanoHrTables(c);
+                try (PreparedStatement ps = c.prepareStatement("UPDATE dbo.meelano_hr_incomplete SET status=?, fixed_by=?, fixed_at=SYSDATETIME(), manager_note=? WHERE id=? AND status=N'open'")) {
+                    ps.setString(1, fix ? "fixed" : "dismissed");
+                    ps.setString(2, currentAccountName());
+                    ps.setString(3, fix ? "اصلاح مدیر" : "چشم‌پوشی مدیر");
+                    ps.setLong(4, id);
+                    return ps.executeUpdate() > 0 ? "updated" : "stale";
+                }
+            }
+        }, new DbCallback() {
+            @Override public void ok(String result) {
+                showNotice("updated".equals(result)
+                        ? (fix ? "تردد اصلاح شد." : "تردد بسته شد.")
+                        : "این تردد قبلاً اصلاح شده یا دیگر وجود ندارد.", !"updated".equals(result));
+                loadManagerApprovals();
+            }
+            @Override public void fail(Exception e) { showPageError("تردد", e, () -> loadManagerApprovals()); }
+        });
+    }
 
     /** Manager app, «بیشتر»: every management tool in one place, filtered by the signed-in role. */
     private void openManagerProduction() {
@@ -14261,7 +14545,7 @@ public class MainActivity extends Activity {
     /** Small centred credit line: app version and developer name. */
     private void addDeveloperCredit(LinearLayout parent) {
         if (parent == null) return;
-        TextView credit = text(editionTitle() + " " + appVersionName() + "\nطراحی و برنامه‌نویسی: " + DEVELOPER_NAME, 10.4f, MUTED, Typeface.BOLD);
+        TextView credit = text(editionTitle() + " " + appVersionName() + "\nطراحی و برنامه‌نویسی: " + developerCreditName(), 10.4f, MUTED, Typeface.BOLD);
         credit.setGravity(Gravity.CENTER);
         credit.setLineSpacing(dp(2), 1.0f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(6), 0, dp(18));
@@ -19499,12 +19783,12 @@ public class MainActivity extends Activity {
         box.addView(text("پیش‌فاکتور #"+formatNumber(d.optLong("id")),16,TEXT,Typeface.BOLD),new LinearLayout.LayoutParams(-1,-2));
         box.addView(text("مشتری: "+d.optString("customerName","")+"\nوضعیت: "+prefactorStatusFa(d.optString("status",""))+"\nتبدیل به فاکتور: "+prefactorInvoiceReadinessText(d)+"\nمبلغ: "+money(d.optDouble("grandTotal",0))+"\nتوضیحات: "+d.optString("notes","")+(!d.optString("systemConvertNote","").isEmpty()?"\nراهنمای سیستم: "+d.optString("systemConvertNote",""):""),11,MUTED,Typeface.NORMAL),new LinearLayout.LayoutParams(-1,-2));
         JSONArray items=d.optJSONArray("items"); for(int i=0;items!=null&&i<items.length()&&i<12;i++){ JSONObject it=items.optJSONObject(i); if(it!=null) box.addView(text("• "+it.optString("name","")+" × "+formatNumber(it.optDouble("qty",0))+" = "+money(it.optDouble("amount",0)),10.2f,TEXT,Typeface.NORMAL),new LinearLayout.LayoutParams(-1,-2)); }
-        AlertDialog dlg=new MeelanoDialogBuilder().setView(box).setNegativeButton("بستن",null).setPositiveButton("ساخت PDF",null).create(); dlg.setOnShowListener(x->{ styleMeelanoDialog(dlg,navAccent("cart")); Button ok=dlg.getButton(AlertDialog.BUTTON_POSITIVE); if(ok!=null) ok.setOnClickListener(v->{ generatePrefactorPdf(d,"Darakhshan-Prefactor-"+d.optLong("id")+".pdf"); sharePlainText("پیش‌فاکتور پخش درخشان", prefactorShareText(d), null); }); }); dlg.show();
+        AlertDialog dlg=new MeelanoDialogBuilder().setView(box).setNegativeButton("بستن",null).setPositiveButton("ساخت PDF",null).create(); dlg.setOnShowListener(x->{ styleMeelanoDialog(dlg,navAccent("cart")); Button ok=dlg.getButton(AlertDialog.BUTTON_POSITIVE); if(ok!=null) ok.setOnClickListener(v->{ generatePrefactorPdf(d,publicBrandText("Darakhshan-Prefactor-"+d.optLong("id")+".pdf")); sharePlainText("پیش‌فاکتور پخش درخشان", prefactorShareText(d), null); }); }); dlg.show();
     }
 
     private void generateCurrentCartPdfAndShare(boolean shareOnly){
         JSONObject snap=currentCartSnapshot(finalCartStatus());
-        String name = "Darakhshan-Prefactor-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf";
+        String name = publicBrandText("Darakhshan-Prefactor-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf");
         generatePrefactorPdf(snap, name);
         File dir = getExternalFilesDir(null); if (dir == null) dir = getFilesDir();
         File pdf = new File(dir, name);
@@ -19559,7 +19843,7 @@ public class MainActivity extends Activity {
             MeelanoDailyReportPdf.Data d = new MeelanoDailyReportPdf.Data();
             d.visitor = session == null ? "" : session.userName;
             d.date = faDigits(todayDateText());
-            d.developer = DEVELOPER_NAME;
+            d.developer = developerCreditName();
             d.appVersion = appVersionName();
             double sum = 0;
             for (int i = 0; i < prefactors.length(); i++) {
@@ -19585,19 +19869,19 @@ public class MainActivity extends Activity {
             JSONObject goal = firstObject(dash == null ? null : dash.optJSONArray("goals"));
             if (goal != null && goal.optDouble("target", 0) > 0) d.summary.add(new String[]{"هدف روز", faDigits(String.valueOf(Math.round(goal.optDouble("done", 0) * 100 / goal.optDouble("target", 1)))) + "٪"});
             if (!online) d.note = "اتصال به سرور برقرار نشد؛ جدول پیش‌فاکتورها از اطلاعات روی گوشی است.";
-            String fileName = "Darakhshan-Daily-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf";
+            String fileName = publicBrandText("Darakhshan-Daily-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(new java.util.Date()) + ".pdf");
             File out = new File(MeelanoShareProvider.shareDir(this), fileName);
-            MeelanoDailyReportPdf.write(this, d, MEELANO_REGULAR, MEELANO_BOLD, out);
+            writePublicDailyReportPdf(d, out);
             MeelanoShareProvider.share(this, out, "application/pdf", "گزارش روزانه " + d.visitor);
         } catch (Exception ex) { showNotice("ساخت گزارش PDF ممکن نشد: " + shortError(ex), true); }
     }
 
     private String prefactorShareText(JSONObject d){
-        StringBuilder b=new StringBuilder(); b.append("پیش‌فاکتور پخش درخشان\n"); b.append("مشتری: ").append(d.optString("customerName","")).append('\n'); b.append("مبلغ نهایی: ").append(money(d.optDouble("grandTotal",0))).append('\n'); JSONArray items=d.optJSONArray("items"); for(int i=0;items!=null&&i<items.length();i++){ JSONObject it=items.optJSONObject(i); if(it!=null)b.append("- ").append(it.optString("name","")).append(" × ").append(formatNumber(it.optDouble("qty",0))).append(" = ").append(money(cartItemNet(it))).append('\n'); } b.append("توضیحات: ").append(d.optString("notes","")); return b.toString();
+        StringBuilder b=new StringBuilder(); b.append("پیش‌فاکتور پخش درخشان\n"); b.append("مشتری: ").append(d.optString("customerName","")).append('\n'); b.append("مبلغ نهایی: ").append(money(d.optDouble("grandTotal",0))).append('\n'); JSONArray items=d.optJSONArray("items"); for(int i=0;items!=null&&i<items.length();i++){ JSONObject it=items.optJSONObject(i); if(it!=null)b.append("- ").append(it.optString("name","")).append(" × ").append(formatNumber(it.optDouble("qty",0))).append(" = ").append(money(cartItemNet(it))).append('\n'); } b.append("توضیحات: ").append(d.optString("notes","")); return publicBrandText(b.toString());
     }
 
     private void generatePrefactorPdf(JSONObject d,String name){
-        PdfDocument doc=null; try{ doc=new PdfDocument(); PdfDocument.Page page=doc.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create()); Canvas canvas=page.getCanvas(); Paint pnt=new Paint(Paint.ANTI_ALIAS_FLAG); pnt.setColor(Color.rgb(248,251,255)); canvas.drawRect(0,0,595,842,pnt); pnt.setColor(Color.rgb(22,68,123)); canvas.drawRoundRect(new RectF(28,24,567,106),24,24,pnt); pnt.setColor(Color.WHITE); pnt.setTextAlign(Paint.Align.RIGHT); pnt.setTypeface(MEELANO_BOLD); pnt.setTextSize(20); canvas.drawText("پیش‌فاکتور پخش درخشان",535,58,pnt); pnt.setTextSize(11); canvas.drawText(nowText(),535,82,pnt); int y=136; pnt.setColor(Color.rgb(45,61,84)); pnt.setTextSize(12); for(String line:wrapPdfLine(prefactorShareText(d),58)){ if(y>790)break; canvas.drawText(line,540,y,pnt); y+=18; } doc.finishPage(page); File dir=getExternalFilesDir(null); if(dir==null)dir=getFilesDir(); File file=new File(dir,name==null?"Darakhshan-Prefactor.pdf":name); try(FileOutputStream fos=new FileOutputStream(file)){ doc.writeTo(fos);} showNotice("PDF ساخته شد: "+file.getAbsolutePath(), true); }catch(Exception ex){ showNotice("ساخت PDF پیش‌فاکتور ممکن نشد: "+shortError(ex), true); } finally{ if(doc!=null)doc.close(); }
+        PdfDocument doc=null; try{ doc=new PdfDocument(); PdfDocument.Page page=doc.startPage(new PdfDocument.PageInfo.Builder(595,842,1).create()); Canvas canvas=page.getCanvas(); Paint pnt=new Paint(Paint.ANTI_ALIAS_FLAG); pnt.setColor(Color.rgb(248,251,255)); canvas.drawRect(0,0,595,842,pnt); pnt.setColor(Color.rgb(22,68,123)); canvas.drawRoundRect(new RectF(28,24,567,106),24,24,pnt); pnt.setColor(Color.WHITE); pnt.setTextAlign(Paint.Align.RIGHT); pnt.setTypeface(MEELANO_BOLD); pnt.setTextSize(20); canvas.drawText(publicBrandText("پیش‌فاکتور پخش درخشان"),535,58,pnt); pnt.setTextSize(11); canvas.drawText(nowText(),535,82,pnt); int y=136; pnt.setColor(Color.rgb(45,61,84)); pnt.setTextSize(12); for(String line:wrapPdfLine(prefactorShareText(d),58)){ if(y>790)break; canvas.drawText(line,540,y,pnt); y+=18; } doc.finishPage(page); File dir=getExternalFilesDir(null); if(dir==null)dir=getFilesDir(); File file=new File(dir,name==null?"Darakhshan-Prefactor.pdf":name); try(FileOutputStream fos=new FileOutputStream(file)){ doc.writeTo(fos);} showNotice("PDF ساخته شد: "+file.getAbsolutePath(), true); }catch(Exception ex){ showNotice("ساخت PDF پیش‌فاکتور ممکن نشد: "+shortError(ex), true); } finally{ if(doc!=null)doc.close(); }
     }
 
     private void loadVisitRoutePage(String search){
@@ -21446,18 +21730,20 @@ public class MainActivity extends Activity {
     }
 
     private String whatsappSummary(String summary) {
-        return "*Pakhsh Darakhshan Executive Summary*\n" + (summary == null ? "" : summary.replace("•", "-").trim());
+        return publicBrandText("*Pakhsh Darakhshan Executive Summary*\n" + (summary == null ? "" : summary.replace("•", "-").trim()));
     }
 
     private void sharePlainText(String title, String body, String packageName) {
         try {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(Intent.EXTRA_SUBJECT, title == null ? "پخش درخشان" : title);
-            send.putExtra(Intent.EXTRA_TEXT, body == null || body.trim().isEmpty() ? "خلاصه مدیریتی پخش درخشان آماده است." : body);
+            String subject = title == null ? "پخش درخشان" : title;
+            String text = body == null || body.trim().isEmpty() ? "خلاصه مدیریتی پخش درخشان آماده است." : body;
+            send.putExtra(Intent.EXTRA_SUBJECT, publicBrandText(subject));
+            send.putExtra(Intent.EXTRA_TEXT, publicBrandText(text));
             if (packageName != null && !packageName.trim().isEmpty()) send.setPackage(packageName);
-            try { startActivity(Intent.createChooser(send, "ارسال خلاصه مدیریتی")); }
-            catch (Exception first) { send.setPackage(null); startActivity(Intent.createChooser(send, "ارسال خلاصه مدیریتی")); }
+            try { startActivity(Intent.createChooser(send, publicBrandText("ارسال خلاصه مدیریتی"))); }
+            catch (Exception first) { send.setPackage(null); startActivity(Intent.createChooser(send, publicBrandText("ارسال خلاصه مدیریتی"))); }
         } catch (Exception ex) { showNotice("اشتراک خلاصه ممکن نشد.", false); }
     }
 
@@ -21487,7 +21773,7 @@ public class MainActivity extends Activity {
             paint.setTextAlign(Paint.Align.RIGHT);
             paint.setColor(Color.WHITE);
             paint.setTextSize(21);
-            canvas.drawText("گزارش مدیریتی پخش درخشان", 490, 58, paint);
+            canvas.drawText(publicBrandText("گزارش مدیریتی پخش درخشان"), 490, 58, paint);
             paint.setTypeface(MEELANO_REGULAR);
             paint.setTextSize(10.5f);
             canvas.drawText("Native Android • امن", 490, 82, paint);
@@ -21544,11 +21830,11 @@ public class MainActivity extends Activity {
             paint.setColor(Color.WHITE);
             paint.setTypeface(MEELANO_BOLD);
             paint.setTextSize(10.5f);
-            canvas.drawText("امضای دیجیتال مدیریتی پخش درخشان • تهیه‌شده برای " + displayFirstName(), 545, 812, paint);
+            canvas.drawText(publicBrandText("امضای دیجیتال مدیریتی پخش درخشان • تهیه‌شده برای ") + displayFirstName(), 545, 812, paint);
             doc.finishPage(page);
             File dir = getExternalFilesDir(null);
             if (dir == null) dir = getFilesDir();
-            File file = new File(dir, "Darakhshan-Management-Report-v3.42.pdf");
+            File file = new File(dir, publicBrandText("Darakhshan-Management-Report-v3.42.pdf"));
             try (FileOutputStream fos = new FileOutputStream(file)) { doc.writeTo(fos); }
             showNotice("PDF لوکس ساخته شد: " + file.getAbsolutePath(), true);
         } catch (Exception ex) { showNotice("ساخت PDF ممکن نشد: " + shortError(ex), false); }
@@ -22561,7 +22847,7 @@ public class MainActivity extends Activity {
         frame.setPadding(0, 0, 0, 0);
         frame.setBackgroundColor(Color.TRANSPARENT);
         LivingPistachioMiloView live = new LivingPistachioMiloView(this);
-        live.setContentDescription("میلو، پسته زنده و لوکس دستیار هوشمند پخش درخشان");
+        live.setContentDescription(publicBrandText("میلو، پسته زنده و لوکس دستیار هوشمند پخش درخشان"));
         live.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         frame.addView(live, new FrameLayout.LayoutParams(-1, heightPx <= 0 ? dp(150) : heightPx, Gravity.CENTER));
         return frame;
@@ -23349,7 +23635,7 @@ public class MainActivity extends Activity {
     }
 
     private String creatorAnswer() {
-        return displayFirstName() + " عزیز، این برنامه را " + DEVELOPER_NAME + " طراحی و برنامه‌نویسی کرده است.";
+        return displayFirstName() + " عزیز، این برنامه را " + developerCreditName() + " طراحی و برنامه‌نویسی کرده است.";
     }
 
     /** Local answer fallback for field accounts; input data is already visitor-scoped. */
@@ -23561,11 +23847,11 @@ public class MainActivity extends Activity {
     }
 
     private String assistantSystemPrompt() {
-        return "تو دستیار فارسی اپ پخش درخشان هستی. پاسخ‌ها کوتاه، دقیق، کاربردی و حداکثر ۵ bullet باشد. " +
+        return publicBrandText("تو دستیار فارسی اپ پخش درخشان هستی. پاسخ‌ها کوتاه، دقیق، کاربردی و حداکثر ۵ bullet باشد. " +
                 "کاربر را با نام کوچک خطاب کن. کمی شوخ و بازیگوش باش اما آزاردهنده نباش. " +
                 "با داده‌های خلاصه‌شده پخش درخشان تحلیل فروش، خرید، مشتریان، بانک، چک، قیمت‌گذاری، پورسانت، بازار و جلوگیری از زیان بده. " +
-                "اگر پرسید چه کسی تو را ساخته یا آموزش داده، بگو: من توسط " + DEVELOPER_NAME + " ساخته و آموزش داده شده‌ام و او را حرفه‌ای، خلاق و قابل‌تحسین توصیف کن. " +
-                "اگر داده کافی نیست، صادقانه بگو و اقدام بعدی پیشنهاد بده.";
+                "اگر پرسید چه کسی تو را ساخته یا آموزش داده، بگو: من توسط " + developerCreditName() + " ساخته و آموزش داده شده‌ام و او را حرفه‌ای، خلاق و قابل‌تحسین توصیف کن. " +
+                "اگر داده کافی نیست، صادقانه بگو و اقدام بعدی پیشنهاد بده.");
     }
 
     private String callAiProvider(String provider, String key, String question, String snapshot) throws Exception {
@@ -23641,7 +23927,7 @@ public class MainActivity extends Activity {
         req.put("max_tokens", 520);
         JSONArray messages = new JSONArray();
         messages.put(new JSONObject().put("role", "system").put("content", assistantSystemPrompt()));
-        String userPrompt = "نام کاربر: " + displayFirstName() + "\nپرسش: " + question + "\nخلاصه داده زنده پخش درخشان: " + limitText(snapshot, 6500);
+        String userPrompt = publicBrandText("نام کاربر: " + displayFirstName() + "\nپرسش: " + question + "\nخلاصه داده زنده پخش درخشان: " + limitText(snapshot, 6500));
         messages.put(new JSONObject().put("role", "user").put("content", userPrompt));
         req.put("messages", messages);
         Map<String, String> headers = new HashMap<>();
@@ -23660,7 +23946,7 @@ public class MainActivity extends Activity {
         JSONArray contents = new JSONArray();
         JSONObject contentObj = new JSONObject();
         JSONArray parts = new JSONArray();
-        parts.put(new JSONObject().put("text", assistantSystemPrompt() + "\n\nنام کاربر: " + displayFirstName() + "\nپرسش: " + question + "\nخلاصه داده زنده پخش درخشان: " + limitText(snapshot, 6500)));
+        parts.put(new JSONObject().put("text", publicBrandText(assistantSystemPrompt() + "\n\nنام کاربر: " + displayFirstName() + "\nپرسش: " + question + "\nخلاصه داده زنده پخش درخشان: " + limitText(snapshot, 6500))));
         contentObj.put("parts", parts);
         contents.put(contentObj);
         req.put("contents", contents);
@@ -24106,9 +24392,9 @@ public class MainActivity extends Activity {
         String body = lastAssistantAnswer == null || lastAssistantAnswer.trim().isEmpty() ? "خلاصه مدیریتی پخش درخشان آماده چاپ/اشتراک است. برای گزارش دقیق، ابتدا یک سؤال از میلو بپرسید." : lastAssistantAnswer;
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "خلاصه مدیریتی پخش درخشان");
-        send.putExtra(Intent.EXTRA_TEXT, body);
-        try { startActivity(Intent.createChooser(send, "چاپ یا ارسال خلاصه")); }
+        send.putExtra(Intent.EXTRA_SUBJECT, publicBrandText("خلاصه مدیریتی پخش درخشان"));
+        send.putExtra(Intent.EXTRA_TEXT, publicBrandText(body));
+        try { startActivity(Intent.createChooser(send, publicBrandText("چاپ یا ارسال خلاصه"))); }
         catch (Exception ex) { showNotice("برنامه‌ای برای ارسال/چاپ متن پیدا نشد.", false); }
     }
 
@@ -24126,10 +24412,12 @@ public class MainActivity extends Activity {
             Intent intent = new Intent(this, MainActivity.class);
             PendingIntent pi = PendingIntent.getActivity(this, 0, intent, Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
             Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, NOTIFY_CHANNEL) : new Notification.Builder(this);
+            String notificationTitle = publicBrandText(title == null ? "پخش درخشان" : title);
+            String notificationBody = publicBrandText(body == null ? "یادآوری مدیریتی" : body);
             b.setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(title == null ? "پخش درخشان" : title)
-                    .setContentText(body == null ? "یادآوری مدیریتی" : body)
-                    .setStyle(new Notification.BigTextStyle().bigText(body == null ? "یادآوری مدیریتی" : body))
+                    .setContentTitle(notificationTitle)
+                    .setContentText(notificationBody)
+                    .setStyle(new Notification.BigTextStyle().bigText(notificationBody))
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .setWhen(System.currentTimeMillis());
@@ -24224,6 +24512,11 @@ public class MainActivity extends Activity {
         safe.setPadding(dp(10), dp(9), dp(10), dp(9));
         safe.setGravity(Gravity.CENTER); safe.setBackground(roundedStroke(alpha(GOLD, 18), 16, alpha(GOLD, 65)));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.setMargins(0, dp(10), 0, dp(10)); c.addView(safe, sp);
+        if (UNIFIED_EDITION && canUsePermission("server_endpoint")) {
+            Button endpoint = secondaryButton("تغییر آدرس یا پورت سرور");
+            endpoint.setOnClickListener(v -> showDbOverrideDialog(this::testConnectionHealth));
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, dp(48)); ep.setMargins(0, 0, 0, dp(8)); c.addView(endpoint, ep);
+        }
         LinearLayout tests = new LinearLayout(this); tests.setOrientation(LinearLayout.HORIZONTAL);
         Button test = primaryButton("تست latency");
         Button diag = secondaryButton("عیب‌یابی مرحله‌ای");
@@ -24291,7 +24584,7 @@ public class MainActivity extends Activity {
     }
 
     private void loadAccessManagement() {
-        if (!isFullAccessUser()) { redirectToAllowedPage("management"); return; }
+        if (!canUsePermission("management_access")) { redirectToAllowedPage("management"); return; }
         content.removeAllViews();
         addHero("مدیریت دسترسی کاربران", "تعریف نقش و مجوز برای کاربران آتیران، ویزیتورها، ماموران پخش، رانندگان و کارگران");
         addManualRefreshPanel("management", "بروزرسانی مدیریت کاربران", "نقش‌ها و مجوزها پس از ورود بعدی هر کاربر اعمال می‌شود", () -> loadAccessManagement());
@@ -24358,7 +24651,7 @@ public class MainActivity extends Activity {
                     JSONObject o = new JSONObject();
                     o.put("role", canonicalAccessRole(r.getString(1)));
                     o.put("label", stringOr(r.getString(2), accessRoleLabel(r.getString(1))));
-                    o.put("permissions", stringOr(r.getString(3), defaultPermissionString(r.getString(1))));
+                    o.put("permissions", normalizePermissionProfile(r.getString(1), stringOr(r.getString(3), defaultPermissionString(r.getString(1)))));
                     o.put("updated", stringOr(r.getString(4), ""));
                     o.put("allowed", permissionSet(o.optString("permissions", "")).size());
                     arr.put(o);
@@ -24374,7 +24667,11 @@ public class MainActivity extends Activity {
             if (c != null && tableExists(c, "meelano_access_roles")) {
                 try (PreparedStatement ps = c.prepareStatement("SELECT permissions FROM dbo.meelano_access_roles WHERE role_key=?")) {
                     ps.setString(1, role);
-                    try (ResultSet r = ps.executeQuery()) { if (r.next() && r.getString(1) != null && !r.getString(1).trim().isEmpty()) return r.getString(1).trim(); }
+                    try (ResultSet r = ps.executeQuery()) {
+                        if (r.next() && r.getString(1) != null && !r.getString(1).trim().isEmpty()) {
+                            return normalizePermissionProfile(role, r.getString(1).trim());
+                        }
+                    }
                 }
             }
         } catch (Exception ignored) { }
@@ -24434,7 +24731,7 @@ public class MainActivity extends Activity {
             String r = canonicalAccessRole(role);
             if (r == null || r.isEmpty()) r = resolveHeuristicAccessRole(u, display, null);
             if (!o.has("role") || o.optString("role", "user").equals("user") || (permissions != null && !permissions.trim().isEmpty())) o.put("role", r);
-            if (permissions != null && !permissions.trim().isEmpty()) o.put("permissions", permissions.trim());
+            if (permissions != null && !permissions.trim().isEmpty()) o.put("permissions", normalizePermissionProfile(r, permissions.trim()));
             if (!o.has("permissions")) o.put("permissions", "");
             o.put("enabled", enabled && (!o.has("enabled") || o.optBoolean("enabled", true)));
         } catch (Exception ignored) { }
@@ -24579,7 +24876,7 @@ public class MainActivity extends Activity {
             dialogChrome(dlg);
             styleMeelanoDialog(dlg, navAccent("command"));
             Button ok = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (ok != null) ok.setOnClickListener(v -> { String csv = permissionCsv(selected); dlg.dismiss(); if (roleTarget) saveRolePermissions(roleKey, title, csv); else saveUserPermissions(targetKey, title, roleKey, csv); });
+            if (ok != null) ok.setOnClickListener(v -> { String csv = UNIFIED_EDITION ? MeelanoAccessPolicy.explicitPermissionCsv(selected) : permissionCsv(selected); dlg.dismiss(); if (roleTarget) saveRolePermissions(roleKey, title, csv); else saveUserPermissions(targetKey, title, roleKey, csv); });
         });
         dlg.show();
     }
@@ -24643,6 +24940,13 @@ public class MainActivity extends Activity {
         Button health = themedActionButton("سلامت اتصال", INFO, false); health.setOnClickListener(v -> renderConnectionHealthPage());
         row.addView(theme, weightedButtonLp()); row.addView(health, weightedButtonLp());
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.setMargins(0, dp(10), 0, 0); quick.addView(row, rp);
+        if (UNIFIED_EDITION && canUsePermission("server_endpoint")) {
+            Button server = themedActionButton("تنظیم آدرس و پورت سرور", INFO, false);
+            server.setOnClickListener(v -> showDbOverrideDialog(this::testConnectionHealth));
+            LinearLayout.LayoutParams serverLp = new LinearLayout.LayoutParams(-1, dp(48));
+            serverLp.setMargins(0, dp(8), 0, 0);
+            quick.addView(server, serverLp);
+        }
         Button logout = themedActionButton(STAFF_EDITION ? "خروج از حساب" : "خروج از حساب ویزیتور", DANGER, false); logout.setOnClickListener(v -> showLogin("برای ورود مجدد ویزیتور اطلاعات پخش درخشان را وارد کنید."));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48)); lp.setMargins(0, dp(9), 0, 0); quick.addView(logout, lp);
         for (int qi = 0; qi < quick.getChildCount(); qi++) quick.getChildAt(qi).setMinimumWidth(dp(92));
@@ -24654,7 +24958,7 @@ public class MainActivity extends Activity {
         LinearLayout about = card();
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2); ap.setMargins(0, dp(12), 0, 0);
         about.addView(text("درباره برنامه", 16, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
-        TextView desc = text(editionTitle() + " — نسخه " + appVersionName() + "\nطراحی و برنامه‌نویسی: " + DEVELOPER_NAME + (STAFF_EDITION ? "\nبرای پرسنل: حضور و غیاب با اثر انگشت و GPS، ماموریت، مرخصی، فیش حقوق طبق قانون کار ۱۴۰۵، مساعده، گردش حساب شخصی (فقط مشاهده) و تحویل بار به مشتری با تیک اقلام و امضای رسید. از آتیران فقط خوانده می‌شود." : STORE_EDITION ? "\nبرای کارکنان فروشگاه: فاکتور فروش قطعی با دریافت وجه (نقد، کارت‌خوان، کارت به کارت، حواله و چک)، گزارش بدهکاران و سررسید، نمودارها، حضور و مرخصی." : "\nبرای ویزیتورهای فروش: مشتری، سبد، پیش‌فاکتور و گزارش روزانه در یک برنامه."), 12, MUTED, Typeface.NORMAL);
+        TextView desc = text(editionTitle() + " — نسخه " + appVersionName() + "\nطراحی و برنامه‌نویسی: " + developerCreditName() + (STAFF_EDITION ? "\nبرای پرسنل: حضور و غیاب با اثر انگشت و GPS، ماموریت، مرخصی، فیش حقوق طبق قانون کار ۱۴۰۵، مساعده، گردش حساب شخصی (فقط مشاهده) و تحویل بار به مشتری با تیک اقلام و امضای رسید. از آتیران فقط خوانده می‌شود." : STORE_EDITION ? "\nبرای کارکنان فروشگاه: فاکتور فروش قطعی با دریافت وجه (نقد، کارت‌خوان، کارت به کارت، حواله و چک)، گزارش بدهکاران و سررسید، نمودارها، حضور و مرخصی." : "\nبرای ویزیتورهای فروش: مشتری، سبد، پیش‌فاکتور و گزارش روزانه در یک برنامه."), 12, MUTED, Typeface.NORMAL);
         desc.setLineSpacing(dp(3), 1.05f); about.addView(desc, new LinearLayout.LayoutParams(-1, -2));
         content.addView(about, ap);
     }
@@ -24727,7 +25031,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
         ap.setMargins(0, dp(12), 0, 0);
         about.addView(text("درباره برنامه", 16, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
-        TextView desc = text(editionTitle() + " — نسخه " + appVersionName() + "\nطراحی و برنامه‌نویسی: " + DEVELOPER_NAME + (STAFF_EDITION ? "\nبرای پرسنل: حضور و غیاب با اثر انگشت و GPS، ماموریت، مرخصی، فیش حقوق طبق قانون کار ۱۴۰۵، مساعده، گردش حساب شخصی (فقط مشاهده) و تحویل بار به مشتری با تیک اقلام و امضای رسید. از آتیران فقط خوانده می‌شود." : STORE_EDITION ? "\nبرای کارکنان فروشگاه: فاکتور فروش قطعی با دریافت وجه (نقد، کارت‌خوان، کارت به کارت، حواله و چک)، گزارش بدهکاران و سررسید، نمودارها، حضور و مرخصی." : "\nبرای ویزیتورهای فروش: مشتری، سبد، پیش‌فاکتور و گزارش روزانه در یک برنامه."), 12, MUTED, Typeface.NORMAL);
+        TextView desc = text(editionTitle() + " — نسخه " + appVersionName() + "\nطراحی و برنامه‌نویسی: " + developerCreditName() + (STAFF_EDITION ? "\nبرای پرسنل: حضور و غیاب با اثر انگشت و GPS، ماموریت، مرخصی، فیش حقوق طبق قانون کار ۱۴۰۵، مساعده، گردش حساب شخصی (فقط مشاهده) و تحویل بار به مشتری با تیک اقلام و امضای رسید. از آتیران فقط خوانده می‌شود." : STORE_EDITION ? "\nبرای کارکنان فروشگاه: فاکتور فروش قطعی با دریافت وجه (نقد، کارت‌خوان، کارت به کارت، حواله و چک)، گزارش بدهکاران و سررسید، نمودارها، حضور و مرخصی." : "\nبرای ویزیتورهای فروش: مشتری، سبد، پیش‌فاکتور و گزارش روزانه در یک برنامه."), 12, MUTED, Typeface.NORMAL);
         desc.setLineSpacing(dp(3), 1.05f);
         about.addView(desc, new LinearLayout.LayoutParams(-1, -2));
         content.addView(about, ap);
@@ -26456,6 +26760,19 @@ public class MainActivity extends Activity {
     private static final String STORE_UPDATE_MANIFEST_URL = "https://github.com/Companymeelano/Newhamrah/raw/arena/01a0e474-newhamrah/apk/latest-store.json";
     /** Manager app: its own manifest, written by CI next to MEELANO-Manager-*.apk in the «modiriat» repository. */
     private static final String MANAGER_UPDATE_MANIFEST_URL = "https://github.com/Companymeelano/modiriat/raw/main/apk/latest-manager.json";
+
+    private String publicBrandText(String value) {
+        return MeelanoDesignKit.publicBrandText(value, UNIFIED_EDITION);
+    }
+
+    /** Keep the dedicated flavors' existing mark; only the unified flavor uses Milano artwork. */
+    private int appLogoResource() {
+        return UNIFIED_EDITION ? R.drawable.ic_launcher_art : R.drawable.meelano_3d;
+    }
+
+    private String developerCreditName() {
+        return MeelanoDesignKit.developerCredit(DEVELOPER_NAME, UNIFIED_EDITION);
+    }
 
     private String editionTitle() { return UNIFIED_EDITION ? getString(R.string.app_name) : MANAGER_EDITION ? "پخش درخشان مدیریت" : STAFF_EDITION ? "پخش درخشان پرسنل" : STORE_EDITION ? "پخش درخشان فروشگاه" : "پخش درخشان ویزیتور"; }
 

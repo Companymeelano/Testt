@@ -33,6 +33,8 @@ final class MeelanoDailyReportPdf {
         String date = "";
         String developer = "";
         String appVersion = "";
+        String brandName = "پخش درخشان";
+        int logoResource = R.drawable.meelano_3d;
         /** label → value pairs for the summary boxes (max 4). */
         final List<String[]> summary = new ArrayList<>();
         /** rows: time, customer, amount, status */
@@ -123,7 +125,7 @@ final class MeelanoDailyReportPdf {
         p.setColor(d.managerBrand ? Color.rgb(38, 28, 16) : BROWN); c.drawRoundRect(new RectF(M - 6, 22, W - M + 6, 110), 22, 22, p);
         p.setColor(GOLD); c.drawRect(M + 10, 104, W - M - 10, 107, p);
         try {
-            Bitmap logo = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.meelano_3d);
+            Bitmap logo = BitmapFactory.decodeResource(ctx.getResources(), d.logoResource);
             if (logo != null) {
                 Bitmap small = Bitmap.createScaledBitmap(logo, 64, 64, true);
                 c.drawBitmap(small, W - M - 70, 34, p);
@@ -135,7 +137,8 @@ final class MeelanoDailyReportPdf {
         p.setTypeface(regular); p.setTextSize(11); p.setColor(Color.argb(230, 255, 240, 214));
         c.drawText(d.visitor + "  •  " + d.date, W - M - 84, 86, p);
         p.setTextAlign(Paint.Align.LEFT); p.setTypeface(bold); p.setTextSize(12); p.setColor(GOLD);
-        c.drawText(d.managerBrand ? "پخش درخشان مدیریت" : "پخش درخشان ویزیتور", M + 8, 60, p);
+        String brandName = d.brandName == null || d.brandName.trim().isEmpty() ? "پخش درخشان" : d.brandName.trim();
+        c.drawText(d.managerBrand ? brandName + " مدیریت" : brandName + " ویزیتور", M + 8, 60, p);
         return 128;
     }
 
@@ -143,7 +146,8 @@ final class MeelanoDailyReportPdf {
         p.setColor(LINE); c.drawRect(M, H - 42, W - M, H - 41, p);
         p.setTypeface(regular); p.setTextSize(9); p.setColor(MUTED);
         p.setTextAlign(Paint.Align.RIGHT);
-        c.drawText((d.managerBrand ? "پخش درخشان مدیریت " : "پخش درخشان ویزیتور ") + d.appVersion + "  •  طراحی و برنامه‌نویسی: " + d.developer, W - M, H - 26, p);
+        String brandName = d.brandName == null || d.brandName.trim().isEmpty() ? "پخش درخشان" : d.brandName.trim();
+        c.drawText((d.managerBrand ? brandName + " مدیریت " : brandName + " ویزیتور ") + d.appVersion + "  •  طراحی و برنامه‌نویسی: " + d.developer, W - M, H - 26, p);
         p.setTextAlign(Paint.Align.LEFT);
         c.drawText("صفحه " + faDigits(String.valueOf(pageNo)), M, H - 26, p);
     }

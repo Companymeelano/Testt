@@ -56,6 +56,38 @@ final class MeelanoDesignKit {
         return key == null || key.trim().isEmpty() ? "بخش" : key;
     }
 
+    /**
+     * The all-in-one APK contains both field-sales and management workflows. Keep the visitor hero
+     * for dedicated visitor editions and field-sales roles, but never label a manager/warehouse
+     * screen as "only field sales" just because the shared activity also powers the visitor app.
+     */
+    static boolean isFieldSalesRole(String rawRole) {
+        String role = MeelanoAccessPolicy.canonicalRole(rawRole);
+        return "visitor".equals(role) || "sales_employee".equals(role)
+                || "distributor".equals(role) || "senior".equals(role);
+    }
+
+    static boolean useVisitorHero(boolean visitorEdition, boolean unifiedEdition, String rawRole) {
+        return visitorEdition && (!unifiedEdition || isFieldSalesRole(rawRole));
+    }
+
+    /** The workflow ribbon belongs on the field-sales landing/visit screens, not every sub-page. */
+    static boolean showVisitorFlow(boolean unifiedEdition, String page) {
+        return !unifiedEdition || "visitor_dashboard".equals(page) || "visit".equals(page);
+    }
+
+    /** Apply the Milano public identity only to the unified flavor; dedicated editions keep their brand. */
+    static String publicBrandText(String text, boolean unifiedEdition) {
+        if (!unifiedEdition || text == null) return text;
+        return text.replace("پخش درخشان", "میلانو")
+                .replace("Pakhsh Darakhshan", "Milano")
+                .replace("Darakhshan", "Milano");
+    }
+
+    static String developerCredit(String existingName, boolean unifiedEdition) {
+        return unifiedEdition ? "گروه فنی مهندسی میلانو" : existingName;
+    }
+
     static String beautyHint(String key) {
         if ("dashboard".equals(key)) return "نمای مدیریتی glass با KPIهای سریع";
         if ("customers".equals(key)) return "کارت مشتری با ریسک، تماس و اولویت وصول";

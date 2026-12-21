@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Guardrails for the corrected, signed, all-in-one MEELANO application."""
+"""Guardrails for the signed all-in-one Milano application and its install identity."""
 from pathlib import Path
+import struct
 import sys
 import zipfile
 
@@ -14,6 +15,7 @@ def need(condition, description):
 build = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')
 main = (ROOT / 'app/src/main/java/ir/meelano/android/MainActivity.java').read_text(encoding='utf-8')
 access_policy = (ROOT / 'app/src/main/java/ir/meelano/android/MeelanoAccessPolicy.java').read_text(encoding='utf-8')
+access_policy_test = (ROOT / 'app/src/test/java/ir/meelano/android/MeelanoAccessPolicyTest.java').read_text(encoding='utf-8')
 base_edition = (ROOT / 'app/src/main/res/values/edition.xml').read_text(encoding='utf-8')
 unified_edition_path = ROOT / 'app/src/unified/res/values/edition.xml'
 unified_strings_path = ROOT / 'app/src/unified/res/values/strings.xml'
@@ -33,13 +35,49 @@ if unified_edition_path.exists():
 need(unified_strings_path.exists(), 'برچسب اصلی برنامهٔ یکپارچه موجود نیست')
 if unified_strings_path.exists():
     text = unified_strings_path.read_text(encoding='utf-8')
-    need('پخش درخشان ویزیتور' in text, 'نام نمایشی برنامهٔ اصلی حفظ نشده است')
+    need('<string name="app_name">میلانو</string>' in text,
+         'نام نمایشی flavor یکپارچه باید برند میلانو را نشان دهد')
 need((ROOT / 'app/src/main/res/mipmap-mdpi/ic_launcher.png').exists(),
-     'آیکون اصلی حرف طلایی D در منابع پایه پیدا نشد')
-if (ROOT / 'app/src/unified/res').exists():
-    overridden_icons = list((ROOT / 'app/src/unified/res').glob('**/ic_launcher*'))
-    need(not overridden_icons, 'flavor یکپارچه آیکون متفاوتی را جایگزین آیکون اصلی کرده است')
+     'آیکون پایه برای flavorهای دیگر پیدا نشد')
 
+unified_res = ROOT / 'app/src/unified/res'
+launcher_art = unified_res / 'drawable-nodpi/ic_launcher_art.png'
+need(launcher_art.exists(), 'اثر هنری launcher میلانو در flavor یکپارچه وجود ندارد')
+if launcher_art.exists():
+    data = launcher_art.read_bytes()
+    valid_png = len(data) >= 24 and data[:8] == b'\x89PNG\r\n\x1a\n' and data[12:16] == b'IHDR'
+    dimensions = struct.unpack('>II', data[16:24]) if valid_png else (0, 0)
+    need(valid_png and dimensions == (1024, 1024), 'اثر هنری launcher باید PNG سالم ۱۰۲۴×۱۰۲۴ باشد')
+
+foreground = unified_res / 'drawable/ic_launcher_foreground.xml'
+adaptive = unified_res / 'mipmap-anydpi-v26/ic_launcher.xml'
+round_adaptive = unified_res / 'mipmap-anydpi-v26/ic_launcher_round.xml'
+need(foreground.exists() and '@drawable/ic_launcher_art' in foreground.read_text(encoding='utf-8'),
+     'لایهٔ foreground باید به اثر هنری launcher میلانو وصل باشد')
+for path in (adaptive, round_adaptive):
+    need(path.exists() and '@drawable/ic_launcher_foreground' in path.read_text(encoding='utf-8')
+         and '@color/milano_launcher_background' in path.read_text(encoding='utf-8'),
+         'آیکون adaptive (%s) به منابع یکپارچه وصل نیست' % path.name)
+expected_sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+for density, size in expected_sizes.items():
+    for filename in ('ic_launcher.png', 'ic_launcher_round.png'):
+        path = unified_res / ('mipmap-%s' % density) / filename
+        valid = path.exists()
+        if valid:
+            data = path.read_bytes()
+            valid = len(data) >= 24 and data[:8] == b'\x89PNG\r\n\x1a\n' and data[12:16] == b'IHDR'
+            if valid:
+                valid = struct.unpack('>II', data[16:24]) == (size, size)
+        need(valid, 'آیکون launcher %s/%s باید PNG سالم %d×%d باشد' % (density, filename, size, size))
+need('private int appLogoResource()' in main
+     and 'UNIFIED_EDITION ? R.drawable.ic_launcher_art : R.drawable.meelano_3d' in main
+     and main.count('setImageResource(appLogoResource())') >= 3,
+     'فقط flavor یکپارچه باید از artwork جدید استفاده کند و نشان flavorهای دیگر ثابت بماند')
+need('data.logoResource = appLogoResource()' in main and 'data.brandName = publicBrandText("پخش درخشان")' in main,
+     'گزارش PDF flavor یکپارچه باید برند و artwork میلانو داشته باشد')
+need('subtitle.setText(publicBrandText(UNIFIED_EDITION ? "ورود امن میلانو"' in main
+     and 'TextView h = text(UNIFIED_EDITION ? "ورود به میلانو"' in main,
+     'صفحهٔ ورود flavor یکپارچه نباید به‌اشتباه «ورود ویزیتور» را عنوان کند')
 need('private boolean UNIFIED_EDITION' in main and 'R.bool.meelano_unified_edition' in main,
      'پرچم برنامهٔ یکپارچه در MainActivity خوانده نمی‌شود')
 need('if (UNIFIED_EDITION) MANAGER_EDITION = true' not in main,
@@ -63,6 +101,47 @@ need('if (UNIFIED_EDITION)' in main and 'MeelanoAccessPolicy.allows(currentAcces
      'دسترسی‌های نقش و مجوزهای حساب در نسخهٔ یکپارچه اعمال نمی‌شود')
 need('visitorEditionPermissionAllowed(k)' in main and 'managerEditionPermissionAllowed(k)' in main,
      'سطح دسترسی فروش/ویزیت و مسیرهای مدیریتیِ برنامهٔ اصلی در flavor یکپارچه به‌درستی ترکیب نشده‌اند')
+need('MeelanoAccessPolicy.legacyDefaultPermissions(role)' in main
+     and 'MeelanoAccessPolicy.defaultPermissions(role)' in main,
+     'بازطراحی نقش‌ها نباید پیش‌فرض flavorهای جداگانه را تغییر دهد')
+need('MeelanoAccessPolicy.explicitPermissionCsv(selected)' in main
+     and 'EXPLICIT_NO_PERMISSIONS' in access_policy
+     and 'MeelanoAccessPolicy.parsePermissions(raw)' in main,
+     'انتخاب «هیچ‌کدام» باید از ارث‌بری پیش‌فرض نقش جدا بماند')
+need('"diagnostics".equals(permission[0])' in main
+     and 'static Set<String> defaultPermissions' in access_policy
+     and 'manager_analytics", "diagnostics"' in access_policy
+     and 'return MeelanoAccessPolicy.permissionForPage(page);' in main
+     and '"diagnostics".equals(MeelanoAccessPolicy.permissionForPage("diagnostics"))' in access_policy_test,
+     'مسیر عیب‌یابی باید به همان مجوز مشخص flavor یکپارچه نگاشت شود و در پیش‌فرض مدیر باشد')
+start = main.find('    private void loadDiagnosticsPage() {')
+end = main.find('\n    private ', start + 1) if start >= 0 else -1
+diagnostics = main[start:end] if start >= 0 and end > start else ''
+need('host = configuredSqlHost();' in diagnostics and 'port = configuredSqlPort();' in diagnostics
+     and 'MeelanoServerEndpoint.socketHost(host)' in diagnostics
+     and 'MeelanoServerEndpoint.jdbcHost(host)' in diagnostics,
+     'آزمون تشخیص اتصال باید از تنظیمات معتبر و قالب درست IPv6 استفاده کند')
+need('if (UNIFIED_EDITION && !canUsePermission("server_endpoint"))' in main,
+     'تنظیم آدرس سرور در flavor یکپارچه باید پشت مجوز باشد')
+need('if (UNIFIED_EDITION) return catalog;' in main
+     and '!"diagnostics".equals(permission[0]) && !"server_endpoint".equals(permission[0])' in main,
+     'مجوزهای جدید عیب‌یابی/سرور نباید به flavorهای دیگر نشت کنند')
+for method, state in (('decideAdvance', "status=N'pending'"),
+                      ('decideMission', "manager_status=N'pending'"),
+                      ('decideIncomplete', "status=N'open'")):
+    begin = main.find('    private void %s(' % method)
+    brace = main.find('{', begin) if begin >= 0 else -1
+    depth, cursor = 0, brace
+    while cursor >= 0 and cursor < len(main):
+        if main[cursor] == '{': depth += 1
+        elif main[cursor] == '}':
+            depth -= 1
+            if depth == 0: break
+        cursor += 1
+    body = main[begin:cursor + 1] if begin >= 0 and cursor > begin else ''
+    need('canUsePermission("manager_approvals")' in body and state in body
+         and 'executeUpdate() > 0 ? "updated" : "stale"' in body,
+         '%s باید دوباره مجوز و pending بودن ردیف را هنگام ثبت تصمیم بررسی کند' % method)
 need('"dashboard".equals(permission) && !isFullAccessUser()' not in main
      and 'containsAll(permissionSet(allPermissionString()))' in main
      and 'MeelanoAccessPolicy.allows(currentAccessRole(), currentPermissionSet(), permission)' in main,

@@ -7,12 +7,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 public class MeelanoUpdateManifestTest {
+    private static final String APK_URL =
+            "https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.4-release.apk";
+
     private JSONObject manifest() throws Exception {
         JSONObject json = new JSONObject();
-        json.put("versionCode", 203);
-        json.put("versionName", "7.0.3");
+        json.put("versionCode", 204);
+        json.put("versionName", "7.0.4");
         json.put("packageName", MeelanoUpdateManifest.PACKAGE_NAME);
-        json.put("url", "https://github.com/Companymeelano/Testt/releases/download/apk-v7-0-3/MEELANO-v7.0.3-release.apk");
+        json.put("url", APK_URL);
         json.put("sha256", "a".repeat(64));
         json.put("signerSha256", MeelanoUpdateManifest.RELEASE_SIGNER_SHA256);
         json.put("size", 2_700_000);
@@ -20,15 +23,16 @@ public class MeelanoUpdateManifestTest {
     }
 
     @Test public void acceptsNewerWellFormedRelease() throws Exception {
-        MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 202);
-        assertEquals(203, parsed.versionCode);
-        assertEquals("7.0.3", parsed.versionName);
+        MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 203);
+        assertEquals(204, parsed.versionCode);
+        assertEquals("7.0.4", parsed.versionName);
         assertEquals(2_700_000, parsed.size);
+        assertEquals(APK_URL, parsed.url);
     }
 
     @Test public void rejectsSameOrOlderVersion() throws Exception {
-        assertRejected(manifest().toString(), 203);
         assertRejected(manifest().toString(), 204);
+        assertRejected(manifest().toString(), 205);
     }
 
     @Test public void rejectsUnexpectedPackageHostAndSigner() throws Exception {
@@ -42,6 +46,20 @@ public class MeelanoUpdateManifestTest {
 
         json = manifest();
         json.put("signerSha256", "b".repeat(64));
+        assertRejected(json.toString(), 200);
+    }
+
+    @Test public void rejectsWrongBranchArtifactVersionAndURLDecorations() throws Exception {
+        JSONObject json = manifest();
+        json.put("url", APK_URL.replace("arena/3a131779-testt", "arena/another-branch"));
+        assertRejected(json.toString(), 200);
+
+        json = manifest();
+        json.put("url", APK_URL.replace("7.0.4", "7.0.5"));
+        assertRejected(json.toString(), 200);
+
+        json = manifest();
+        json.put("url", APK_URL + "?download=1");
         assertRejected(json.toString(), 200);
     }
 

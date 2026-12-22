@@ -41,10 +41,10 @@
 - اعتبارسنجی URL دانلود به همان مخزن/شاخه و نام APK منطبق با `versionName` محدود شده است؛ redirectهای دارای اطلاعات کاربری/fragment یا میزبان غیرمجاز رد می‌شوند.
 - پیش از نصب، اندازه و SHA-256 فایل، package، version و گواهی امضای APK بررسی می‌شوند؛ نصب نهایی همچنان با تأیید Android و کاربر انجام می‌شود.
 
-## اعتبارسنجی
+## اعتبارسنجی و خروجی نصب‌شدنی
 
 - `PYTHONPATH=/tmp/meelano-audit-deps python3 tools/verify_all.py`: **۲۴ از ۲۴ کنترل موفق**؛ از جمله بررسی نحو ۳۶۳ فایل Java، ۱۷۲ فایل XML، ارجاع منابع، SQL، UI و آزمون‌های مرجع QR/بارکد.
-- `python3 tools/unified_app_check.py`: **۰ ایراد**.
-- `python3 -m py_compile tools/unified_app_check.py tools/verify_all.py` و `git diff --check`: موفق.
-- آزمون JUnit و build اندروید در این محیط محلی اجرا نشدند، چون `java` و Gradle نصب نیستند؛ باید در workflow CI همین شاخه تأیید شوند.
+- `python3 tools/unified_app_check.py`: **۰ ایراد**؛ `py_compile` و `git diff --check` نیز موفق.
+- چون `java` و Gradle در محیط محلی نصب نیستند، آزمون JUnit و build با CI انجام شدند: اجرای GitHub Actions شمارهٔ `51122382330` موفق بود؛ مراحل آزمون واحد unified، ساخت Release، تطبیق package/version، بررسی گواهی امضا و تحویل فایل همگی سبز شدند.
+- APK نهایی: `dist/MEELANO-v7.0.4-release.apk`؛ نسخهٔ `7.0.4`، کد `204`، اندازهٔ `4,350,201` بایت. SHA-256: `e77aa72bf5ad674537cd1706bc04e255005c9351062769a4284e70aa868fbef7`؛ اثرانگشت امضا همان گواهی نصب اصلی است.
 - ساخت و بازبینی روی دستگاه/شبیه‌ساز هنوز انجام نشده است.

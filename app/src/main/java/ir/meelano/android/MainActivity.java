@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
     private boolean UNIFIED_EDITION = false;
     /** Developer credit shown on the login screen and in «درباره برنامه». */
     private static final String DEVELOPER_NAME = "Milad Yaghoobi";
-    private static final String DEFAULT_THEME = "azure_diamond";
+    private static final String UNIFIED_DEFAULT_THEME = "studio_night";
     private static final String KEY_LAST_USER = "last_meelano_user";
     private static final String KEY_THEME = "meelano_theme_palette";
     private static final String KEY_FIRST_NAME = "assistant_first_name";
@@ -1185,11 +1185,20 @@ public class MainActivity extends Activity {
         String savedTheme = prefs.getString(KEY_THEME, "");
         SharedPreferences.Editor ed = prefs.edit();
         if (savedTheme == null || savedTheme.trim().isEmpty() || (VISITOR_EDITION && "onyx_gold".equals(savedTheme))) ed.putString(KEY_THEME, defaultThemeId());
+        // One-time refresh of the old auto-selected Azure default for the unified app. Keep every
+        // other saved palette; the new mint-on-midnight studio look becomes the default from v7.0.5.
+        if (UNIFIED_EDITION && !prefs.getBoolean("meelano_studio_theme_v1", false)) {
+            if (!prefs.getBoolean("meelano_theme_user_selected", false)
+                    && (savedTheme == null || savedTheme.trim().isEmpty() || "azure_diamond".equals(savedTheme))) {
+                ed.putString(KEY_THEME, UNIFIED_DEFAULT_THEME);
+            }
+            ed.putBoolean("meelano_studio_theme_v1", true);
+        }
         // v7.0.2 incorrectly forced the manager skin on every unified account. Migrate only
         // that auto-assigned manager default once; preserve a theme the user actually selected.
         if (UNIFIED_EDITION && !prefs.getBoolean("unified_shared_shell_v1", false)) {
             if (prefs.getBoolean("manager_theme_pearl_platinum", false) && "pearl_platinum".equals(savedTheme)) {
-                ed.putString(KEY_THEME, DEFAULT_THEME);
+                ed.putString(KEY_THEME, UNIFIED_DEFAULT_THEME);
             }
             ed.putBoolean("unified_shared_shell_v1", true);
         }
@@ -1215,7 +1224,13 @@ public class MainActivity extends Activity {
                 .apply();
     }
 
-    private String defaultThemeId() { return MANAGER_EDITION ? (prefs != null && prefs.getBoolean("manager_default_espresso", false) ? "espresso_gold" : "pearl_platinum") : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : DEFAULT_THEME; }
+    private String defaultThemeId() {
+        if (UNIFIED_EDITION) return UNIFIED_DEFAULT_THEME;
+        if (MANAGER_EDITION) return prefs != null && prefs.getBoolean("manager_default_espresso", false) ? "espresso_gold" : "pearl_platinum";
+        if (STAFF_EDITION) return "amethyst_pearl";
+        if (STORE_EDITION) return "emerald_royal";
+        return "azure_diamond";
+    }
 
     private boolean isLightThemeId(String id) {
         String v = id == null ? "" : id.trim();
@@ -1273,7 +1288,7 @@ public class MainActivity extends Activity {
         String id = themeId == null ? defaultThemeId() : themeId.trim();
         if (id.isEmpty()) return defaultThemeId();
         if ("emerald_royal".equals(id) || "amethyst_pearl".equals(id) || "pearl_platinum".equals(id) || "rose_quartz_lux".equals(id) || "emerald_silk".equals(id) ||
-                "royal_amethyst".equals(id) || "ivory_sunrise".equals(id) || "crystal_lagoon".equals(id) || "azure_diamond".equals(id) || "noir_aurora".equals(id) || "espresso_gold".equals(id) || "onyx_gold".equals(id) || "hazelnut_gold".equals(id) || THEME_AUTO.equals(id)) return id;
+                "royal_amethyst".equals(id) || "ivory_sunrise".equals(id) || "crystal_lagoon".equals(id) || "azure_diamond".equals(id) || "noir_aurora".equals(id) || "studio_night".equals(id) || "espresso_gold".equals(id) || "onyx_gold".equals(id) || "hazelnut_gold".equals(id) || THEME_AUTO.equals(id)) return id;
         return defaultThemeId();
     }
 
@@ -1284,10 +1299,10 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { return false; }
     }
 
-    /** Follow-system theme: light Azure Diamond by day, Noir Aurora when the phone is in dark mode. */
+    /** Follow system: edition-specific light palette by day, Studio at night only in the unified APK. */
     private String resolveThemeId(String themeId) {
         String id = normalizeThemeId(themeId);
-        return THEME_AUTO.equals(id) ? (systemDarkMode() ? "noir_aurora" : (MANAGER_EDITION ? "pearl_platinum" : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : "azure_diamond")) : id;
+        return THEME_AUTO.equals(id) ? (systemDarkMode() ? (UNIFIED_EDITION ? "studio_night" : "noir_aurora") : (MANAGER_EDITION ? "pearl_platinum" : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : "azure_diamond")) : id;
     }
 
     private boolean lastAppliedDark = false;
@@ -1324,6 +1339,25 @@ public class MainActivity extends Activity {
             HERO_START = Color.rgb(255, 251, 241);
             HERO_END = Color.rgb(236, 243, 253);
             ON_PRIMARY = Color.rgb(30, 24, 14);
+        } else if ("studio_night".equals(id)) {
+            // MEELANO Studio: calm midnight surfaces, one confident mint brand accent, and clear semantic colors.
+            NAVY = Color.rgb(7, 14, 22);
+            SURFACE = Color.rgb(13, 22, 32);
+            SURFACE_2 = Color.rgb(20, 34, 46);
+            GOLD = Color.rgb(31, 200, 137);
+            GOLD_2 = Color.rgb(102, 221, 175);
+            SUCCESS = Color.rgb(62, 195, 143);
+            INFO = Color.rgb(89, 161, 229);
+            WARNING = Color.rgb(231, 177, 88);
+            DANGER = Color.rgb(230, 94, 108);
+            TEXT = Color.rgb(237, 245, 244);
+            MUTED = Color.rgb(152, 174, 181);
+            BORDER = Color.argb(48, 126, 160, 164);
+            HEADER_START = Color.rgb(7, 14, 22);
+            HEADER_END = Color.rgb(11, 23, 31);
+            HERO_START = Color.rgb(15, 46, 43);
+            HERO_END = Color.rgb(13, 22, 32);
+            ON_PRIMARY = Color.rgb(4, 31, 24);
         } else if ("rose_quartz_lux".equals(id)) {
             NAVY = Color.rgb(255, 247, 248);
             SURFACE = Color.rgb(255, 255, 255);
@@ -1641,7 +1675,7 @@ public class MainActivity extends Activity {
             }
             systemInsetTop = top;
             systemInsetBottom = bottom;
-            headerWrap.setPadding(dp(8), dp(8) + top, dp(8), dp(8));
+            headerWrap.setPadding(dp(16), dp(4) + top, dp(16), dp(4));
             ViewGroup.LayoutParams lp = headerWrap.getLayoutParams();
             if (lp != null && lp.height != headerBaseHeight + top) { lp.height = headerBaseHeight + top; headerWrap.setLayoutParams(lp); }
             v.setPadding(left, 0, right, bottom);
@@ -1655,6 +1689,7 @@ public class MainActivity extends Activity {
     }
 
     private String themeName(String id) {
+        if ("studio_night".equals(id)) return "میلانو استودیو";
         if ("pearl_platinum".equals(id)) return "مروارید پلاتینیوم";
         if ("rose_quartz_lux".equals(id)) return "رز کوارتز لاکچری";
         if ("emerald_royal".equals(id)) return "زمرد سلطنتی (هم‌رنگ آیکون فروشگاه)";
@@ -1731,12 +1766,9 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable premiumPanel(int accent, float radius) {
-        int softAccent = mix(accent, GOLD_2, isLightTheme() ? 0.16f : 0.20f);
-        int top = isLightTheme() ? mix(SURFACE, softAccent, 0.04f) : mix(SURFACE, softAccent, 0.10f);
-        int mid = isLightTheme() ? mix(SURFACE_2, softAccent, 0.08f) : mix(SURFACE_2, softAccent, 0.16f);
-        int bottom = isLightTheme() ? mix(NAVY, softAccent, 0.025f) : mix(NAVY, softAccent, 0.12f);
-        GradientDrawable d = gradient(new int[]{alpha(top, 252), alpha(mid, 248), alpha(bottom, 252)}, GradientDrawable.Orientation.TL_BR, radius);
-        d.setStroke(dp(1), alpha(mix(softAccent, Color.WHITE, isLightTheme() ? 0.38f : 0.24f), isLightTheme() ? 116 : 92));
+        int tint = mix(SURFACE, accent, isLightTheme() ? 0.018f : 0.035f);
+        GradientDrawable d = rounded(tint, radius);
+        d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.10f), isLightTheme() ? 170 : 160));
         return d;
     }
 
@@ -1933,16 +1965,15 @@ public class MainActivity extends Activity {
         shell.setClipChildren(false);
         shell.setClipToPadding(false);
         shell.setPadding(dp(3), dp(3), dp(3), dp(3));
-        shell.setBackground(MANAGER_EDITION ? roundedStroke(Color.rgb(40, 30, 17), 20, alpha(GOLD_2, 170)) : roundedStroke(alpha(Color.WHITE, isLightTheme() ? 70 : 18), 20, alpha(GOLD, isLightTheme() ? 95 : 120)));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) shell.setElevation(dp(7));
+        shell.setBackground(roundedStroke(SURFACE_2, 16, BORDER));
         // Use the flavor's established mark; the unified flavor shares its Milano artwork with the launcher.
         ImageView logo = new ImageView(this);
         logo.setImageResource(appLogoResource());
-        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        logo.setPadding(dp(2), dp(2), dp(2), dp(2));
         logo.setContentDescription(editionTitle());
-        logo.setBackground(roundedStroke(Color.TRANSPARENT, 14, Color.TRANSPARENT));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) logo.setClipToOutline(true);
-        shell.addView(logo, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        shell.addView(logo, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         return shell;
     }
 
@@ -2131,10 +2162,10 @@ public class MainActivity extends Activity {
 
         LinearLayout headerWrap = new LinearLayout(this);
         headerWrap.setOrientation(LinearLayout.VERTICAL);
-        headerWrap.setPadding(dp(8), dp(8), dp(8), dp(8));
+        headerWrap.setPadding(dp(16), dp(4), dp(16), dp(4));
         headerWrap.setClipChildren(false);
         headerWrap.setClipToPadding(false);
-        headerWrap.setBackground(gradient(new int[]{mix(HEADER_START, INFO, 0.10f), mix(HEADER_END, GOLD_2, 0.08f), HEADER_END}, GradientDrawable.Orientation.LEFT_RIGHT, 0));
+        headerWrap.setBackgroundColor(NAVY);
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -2187,7 +2218,7 @@ public class MainActivity extends Activity {
         headerWrap.addView(header, new LinearLayout.LayoutParams(-1, dp(VISITOR_EDITION ? 68 : 64)));
         setConnectionStatus(session == null ? "idle" : "connected");
 
-        int headerBaseHeight = dp(VISITOR_EDITION ? 88 : 82);
+        int headerBaseHeight = dp(VISITOR_EDITION ? 76 : 72);
         root.addView(headerWrap, new LinearLayout.LayoutParams(-1, headerBaseHeight));
 
         stage = new FrameLayout(this);
@@ -2208,38 +2239,32 @@ public class MainActivity extends Activity {
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.HORIZONTAL);
         identity.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        identity.setPadding(dp(7), dp(4), dp(7), dp(4));
+        identity.setPadding(dp(2), dp(2), dp(2), dp(2));
         identity.setClipChildren(false);
         identity.setClipToPadding(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             identity.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             identity.setTextDirection(View.TEXT_DIRECTION_RTL);
         }
-        identity.setBackground(unifiedCardBg(GOLD, 26, false));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) identity.setElevation(dp(10));
+        identity.setBackgroundColor(Color.TRANSPARENT);
 
-        FrameLayout mark = new FrameLayout(this);
-        mark.setPadding(dp(2), dp(2), dp(2), dp(2));
-        mark.setBackground(roundedStroke(alpha(Color.WHITE, 22), 22, alpha(GOLD_2, 150)));
         View logo = headerLogoView();
-        mark.addView(logo, new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER));
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(48), dp(48));
         mlp.setMargins(0, 0, 0, 0);
-        identity.addView(mark, mlp);
+        identity.addView(logo, mlp);
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
         titles.setPadding(dp(8), 0, dp(8), 0);
-        TextView appTitle = text(editionTitle(), 15.8f, tc(GOLD_2), Typeface.BOLD);
+        TextView appTitle = text(editionTitle(), 16.2f, TEXT, Typeface.BOLD);
         if (MANAGER_EDITION) { managerAppTitle = appTitle; if (session != null && !UNIFIED_EDITION) appTitle.setText("مدیریت"); }
         if (MANAGER_EDITION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) appTitle.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         appTitle.setSingleLine(true);
         appTitle.setEllipsize(TextUtils.TruncateAt.END);
         appTitle.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        if (!isLightTheme()) appTitle.setShadowLayer(dp(3), 0, dp(1), alpha(Color.BLACK, 150));
         String sub = headerSubtitleText();
-        subtitle = text(sub, 9.8f, alpha(TEXT, 226), Typeface.BOLD);
+        subtitle = text(sub, 10.0f, MUTED, Typeface.NORMAL);
         subtitle.setTextDirection(View.TEXT_DIRECTION_RTL);
         if (STORE_EDITION || STAFF_EDITION) {
             identity.setClickable(true); identity.setContentDescription("پنل من");
@@ -2249,7 +2274,7 @@ public class MainActivity extends Activity {
         subtitle.setSingleLine(true);
         subtitle.setEllipsize(TextUtils.TruncateAt.END);
         subtitle.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        TextView badge = text(session == null ? "نسخه فروش میدانی" : "● آماده فروش امروز", 8.6f, tc(isLightTheme() ? mix(GOLD, TEXT, 0.25f) : alpha(GOLD_2, 235)), Typeface.BOLD);
+        TextView badge = text(session == null ? "سامانهٔ فروش و مدیریت" : "● آمادهٔ کار", 9.0f, tc(GOLD), Typeface.BOLD);
         badge.setSingleLine(true);
         badge.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         titles.addView(appTitle, new LinearLayout.LayoutParams(-1, -2));
@@ -2311,7 +2336,7 @@ public class MainActivity extends Activity {
         b.setTextColor(tc(accent));
         b.setTypeface(MEELANO_BOLD);
         b.setPadding(0, 0, 0, 0);
-        b.setBackground(rounded(alpha(accent, isLightTheme() ? 26 : 46), 999));
+        b.setBackground(roundedStroke(alpha(accent, isLightTheme() ? 18 : 24), 14, alpha(accent, 54)));
         b.setContentDescription(label);
         b.setDuplicateParentStateEnabled(true);
         hit.addView(b, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
@@ -2417,6 +2442,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("بستن", null)
                 .create();
         addThemeOption(box, dialog, THEME_AUTO, "خودکار", "روشن در روز، تیره در شب — هماهنگ با گوشی", new int[]{Color.rgb(244, 251, 255), Color.rgb(0, 126, 255), Color.rgb(5, 8, 18)});
+        if (UNIFIED_EDITION) addThemeOption(box, dialog, "studio_night", "میلانو استودیو", "سرمه‌ای عمیق • سبز نعنایی • تم پیشنهادی", new int[]{Color.rgb(7, 14, 22), Color.rgb(31, 200, 137), Color.rgb(102, 221, 175)});
         if (MANAGER_EDITION || UNIFIED_EDITION) addThemeOption(box, dialog, "espresso_gold", "اسپرسو طلایی", "تم تیرهٔ لوکس", new int[]{Color.rgb(23, 16, 9), Color.rgb(200, 154, 63), Color.rgb(228, 197, 124)});
         if (MANAGER_EDITION) {
             android.widget.CheckBox esp = new android.widget.CheckBox(this);
@@ -2485,7 +2511,7 @@ public class MainActivity extends Activity {
         card.addView(mini, new LinearLayout.LayoutParams(dp(66), dp(40)));
         applyTouchFeedback(card);
         card.setOnClickListener(v -> {
-            prefs.edit().putString(KEY_THEME, id).apply();
+            prefs.edit().putString(KEY_THEME, id).putBoolean("meelano_theme_user_selected", true).apply();
             applyTheme(id);
             if (dialog != null) dialog.dismiss();
             showNotice("تم «" + themeName(id) + "» اعمال شد", false);
@@ -2598,45 +2624,28 @@ public class MainActivity extends Activity {
 
     private GradientDrawable themedSectionBg(String page, float radius) {
         int accent = navAccent(page);
-        int glow = mix(accent, GOLD_2, isLightTheme() ? 0.12f : 0.18f);
-        GradientDrawable d = gradient(new int[]{
-                alpha(mix(SURFACE, glow, isLightTheme() ? 0.035f : 0.10f), 252),
-                alpha(mix(SURFACE_2, glow, isLightTheme() ? 0.075f : 0.16f), 248),
-                alpha(mix(NAVY, glow, isLightTheme() ? 0.025f : 0.12f), 250)
-        }, GradientDrawable.Orientation.TL_BR, radius);
-        d.setStroke(dp(1), alpha(mix(glow, Color.WHITE, isLightTheme() ? 0.36f : 0.24f), isLightTheme() ? 112 : 88));
+        GradientDrawable d = rounded(mix(SURFACE, accent, isLightTheme() ? 0.016f : 0.038f), radius);
+        d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.12f), 170));
         return d;
     }
 
     private GradientDrawable visitorPanel(int accent, float radius) {
-        int hero = mix(accent, GOLD_2, isLightTheme() ? 0.10f : 0.16f);
-        int companion = mix(hero, navAccent("showcase"), 0.12f);
-        GradientDrawable d = gradient(new int[]{
-                alpha(mix(SURFACE, hero, isLightTheme() ? 0.04f : 0.10f), 252),
-                alpha(mix(SURFACE_2, companion, isLightTheme() ? 0.08f : 0.18f), 248),
-                alpha(mix(NAVY, hero, isLightTheme() ? 0.025f : 0.13f), 252)
-        }, GradientDrawable.Orientation.TL_BR, radius);
-        d.setStroke(dp(1), alpha(mix(hero, Color.WHITE, isLightTheme() ? 0.40f : 0.26f), isLightTheme() ? 128 : 96));
+        int tint = mix(SURFACE, accent, isLightTheme() ? 0.014f : 0.032f);
+        GradientDrawable d = rounded(tint, radius);
+        d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.08f), isLightTheme() ? 170 : 160));
         return d;
     }
 
     private GradientDrawable unifiedCardBg(int accent, float radius, boolean selected) {
-        int hero = mix(accent, GOLD_2, isLightTheme() ? 0.08f : 0.13f);
-        int top = mix(SURFACE, hero, isLightTheme() ? 0.035f : 0.095f);
-        int mid = mix(SURFACE_2, hero, isLightTheme() ? 0.07f : 0.155f);
-        int bottom = mix(NAVY, hero, isLightTheme() ? 0.018f : 0.105f);
-        GradientDrawable d = gradient(new int[]{alpha(top, 252), alpha(mid, 248), alpha(bottom, 252)}, GradientDrawable.Orientation.TL_BR, radius);
-        d.setStroke(dp(selected ? 2 : 1), alpha(mix(hero, Color.WHITE, isLightTheme() ? 0.38f : 0.24f), selected ? 170 : (isLightTheme() ? 112 : 92)));
+        int tint = mix(SURFACE, accent, selected ? 0.09f : 0.025f);
+        GradientDrawable d = rounded(tint, radius);
+        d.setStroke(dp(selected ? 2 : 1), alpha(selected ? accent : BORDER, selected ? 210 : 165));
         return d;
     }
 
     private GradientDrawable unifiedInnerBg(int accent, float radius) {
-        int hero = mix(accent, GOLD_2, isLightTheme() ? 0.08f : 0.12f);
-        GradientDrawable d = gradient(new int[]{
-                alpha(mix(SURFACE, hero, isLightTheme() ? 0.025f : 0.085f), 242),
-                alpha(mix(SURFACE_2, hero, isLightTheme() ? 0.06f : 0.13f), 238)
-        }, GradientDrawable.Orientation.TL_BR, radius);
-        d.setStroke(dp(1), alpha(mix(hero, Color.WHITE, 0.24f), isLightTheme() ? 86 : 72));
+        GradientDrawable d = rounded(mix(SURFACE_2, accent, isLightTheme() ? 0.02f : 0.035f), radius);
+        d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.10f), 150));
         return d;
     }
 
@@ -2810,12 +2819,11 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        int pad = compactUi() ? dp(11) : dp(15);
+        int pad = compactUi() ? dp(12) : dp(16);
         c.setPadding(pad, pad, pad, pad);
-        if (MANAGER_EDITION) c.setBackground(roundedStroke(alpha(SURFACE, 250), 22, BORDER));
-        else c.setBackground(VISITOR_EDITION ? visitorPanel(currentPageAccent(), compactUi() ? 22 : 28) : premiumPanel(currentPageAccent(), compactUi() ? 19 : 23));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) c.setElevation(dp(VISITOR_EDITION ? 9 : MANAGER_EDITION ? 6 : 7));
-        animateEntrance(c, motionSerial++);
+        if (MANAGER_EDITION) c.setBackground(roundedStroke(SURFACE, 22, BORDER));
+        else c.setBackground(VISITOR_EDITION ? visitorPanel(currentPageAccent(), compactUi() ? 20 : 22) : premiumPanel(currentPageAccent(), compactUi() ? 19 : 22));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) c.setElevation(dp(1));
         return c;
     }
 
@@ -2840,55 +2848,6 @@ public class MainActivity extends Activity {
                     .setDuration(260)
                     .start();
         } catch (Exception ignored) { }
-    }
-
-    private class VisitorLeatherBackgroundView extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        VisitorLeatherBackgroundView(Context context) { super(context); setWillNotDraw(false); }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            canvas.drawColor(isLightTheme() ? NAVY : Color.rgb(4, 4, 3));
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(isLightTheme() ? alpha(mix(SURFACE_2, GOLD_2, 0.10f), 210) : alpha(Color.rgb(28, 22, 10), 185));
-            canvas.drawRect(0, 0, w, h, p);
-            p.setColor(isLightTheme() ? alpha(Color.WHITE, 92) : alpha(Color.BLACK, 118));
-            canvas.drawRect(0, h * 0.18f, w, h, p);
-            p.setColor(alpha(GOLD_2, isLightTheme() ? 20 : 10));
-            int step = Math.max(dp(118), 96);
-            for (int y = -step; y < h + step; y += step) {
-                for (int x = -step; x < w + step; x += step) {
-                    Path diamond = new Path();
-                    diamond.moveTo(x + step / 2f, y);
-                    diamond.lineTo(x + step, y + step / 2f);
-                    diamond.lineTo(x + step / 2f, y + step);
-                    diamond.lineTo(x, y + step / 2f);
-                    diamond.close();
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(Math.max(1f, dp(0.55f)));
-                    canvas.drawPath(diamond, p);
-                    p.setStyle(Paint.Style.FILL);
-                }
-            }
-            p.setColor(alpha(GOLD, 32));
-            canvas.drawCircle(w * 0.14f, h * 0.12f, Math.max(w, h) * 0.20f, p);
-            p.setColor(alpha(GOLD_2, 24));
-            canvas.drawCircle(w * 0.92f, h * 0.06f, Math.max(w, h) * 0.18f, p);
-            p.setColor(isLightTheme() ? alpha(mix(INFO, Color.WHITE, 0.55f), 58) : alpha(Color.BLACK, 112));
-            canvas.drawCircle(w * 0.50f, h * 0.94f, Math.max(w, h) * 0.42f, p);
-            p.setColor(alpha(GOLD_2, 34));
-            for (int i = 0; i < 22; i++) {
-                float x = (i * 89 % Math.max(1, w));
-                float y = (i * 157 % Math.max(1, h));
-                canvas.drawCircle(x, y, dp(i % 5 == 0 ? 1.8f : 0.9f), p);
-            }
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(dp(1));
-            p.setColor(alpha(GOLD, 13));
-            for (int i = 0; i < 5; i++) canvas.drawLine(-w * .1f, h * (i / 4f), w * 1.1f, h * (i / 4f) - dp(70), p);
-            p.setStyle(Paint.Style.FILL);
-        }
     }
 
     private class VisitorGoalRingView extends View {
@@ -2983,30 +2942,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private class DiamondPatternView extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        DiamondPatternView(Context context) { super(context); }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1f, dp(0.7f)));
-            p.setColor(alpha(GOLD_2, 30));
-            int step = Math.max(dp(42), 42);
-            for (int x = -w; x < w * 2; x += step) {
-                canvas.drawLine(x, 0, x + h, h, p);
-                canvas.drawLine(x + h, 0, x, h, p);
-            }
-            p.setColor(alpha(INFO, 24));
-            p.setStrokeWidth(Math.max(1f, dp(1.1f)));
-            for (int x = -w; x < w * 2; x += step * 3) {
-                canvas.drawLine(x, 0, x + h, h, p);
-            }
-        }
-    }
-
-
     private void showLogin(String message) {
         if (STAFF_EDITION && session != null && !designPreview) staffOnSignedOut();
         if (session != null) autosaveCart(true);
@@ -3026,42 +2961,10 @@ public class MainActivity extends Activity {
         stage.removeAllViews();
 
         FrameLayout backdrop = new FrameLayout(this);
-        backdrop.setBackground(gradient(new int[]{HEADER_START, mix(NAVY, GOLD, 0.10f), mix(NAVY, INFO, 0.16f), NAVY}, GradientDrawable.Orientation.TL_BR, 0));
-        backdrop.addView(new DiamondPatternView(this), new FrameLayout.LayoutParams(-1, -1));
-
-        View glow1 = new View(this);
-        GradientDrawable g1 = new GradientDrawable();
-        g1.setShape(GradientDrawable.OVAL);
-        g1.setColor(alpha(GOLD, 28));
-        glow1.setBackground(g1);
-        FrameLayout.LayoutParams g1p = new FrameLayout.LayoutParams(dp(250), dp(250), Gravity.TOP | Gravity.RIGHT);
-        g1p.setMargins(0, dp(-90), dp(-90), 0);
-        backdrop.addView(glow1, g1p);
-
-        View glow2 = new View(this);
-        GradientDrawable g2 = new GradientDrawable();
-        g2.setShape(GradientDrawable.OVAL);
-        g2.setColor(alpha(INFO, 28));
-        glow2.setBackground(g2);
-        FrameLayout.LayoutParams g2p = new FrameLayout.LayoutParams(dp(270), dp(270), Gravity.BOTTOM | Gravity.LEFT);
-        g2p.setMargins(dp(-100), 0, 0, dp(-90));
-        backdrop.addView(glow2, g2p);
-
-        View glow3 = new View(this);
-        GradientDrawable g3 = new GradientDrawable();
-        g3.setShape(GradientDrawable.OVAL);
-        g3.setColor(alpha(GOLD_2, 18));
-        glow3.setBackground(g3);
-        FrameLayout.LayoutParams g3p = new FrameLayout.LayoutParams(dp(190), dp(190), Gravity.CENTER | Gravity.RIGHT);
-        g3p.setMargins(0, 0, dp(-72), 0);
-        backdrop.addView(glow3, g3p);
-
-        TextView watermark = text("پخش درخشان", 42, alpha(GOLD_2, 28), Typeface.BOLD);
-        watermark.setGravity(Gravity.CENTER);
-        watermark.setRotation(-9f);
-        FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(-1, dp(86), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        wp.setMargins(dp(16), 0, dp(16), dp(34));
-        backdrop.addView(watermark, wp);
+        backdrop.setBackgroundColor(NAVY);
+        View accentRail = new View(this);
+        accentRail.setBackground(gradient(new int[]{mix(GOLD, Color.WHITE, 0.12f), GOLD, mix(INFO, GOLD, 0.24f)}, GradientDrawable.Orientation.LEFT_RIGHT, 0));
+        backdrop.addView(accentRail, new FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -3069,15 +2972,14 @@ public class MainActivity extends Activity {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setGravity(Gravity.CENTER);
-        outer.setPadding(dp(18), dp(20), dp(18), dp(24));
+        outer.setPadding(dp(18), dp(16), dp(18), dp(24));
         scroll.addView(outer, new ScrollView.LayoutParams(-1, -1));
 
         LinearLayout loginCard = card();
         loginCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        loginCard.setPadding(dp(22), dp(24), dp(22), dp(22));
-        if (MANAGER_EDITION) loginCard.setBackground(roundedStroke(alpha(Color.WHITE, 250), 34, alpha(GOLD, 90)));
-        else loginCard.setBackground(gradient(new int[]{alpha(Color.WHITE, 38), alpha(GOLD_2, 48), alpha(INFO, 28), alpha(SURFACE, 252)}, GradientDrawable.Orientation.TL_BR, 34));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) loginCard.setElevation(dp(12));
+        loginCard.setPadding(dp(22), dp(22), dp(22), dp(20));
+        loginCard.setBackground(roundedStroke(SURFACE, 26, BORDER));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) loginCard.setElevation(dp(2));
         outer.addView(loginCard, new LinearLayout.LayoutParams(-1, -2));
 
         if (MANAGER_EDITION) {
@@ -3105,9 +3007,10 @@ public class MainActivity extends Activity {
         ImageView logo = new ImageView(this);
         logo.setImageResource(appLogoResource());
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        logo.setPadding(dp(5), dp(5), dp(5), dp(5));
-        logo.setBackground(roundedStroke(alpha(GOLD, 18), 28, alpha(GOLD, 72)));
-        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(112), dp(112));
+        logo.setPadding(dp(4), dp(4), dp(4), dp(4));
+        logo.setBackground(roundedStroke(SURFACE_2, 20, BORDER));
+        int loginLogoSize = (UNIFIED_EDITION || VISITOR_EDITION) ? 88 : 104;
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(loginLogoSize), dp(loginLogoSize));
         logoLp.setMargins(0, 0, 0, dp(8));
         loginCard.addView(logo, logoLp);
 
@@ -3490,11 +3393,10 @@ public class MainActivity extends Activity {
         subtitle.setText(VISITOR_EDITION || MANAGER_EDITION ? headerSubtitleText() : session.userName);
         if (MANAGER_EDITION && managerAppTitle != null) managerAppTitle.setText(UNIFIED_EDITION ? getString(R.string.app_name) : "مدیریت");
         stage.removeAllViews();
-        if (VISITOR_EDITION) stage.addView(new VisitorLeatherBackgroundView(this), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(VISITOR_EDITION ? Color.TRANSPARENT : NAVY);
+        shell.setBackgroundColor(NAVY);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             shell.setLayoutDirection(getRtlMode() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             shell.setTextDirection(getRtlMode() ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
@@ -3504,7 +3406,7 @@ public class MainActivity extends Activity {
         styleVerticalScroll(scroll);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(VISITOR_EDITION ? 24 : 14), dp(VISITOR_EDITION ? 10 : 8), dp(VISITOR_EDITION ? 24 : 14), dp(VISITOR_EDITION ? 62 : 34));
+        content.setPadding(dp(VISITOR_EDITION ? 18 : 14), dp(10), dp(VISITOR_EDITION ? 18 : 14), dp(VISITOR_EDITION ? 24 : 34));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -3520,8 +3422,7 @@ public class MainActivity extends Activity {
         navStrip.setGravity(Gravity.CENTER_VERTICAL);
         navStrip.setPadding(dp(10), dp(6), dp(10), dp(8));
         navStrip.setClipToPadding(false);
-        navStrip.setBackground(gradient(new int[]{alpha(HEADER_START, 246), alpha(mix(SURFACE_2, currentPageAccent(), 0.12f), 232), alpha(HEADER_END, 246)}, GradientDrawable.Orientation.TOP_BOTTOM, 0));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) navStrip.setElevation(dp(14));
+        navStrip.setBackgroundColor(NAVY);
         shell.addView(navStrip, new LinearLayout.LayoutParams(-1, dp(VISITOR_EDITION ? 126 : 116)));
 
         stage.addView(shell, new FrameLayout.LayoutParams(-1, -1));
@@ -3595,7 +3496,7 @@ public class MainActivity extends Activity {
         navStrip.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         float dockScale = visitorDockScale();
         navStrip.setPadding(dp(0), dp(2 * dockScale), dp(0), dp(7 * dockScale));
-        navStrip.setBackground(gradient(new int[]{alpha(Color.TRANSPARENT, 0), alpha(mix(SURFACE_2, currentPageAccent(), isLightTheme() ? 0.05f : 0.10f), isLightTheme() ? 150 : 190), alpha(mix(SURFACE, currentPageAccent(), isLightTheme() ? 0.03f : 0.08f), 244)}, GradientDrawable.Orientation.TOP_BOTTOM, 0));
+        navStrip.setBackgroundColor(NAVY);
         int accent = currentPageAccent();
         FrameLayout dock = new FrameLayout(this);
         dock.setClipChildren(false);
@@ -3611,10 +3512,7 @@ public class MainActivity extends Activity {
         }
         bar.setPadding(dp(7 * dockScale), dp(7 * dockScale), dp(7 * dockScale), dp(6 * dockScale));
         // Flat, calm dock: one surface colour, a hairline border and a single brand colour for the active tab.
-        GradientDrawable bg = rounded(alpha(SURFACE, 252), 26);
-        bg.setStroke(dp(1), BORDER);
-        bar.setBackground(bg);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) bar.setElevation(dp(8));
+        bar.setBackground(roundedStroke(SURFACE, 22, BORDER));
         String[][] items = UNIFIED_EDITION ? (isFullAccessUser() ? new String[][]{
                 {"dashboard", "مدیریت", "⌂"}, {"showcase", "کالا", "◈"}, {"cart", "فروش", "⊕"},
                 {"warehouse", "انبار", "▧"}, {"finance", "مالی", "↗"}, {"manager_more", "بیشتر", "☰"}
@@ -4426,6 +4324,10 @@ public class MainActivity extends Activity {
     }
 
     private void addHero(String title, String text) {
+        if (UNIFIED_EDITION) {
+            addMeelanoStudioHero(title, text);
+            return;
+        }
         // VISITOR_EDITION is also true in the all-in-one APK so sales screens remain available.
         // Pick the hero by the signed-in role as well, otherwise admin/warehouse pages are branded
         // as visitor-only and inherit a field-sales-only workflow ribbon.
@@ -4457,6 +4359,49 @@ public class MainActivity extends Activity {
         hp.setMargins(0, 0, 0, dp(12));
         content.addView(hero, hp);
         MeelanoLuxe.stagger(uiHost, hero, 0);
+    }
+
+    /** Shared, quiet page title used across the signed unified app. */
+    private void addMeelanoStudioHero(String title, String description) {
+        String page = activePage == null || activePage.trim().isEmpty() ? "dashboard" : activePage;
+        String section = sectionLabel(page);
+        LinearLayout hero = card();
+        hero.setPadding(dp(16), dp(15), dp(16), dp(15));
+        hero.setBackground(premiumPanel(GOLD, 22));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView glyph = text(navGlyph(page), 20, tc(GOLD), Typeface.BOLD);
+        glyph.setGravity(Gravity.CENTER);
+        glyph.setBackground(rounded(alpha(GOLD, 28), 14));
+        row.addView(glyph, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setPadding(dp(12), 0, dp(4), 0);
+        TextView eyebrow = text("میلانو  •  " + section, 10.2f, tc(GOLD), Typeface.BOLD);
+        eyebrow.setSingleLine(true);
+        copy.addView(eyebrow, new LinearLayout.LayoutParams(-1, -2));
+        TextView heading = text(title, 19.5f, TEXT, Typeface.BOLD);
+        heading.setMaxLines(2);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        TextView body = text(stringOr(description, ""), 11.4f, MUTED, Typeface.NORMAL);
+        body.setMaxLines(3);
+        body.setEllipsize(TextUtils.TruncateAt.END);
+        body.setLineSpacing(dp(2), 1.04f);
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(-1, -2);
+        bodyLp.setMargins(0, dp(3), 0, 0);
+        copy.addView(body, bodyLp);
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+        hero.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(12));
+        content.addView(hero, lp);
     }
 
     private void addVisitorHero(String title, String body) {
@@ -4521,40 +4466,6 @@ public class MainActivity extends Activity {
             row.addView(chip, cp);
         }
         parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private void addHeroBeautyChips(LinearLayout hero, String title, int accent) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        String page = activePage == null ? "dashboard" : activePage;
-        String motion = motionAllowed() ? "حرکت نرم" : "حرکت کمتر";
-        String compact = compactUi() ? "فشرده" : "استاندارد";
-        String[] chips = new String[]{
-                MeelanoDesignKit.glyph(page) + " " + MeelanoDesignKit.label(page),
-                "◐ " + themeName(currentThemeId()),
-                "▦ " + compact,
-                "~ " + motion
-        };
-        for (int i = 0; i < chips.length; i++) {
-            TextView chip = text(chips[i], 9.0f, tc(i == 1 ? GOLD_2 : TEXT), Typeface.BOLD);
-            chip.setGravity(Gravity.CENTER);
-            chip.setSingleLine(true);
-            chip.setEllipsize(TextUtils.TruncateAt.END);
-            chip.setPadding(dp(5), 0, dp(5), 0);
-            int chipAccent = i == 1 ? GOLD : (i == 2 ? INFO : accent);
-            chip.setBackground(roundedStroke(alpha(chipAccent, isLightTheme() ? 32 : 24), 999, alpha(chipAccent, isLightTheme() ? 105 : 74)));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(28), 1f);
-            cp.setMargins(dp(2), dp(10), dp(2), 0);
-            row.addView(chip, cp);
-        }
-        hero.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        TextView hint = text(MeelanoDesignKit.beautyHint(page), 9.4f, MUTED, Typeface.NORMAL);
-        hint.setGravity(Gravity.CENTER);
-        hint.setSingleLine(false);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-        hp.setMargins(0, dp(5), 0, 0);
-        hero.addView(hint, hp);
     }
 
     private void addLuxuryRoad(LinearLayout parent, int accent) {
@@ -5202,7 +5113,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.setPadding(dp(12), dp(12), dp(12), dp(12));
         int accent = navAccent("dashboard");
-        c.setBackground(gradient(new int[]{alpha(accent, 30), alpha(SUCCESS, 18), alpha(SURFACE, 250)}, GradientDrawable.Orientation.TL_BR, 28));
+        c.setBackground(unifiedCardBg(GOLD, 22, false));
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -5231,7 +5142,7 @@ public class MainActivity extends Activity {
 
     private void addRoleDashboardShortcuts() {
         LinearLayout c = card();
-        c.setBackground(gradient(new int[]{alpha(GOLD, 22), alpha(INFO, 14), alpha(SURFACE, 248)}, GradientDrawable.Orientation.RIGHT_LEFT, 22));
+        c.setBackground(unifiedCardBg(GOLD, 20, false));
         c.addView(text("دسترسی‌های فعال شما", 14.5f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text("بخش‌هایی که برای حساب شما فعال است.", 10.2f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout row = new LinearLayout(this);
@@ -5415,7 +5326,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.setPadding(dp(12), dp(12), dp(12), dp(12));
         int greetAccent = timeGreetingAccent();
-        c.setBackground(gradient(new int[]{alpha(greetAccent, 34), alpha(INFO, 18), alpha(SURFACE, 250)}, GradientDrawable.Orientation.TL_BR, 28));
+        c.setBackground(unifiedCardBg(GOLD, 22, false));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -5517,7 +5428,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setPadding(dp(5), dp(6), dp(5), dp(6));
-        box.setBackground(gradient(new int[]{alpha(accent, 28), alpha(SURFACE, 230)}, GradientDrawable.Orientation.TOP_BOTTOM, 16));
+        box.setBackground(roundedStroke(SURFACE_2, 14, alpha(accent, 70)));
         TextView l = text(label, 8.9f, MUTED, Typeface.BOLD);
         l.setGravity(Gravity.CENTER);
         l.setSingleLine(true);
@@ -11822,13 +11733,48 @@ public class MainActivity extends Activity {
     private void renderVisitorEditionDashboard(JSONObject data) {
         if (data == null) data = new JSONObject();
         content.removeAllViews();
-        // The big "start visit" greeting was removed from home; visiting starts from the «ویزیت» tab.
+        if (UNIFIED_EDITION) addMeelanoHomeHero();
         addVisitorTodayOverview(data);
         addVisitorNextCustomerCard();
         addVisitorHomeCharts(data);
         if (cartHasItems()) addVisitorCartSnapshotCard(); // an empty cart card only repeated the cart page (G8)
         addVisitorQuietOpportunitiesCard(data);
         addVisitorMoreGatewayCard();
+    }
+
+    private void addMeelanoHomeHero() {
+        String who = headerPersonName();
+        if (who == null || who.trim().isEmpty()) who = "همکار عزیز";
+        String actionPage = canOpenPage("visit") ? "visit" : "showcase";
+        String actionLabel = "visit".equals(actionPage) ? "شروع ویزیت" : "رفتن به کالاها";
+
+        LinearLayout hero = card();
+        hero.setPadding(dp(17), dp(17), dp(17), dp(16));
+        hero.setBackground(unifiedCardBg(GOLD, 24, false));
+
+        TextView eyebrow = text("میلانو  •  امروز", 10.6f, tc(GOLD), Typeface.BOLD);
+        eyebrow.setSingleLine(true);
+        hero.addView(eyebrow, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView title = text("سلام، " + who, 21, TEXT, Typeface.BOLD);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
+        titleLp.setMargins(0, dp(3), 0, 0);
+        hero.addView(title, titleLp);
+
+        TextView subtitle = text("فروش، بازدید و پیگیری‌های امروزت یک‌جا.", 11.6f, MUTED, Typeface.NORMAL);
+        LinearLayout.LayoutParams subtitleLp = new LinearLayout.LayoutParams(-1, -2);
+        subtitleLp.setMargins(0, dp(2), 0, dp(12));
+        hero.addView(subtitle, subtitleLp);
+
+        Button start = primaryButton(actionLabel);
+        start.setOnClickListener(v -> showApp(actionPage));
+        hero.addView(start, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(12));
+        content.addView(hero, lp);
     }
 
     private double visitorConfiguredGoalTarget(JSONObject data) {
@@ -11971,7 +11917,7 @@ public class MainActivity extends Activity {
         panel.setGravity(Gravity.CENTER_VERTICAL);
         panel.setPadding(dp(9), dp(9), dp(9), dp(9));
         int accent = navAccent("visitor_dashboard");
-        panel.setBackground(gradient(new int[]{alpha(accent, isLightTheme() ? 24 : 38), alpha(GOLD_2, isLightTheme() ? 20 : 34), alpha(SURFACE, 246)}, GradientDrawable.Orientation.TL_BR, 26));
+        panel.setBackground(roundedStroke(SURFACE_2, 20, BORDER));
         double progress = target > 0 ? Math.min(1d, amount / Math.max(1d, target)) : (amount > 0 ? .62d : .18d);
         // Without a goal the ring shows the visit→pre-invoice conversion, so it never repeats the chip counts (G8).
         double conversion = visits > 0 ? Math.min(1d, prefCount / (double) visits) : 0d;
@@ -15077,7 +15023,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.setPadding(dp(14), dp(12), dp(14), dp(12));
         c.setBackground(gradient(new int[]{alpha(accent, isLightTheme() ? 38 : 58), alpha(navAccent("showcase"), isLightTheme() ? 26 : 42), alpha(GOLD, isLightTheme() ? 20 : 30), alpha(SURFACE, 248)}, GradientDrawable.Orientation.TL_BR, 30));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) c.setElevation(dp(7));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) c.setElevation(dp(1));
         TextView title = text("مسیر طلایی امروز ویزیتور", 16.2f, TEXT, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
         c.addView(title, new LinearLayout.LayoutParams(-1, -2));

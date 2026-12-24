@@ -22,6 +22,7 @@ final class MeelanoDesignKit {
         if ("cameras".equals(key)) return "▣";
         if ("alarm".equals(key)) return "◬";
         if ("visitor_dashboard".equals(key)) return "◎";
+        if ("visit".equals(key)) return "✦";
         if ("showcase".equals(key)) return "◈";
         if ("cart".equals(key)) return "⊕";
         if ("settings".equals(key)) return "⚙";
@@ -46,6 +47,7 @@ final class MeelanoDesignKit {
         if ("cameras".equals(key)) return "دوربین";
         if ("alarm".equals(key)) return "دزدگیر";
         if ("visitor_dashboard".equals(key)) return "ماموریت";
+        if ("visit".equals(key)) return "ویزیت";
         if ("showcase".equals(key)) return "کالا";
         if ("cart".equals(key)) return "سبد";
         if ("settings".equals(key)) return "تنظیمات";

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="milano_launcher_background">#020F20</color>
+    <color name="milano_launcher_background">#050B1B</color>
+    <color name="meelano_navy">#070E16</color>
+    <color name="meelano_surface">#0D1620</color>
+    <color name="meelano_gold">#1FC889</color>
+    <color name="meelano_gold_light">#66DDAF</color>
 </resources>

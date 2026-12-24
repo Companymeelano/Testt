@@ -2,6 +2,7 @@ package ir.meelano.android;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -39,6 +40,11 @@ public class MeelanoDesignKitTest {
 
     @Test public void dedicatedEditionsKeepTheirExistingWorkflowRibbon() {
         assertTrue(MeelanoDesignKit.showVisitorFlow(false, "settings"));
+    }
+
+    @Test public void visitSectionHasItsOwnStudioHeroGlyphAndLabel() {
+        assertEquals("✦", MeelanoDesignKit.glyph("visit"));
+        assertEquals("ویزیت", MeelanoDesignKit.label("visit"));
     }
 
     @Test public void publicBrandingIsScopedToUnifiedFlavor() {

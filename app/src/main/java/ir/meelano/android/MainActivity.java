@@ -375,10 +375,11 @@ public class MainActivity extends Activity {
         maybeShowInitialSqlSetup(getIntent());
     }
 
-    /** Prompt once before login for the unified app's LAN/WAN SQL profile; keep a login shortcut until saved. */
+    /** Prompt before login only when unified has no complete saved SQL profile; preserve the deferred shortcut. */
     private void maybeShowInitialSqlSetup(Intent intent) {
         if (!UNIFIED_EDITION || designPreview) return;
         if (intent != null && (intent.hasExtra("meelano_preview") || intent.hasExtra("meelano_test_db"))) return;
+        // claimStartupSetupPrompt also validates/decrypts saved candidates and clears a stale pending flag.
         if (!SqlConnectionConfig.claimStartupSetupPrompt(this)) return;
         // Rebuild the login panel after setting the pending flag so the setup shortcut remains
         // available if the user taps «بعداً» instead of configuring the database immediately.

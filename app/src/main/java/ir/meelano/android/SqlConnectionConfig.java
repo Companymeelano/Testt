@@ -136,6 +136,17 @@ final class SqlConnectionConfig {
         return out;
     }
 
+    /** True only when the saved credentials decrypt and at least one endpoint is complete/valid. */
+    static boolean hasUsableProfile(Context context) {
+        if (context == null) return false;
+        try { return !candidates(context).isEmpty(); }
+        catch (Exception ignored) { return false; }
+    }
+
+    static boolean shouldShowStartupSetupPrompt(boolean alreadyPrompted, boolean usableProfile) {
+        return !alreadyPrompted && !usableProfile;
+    }
+
     static boolean hasSavedProfile(Context context) {
         if (context == null) return false;
         try {
@@ -167,12 +178,23 @@ final class SqlConnectionConfig {
         return new Endpoints(lan, parsePort(lanPort), wan, parsePort(wanPort));
     }
 
-    /** Show the dual-address onboarding once after install/upgrade, and keep its login shortcut until saved. */
+    /** Show the dual-address onboarding only when no complete saved profile exists. */
     static boolean claimStartupSetupPrompt(Context context) {
         if (context == null) return false;
         try {
-            SharedPreferences p = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            if (p.getBoolean(KEY_STARTUP_SETUP_PROMPTED, false)) return false;
+            Context app = context.getApplicationContext();
+            SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            boolean usableProfile = hasUsableProfile(app);
+            boolean alreadyPrompted = p.getBoolean(KEY_STARTUP_SETUP_PROMPTED, false);
+            if (!shouldShowStartupSetupPrompt(alreadyPrompted, usableProfile)) {
+                if (usableProfile) {
+                    // An older/deferred onboarding flag must not leave a stale setup shortcut
+                    // after a usable profile has been migrated or restored.
+                    p.edit().putBoolean(KEY_STARTUP_SETUP_PROMPTED, true)
+                            .putBoolean(KEY_STARTUP_SETUP_PENDING, false).commit();
+                }
+                return false;
+            }
             return p.edit().putBoolean(KEY_STARTUP_SETUP_PROMPTED, true)
                     .putBoolean(KEY_STARTUP_SETUP_PENDING, true).commit();
         } catch (Exception ignored) { return false; }

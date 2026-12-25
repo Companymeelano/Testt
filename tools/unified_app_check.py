@@ -3,6 +3,7 @@
 from pathlib import Path
 import struct
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,26 @@ need("versionCode 206" in build and "versionName '7.0.6'" in build,
      'کد/نام نسخهٔ انتشار باید پس از نسخهٔ نصب‌شده افزایش یابد')
 need('meelano_unified_edition">false' in base_edition,
      'مقدار پیش‌فرض edition یکپارچه باید برای flavorهای دیگر خاموش بماند')
+for flavor in ('visitor', 'unified', 'manager', 'staff', 'store', 'tax'):
+    merged_value = None
+    for source_set in ('main', flavor):
+        values_root = ROOT / 'app/src' / source_set / 'res'
+        if not values_root.exists():
+            continue
+        for values_dir in sorted(values_root.glob('values*')):
+            for resource_file in sorted(values_dir.glob('*.xml')):
+                try:
+                    resource_root = ET.parse(resource_file).getroot()
+                except ET.ParseError as exc:
+                    errors.append('%s XML منبع قابل‌خواندن نیست: %s' % (resource_file.relative_to(ROOT), exc))
+                    continue
+                for item in resource_root.findall('bool'):
+                    if item.get('name') == 'meelano_unified_edition':
+                        merged_value = (item.text or '').strip().lower()
+    expected_value = 'true' if flavor == 'unified' else 'false'
+    need(merged_value == expected_value,
+         'R.bool.meelano_unified_edition باید برای flavor %s در منابع نهایی مقدار %s داشته باشد' %
+         (flavor, expected_value))
 need(unified_edition_path.exists(), 'منابع اختصاصی flavor یکپارچه موجود نیست')
 if unified_edition_path.exists():
     text = unified_edition_path.read_text(encoding='utf-8')
@@ -174,11 +195,31 @@ need('host = configuredSqlHost();' in diagnostics and 'port = configuredSqlPort(
      'آزمون تشخیص اتصال باید از تنظیمات معتبر و قالب درست IPv6 استفاده کند')
 need('if (UNIFIED_EDITION && !canUsePermission("server_endpoint"))' in main,
      'تنظیم آدرس سرور در flavor یکپارچه باید پشت مجوز باشد')
+claim_start = sql_config.find('static boolean claimStartupSetupPrompt(Context context)')
+claim_end = sql_config.find('\n    static boolean startupSetupPending(Context context)', claim_start)
+claim_body = sql_config[claim_start:claim_end] if claim_start >= 0 and claim_end > claim_start else ''
 need('maybeShowInitialSqlSetup(getIntent());' in main
      and 'private void maybeShowInitialSqlSetup(Intent intent)' in main
      and 'claimStartupSetupPrompt(this)' in main
-     and 'startupSetupPending(this)' in main,
-     'راه‌اندازی اولیهٔ SQL باید پیش از ورود یک‌بار نمایش داده شود و در صورت تعویق از صفحهٔ ورود در دسترس بماند')
+     and 'startupSetupPending(this)' in main
+     and 'static boolean hasUsableProfile(Context context)' in sql_config
+     and 'shouldShowStartupSetupPrompt(alreadyPrompted, usableProfile)' in claim_body
+     and 'hasUsableProfile(app)' in claim_body
+     and 'putBoolean(KEY_STARTUP_SETUP_PENDING, false)' in claim_body,
+     'راه‌اندازی آغازین باید قبل از ورود فقط برای پروفایل فاقد اتصال قابل‌استفاده prompt بدهد و پرچم تعویقِ پروفایل سالم را پاک کند')
+need((ROOT / 'app/src/test/java/ir/meelano/android/SqlConnectionConfigTest.java').exists()
+     and 'startupSetupPromptIsSuppressedForUsableProfilesAndAfterDeferral' in
+         (ROOT / 'app/src/test/java/ir/meelano/android/SqlConnectionConfigTest.java').read_text(encoding='utf-8'),
+     'شرط جلوگیری از prompt تکراری باید آزمون واحد داشته باشد')
+open_start = main.find('    private Connection openConnection() throws Exception {')
+open_end = main.find('\n    /** Fail in ~3s', open_start) if open_start >= 0 else -1
+open_connection = main[open_start:open_end] if open_start >= 0 and open_end > open_start else ''
+need('.setNegativeButton("بعداً", null)' in sql_setup_dialog
+     and 'SqlConnectionConfig.startupSetupPending(this)' in main
+     and 'sqlSetup.setOnClickListener(v -> showSqlConnectionSetup(null, false))' in main
+     and 'if (SqlConnectionConfig.hasSavedProfile(this))' in open_connection
+     and 'String host = configuredSqlHost();' in open_connection,
+     'مسیر آفلاین باید امکان ردکردن wizard، بازگشت به میان‌بر تنظیمات و fallback امن قدیمی بدون پروفایل را حفظ کند')
 need('if (isUnifiedEdition(activity)) showDualAddressSetup(activity, onSaved);' in sql_setup_dialog
      and 'else showSingleAddressSetup(activity, onSaved);' in sql_setup_dialog
      and 'نشانی داخل شبکه (LAN)' in sql_setup_dialog

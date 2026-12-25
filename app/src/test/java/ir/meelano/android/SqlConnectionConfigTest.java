@@ -9,6 +9,13 @@ import java.sql.SQLException;
 import org.junit.Test;
 
 public class SqlConnectionConfigTest {
+    @Test public void startupSetupPromptIsSuppressedForUsableProfilesAndAfterDeferral() {
+        assertTrue(SqlConnectionConfig.shouldShowStartupSetupPrompt(false, false));
+        assertFalse(SqlConnectionConfig.shouldShowStartupSetupPrompt(false, true));
+        assertFalse(SqlConnectionConfig.shouldShowStartupSetupPrompt(true, false));
+        assertFalse(SqlConnectionConfig.shouldShowStartupSetupPrompt(true, true));
+    }
+
     @Test public void acceptsHostnamesAndIpLiteralsButRejectsJdbcUrlInjection() {
         assertTrue(SqlConnectionConfig.validHost("sql01.meelano.local"));
         assertTrue(SqlConnectionConfig.validHost("192.168.1.20"));

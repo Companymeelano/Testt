@@ -102,7 +102,7 @@ final class MeelanoLuxe {
         GAUGE, CROWN, TREND, WALLET, RECEIPT, USERS, BOX, BOXES, TRUCK, PIE, BARS, TARGET,
         STAR, SPARKLE, SHIELD, BELL, CALENDAR, DOWNLOAD, SLIDERS, COIN, CLOCK, ROUTE, CART,
         LAYERS, PULSE, FLAG, ROCKET, GEM, REFRESH, SEARCH, CHECK, ALERT, TAG, PLUG, SETTINGS,
-        CHEVRON, PRINTER, SHARE, MAP
+        CHEVRON, PRINTER, SHARE, MAP, BRAND_BOX
     }
 
     /**
@@ -299,6 +299,29 @@ final class MeelanoLuxe {
                 p.lineTo(20.6f, 7.6f);
                 p.moveTo(12f, 11.8f);
                 p.lineTo(12f, 20.6f);
+                break;
+            case BRAND_BOX:
+                // Milano's custom mark: an open distribution box with a rising, forward arrow.
+                p.moveTo(3f, 9f);
+                p.lineTo(7.1f, 3.8f);
+                p.lineTo(12f, 10.7f);
+                p.lineTo(16.9f, 3.8f);
+                p.lineTo(21f, 9f);
+                p.moveTo(3f, 9f);
+                p.lineTo(3f, 18.2f);
+                p.lineTo(12f, 22.2f);
+                p.lineTo(21f, 18.2f);
+                p.lineTo(21f, 9f);
+                p.moveTo(3f, 9f);
+                p.lineTo(12f, 14f);
+                p.lineTo(21f, 9f);
+                p.moveTo(12f, 14f);
+                p.lineTo(12f, 22.2f);
+                p.moveTo(11.5f, 15.8f);
+                p.cubicTo(12.2f, 12.7f, 14.2f, 10f, 18.1f, 7.3f);
+                p.moveTo(15.3f, 7.5f);
+                p.lineTo(18.1f, 7.3f);
+                p.lineTo(18.4f, 10.1f);
                 break;
             case BOXES:
                 r.set(2.8f, 12.6f, 11f, 21.2f);

@@ -7,7 +7,7 @@ final class MeelanoServerEndpoint {
     private MeelanoServerEndpoint() { }
 
     static String cleanHost(String raw) {
-        return raw == null ? "" : raw.trim();
+        return raw == null ? "" : normalizeDigits(raw.trim());
     }
 
     /** Empty override means keep the app's configured default host. */

@@ -86,20 +86,20 @@ jobs:
           print('Manager-only production activity is packaged in the final unified APK.')
           PY
           BT="$ANDROID_HOME/build-tools/36.0.0"
-          "$BT/aapt" dump badging "$APK" | grep -F "package: name='ir.meelano.visitor' versionCode='205' versionName='7.0.5'"
+          "$BT/aapt" dump badging "$APK" | grep -F "package: name='ir.meelano.visitor' versionCode='206' versionName='7.0.6'"
           "$BT/apksigner" verify --verbose --print-certs "$APK" > signing-check.txt
           grep -F "Signer #1 certificate SHA-256 digest: 1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616" signing-check.txt
-          cp "$APK" build-delivery/MEELANO-v7.0.5-release.apk
-          SHA256=$(sha256sum build-delivery/MEELANO-v7.0.5-release.apk | cut -d' ' -f1)
-          SIZE=$(stat -c %s build-delivery/MEELANO-v7.0.5-release.apk)
-          printf '{"versionCode":205,"versionName":"7.0.5","packageName":"ir.meelano.visitor","artifactName":"MEELANO-v7.0.5-release.apk","url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.5-release.apk","sha256":"%s","signerSha256":"1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616","size":%s}\n' "$SHA256" "$SIZE" > build-delivery/latest-unified.json
+          cp "$APK" build-delivery/MEELANO-v7.0.6-release.apk
+          SHA256=$(sha256sum build-delivery/MEELANO-v7.0.6-release.apk | cut -d' ' -f1)
+          SIZE=$(stat -c %s build-delivery/MEELANO-v7.0.6-release.apk)
+          printf '{"versionCode":206,"versionName":"7.0.6","packageName":"ir.meelano.visitor","artifactName":"MEELANO-v7.0.6-release.apk","url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.6-release.apk","sha256":"%s","signerSha256":"1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616","size":%s}\n' "$SHA256" "$SIZE" > build-delivery/latest-unified.json
           python3 -m json.tool build-delivery/latest-unified.json >/dev/null
           ls -la build-delivery/
 
       - name: Upload verified APK artifact (no public release)
         uses: actions/upload-artifact@v4
         with:
-          name: MEELANO-v7.0.5-unified-installable
+          name: MEELANO-v7.0.6-unified-installable
           path: build-delivery/*
           if-no-files-found: error
           retention-days: 14
@@ -108,19 +108,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp build-delivery/MEELANO-v7.0.5-release.apk dist/MEELANO-v7.0.5-release.apk
+          cp build-delivery/MEELANO-v7.0.6-release.apk dist/MEELANO-v7.0.6-release.apk
           cp build-delivery/latest-unified.json dist/latest-unified.json
           {
-            echo "Version: 7.0.5 (versionCode 205; package ir.meelano.visitor)"
+            echo "Version: 7.0.6 (versionCode 206; package ir.meelano.visitor)"
             echo "Source commit: $(git rev-parse --short HEAD)"
             echo "Workflow run: ${GITHUB_RUN_ID}"
             echo "Built at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "SHA-256: $(sha256sum dist/MEELANO-v7.0.5-release.apk | cut -d' ' -f1)"
+            echo "SHA-256: $(sha256sum dist/MEELANO-v7.0.6-release.apk | cut -d' ' -f1)"
             echo "Signer SHA-256: 1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616"
           } > dist/BUILD-INFO.txt
           git config user.name "arena-ci"
           git config user.email "arena-ci@local"
-          git add -f dist/MEELANO-v7.0.5-release.apk dist/latest-unified.json dist/BUILD-INFO.txt
+          git add -f dist/MEELANO-v7.0.6-release.apk dist/latest-unified.json dist/BUILD-INFO.txt
           if ! git diff --cached --quiet; then
             git commit -m "dist: deliver verified unified APK"
             git push origin HEAD:refs/heads/arena/3a131779-testt

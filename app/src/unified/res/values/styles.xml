@@ -7,7 +7,9 @@
         <item name="android:statusBarColor">@color/meelano_navy</item>
         <item name="android:navigationBarColor">@color/meelano_navy</item>
         <item name="android:windowBackground">@color/meelano_navy</item>
-        <item name="android:colorAccent">@color/meelano_gold</item>
+        <item name="android:colorAccent">@color/meelano_emerald</item>
+        <item name="android:colorControlActivated">@color/meelano_emerald</item>
+        <item name="android:colorControlHighlight">@color/meelano_gold_light</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>

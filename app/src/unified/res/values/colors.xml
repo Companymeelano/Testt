@@ -2,7 +2,9 @@
 <resources>
     <color name="milano_launcher_background">#050B1B</color>
     <color name="meelano_navy">#070E16</color>
-    <color name="meelano_surface">#0D1620</color>
-    <color name="meelano_gold">#1FC889</color>
-    <color name="meelano_gold_light">#66DDAF</color>
+    <color name="meelano_surface">#0C1921</color>
+    <color name="meelano_surface_2">#14272F</color>
+    <color name="meelano_emerald">#1FC889</color>
+    <color name="meelano_gold">#D7B15C</color>
+    <color name="meelano_gold_light">#F0D58D</color>
 </resources>

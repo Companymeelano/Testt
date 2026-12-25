@@ -14,6 +14,9 @@ def need(condition, description):
 
 build = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')
 main = (ROOT / 'app/src/main/java/ir/meelano/android/MainActivity.java').read_text(encoding='utf-8')
+sql_config = (ROOT / 'app/src/main/java/ir/meelano/android/SqlConnectionConfig.java').read_text(encoding='utf-8')
+sql_setup_dialog = (ROOT / 'app/src/main/java/ir/meelano/android/SqlConnectionSetupDialog.java').read_text(encoding='utf-8')
+tax_activity = (ROOT / 'app/src/main/java/ir/meelano/android/MeelanoTaxActivity.java').read_text(encoding='utf-8')
 access_policy = (ROOT / 'app/src/main/java/ir/meelano/android/MeelanoAccessPolicy.java').read_text(encoding='utf-8')
 access_policy_test = (ROOT / 'app/src/test/java/ir/meelano/android/MeelanoAccessPolicyTest.java').read_text(encoding='utf-8')
 base_edition = (ROOT / 'app/src/main/res/values/edition.xml').read_text(encoding='utf-8')
@@ -23,7 +26,7 @@ workflow = (ROOT / '.github/workflows/build-apk.yml').read_text(encoding='utf-8'
 
 need("unified {" in build and "applicationId 'ir.meelano.visitor'" in build,
      'Gradle flavor unified باید شناسهٔ اصلی ir.meelano.visitor را نگه دارد')
-need("versionCode 205" in build and "versionName '7.0.5'" in build,
+need("versionCode 206" in build and "versionName '7.0.6'" in build,
      'کد/نام نسخهٔ انتشار باید پس از نسخهٔ نصب‌شده افزایش یابد')
 need('meelano_unified_edition">false' in base_edition,
      'مقدار پیش‌فرض edition یکپارچه باید برای flavorهای دیگر خاموش بماند')
@@ -45,17 +48,32 @@ need('private static final String UNIFIED_DEFAULT_THEME = "studio_night"' in mai
      and 'return "azure_diamond";' in main,
      'تم استودیو باید پیش‌فرض flavor یکپارچه باشد و پیش‌فرض flavor ویزیتور جدا حفظ شود')
 need('"studio_night".equals(id)' in main
-     and 'if (UNIFIED_EDITION) addThemeOption(box, dialog, "studio_night"' in main
+     and '"studio_day".equals(id)' in main
+     and 'if (UNIFIED_EDITION) return systemDarkMode() ? "studio_night" : "studio_day";' in main
+     and 'addThemeOption(box, dialog, "studio_night"' in main
+     and 'addThemeOption(box, dialog, "studio_day"' in main
      and 'meelano_studio_theme_v1' in main,
-     'تم میلانو استودیو باید قابل انتخاب و مهاجرت تک‌بارهٔ آن محدود به APK یکپارچه باشد')
+     'تم‌های روز/شب میلانو باید قابل انتخاب باشند و مهاجرت پیش‌فرض فقط به APK یکپارچه محدود بماند')
+need('GOLD_2 = mix(GOLD, Color.WHITE, 0.32f)' in main
+     and 'if (!"studio_night".equals(id) && !"studio_day".equals(id))' in main
+     and 'MeelanoLuxe.I.BRAND_BOX' in main
+     and 'MeelanoLuxe.medallion(uiHost, heroIcon, GOLD, 50)' in main
+     and 'MeelanoLuxe.icon(uiHost, unifiedDockIcon(key), active ? GOLD : MUTED' in main
+     and 'contrastRatio(color, dark) >= contrastRatio(color, Color.WHITE)' in main,
+     'پالت استودیو باید دو‌رنگ و خوانا بماند و آیکن وکتوری اختصاصی در هدر، داک و اقدام‌ها استفاده شود')
+luxe = (ROOT / 'app/src/main/java/ir/meelano/android/MeelanoLuxe.java').read_text(encoding='utf-8')
+need('BRAND_BOX' in luxe and 'case BRAND_BOX:' in luxe,
+     'آیکن وکتوری اختصاصی جعبهٔ رو به رشد میلانو در MeelanoLuxe تعریف نشده')
 
 unified_res = ROOT / 'app/src/unified/res'
 colors = (unified_res / 'values/colors.xml').read_text(encoding='utf-8')
 styles = (unified_res / 'values/styles.xml').read_text(encoding='utf-8')
 need('<color name="meelano_navy">#070E16</color>' in colors
-     and '<color name="meelano_gold">#1FC889</color>' in colors
+     and '<color name="meelano_emerald">#1FC889</color>' in colors
+     and '<color name="meelano_gold">#D7B15C</color>' in colors
+     and '@color/meelano_emerald' in styles
      and 'android:windowLightStatusBar">false' in styles,
-     'رنگ‌ها و آیکن‌های نوار وضعیت تیره باید در منابع flavor یکپارچه تعریف شوند')
+     'پالت emerald/gold و تنظیمات نوار وضعیت flavor یکپارچه باید در منابع تعریف شوند')
 need((unified_res / 'drawable/ic_launcher_monochrome.xml').exists()
      and '@drawable/ic_launcher_monochrome' in (unified_res / 'mipmap-anydpi-v26/ic_launcher.xml').read_text(encoding='utf-8'),
      'لایهٔ monochrome آیکون تطبیقی باید به نشان تازهٔ میلانو وصل باشد')
@@ -77,16 +95,31 @@ for path in (adaptive, round_adaptive):
          and '@color/milano_launcher_background' in path.read_text(encoding='utf-8'),
          'آیکون adaptive (%s) به منابع یکپارچه وصل نیست' % path.name)
 expected_sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
-for density, size in expected_sizes.items():
-    for filename in ('ic_launcher.png', 'ic_launcher_round.png'):
-        path = unified_res / ('mipmap-%s' % density) / filename
-        valid = path.exists()
-        if valid:
-            data = path.read_bytes()
-            valid = len(data) >= 24 and data[:8] == b'\x89PNG\r\n\x1a\n' and data[12:16] == b'IHDR'
+# The visitor/base resources are inherited by the specialist editions unless overridden;
+# each edition still needs a complete, correctly sized legacy icon set and its own artwork.
+for flavor in ('main', 'unified', 'manager', 'staff', 'store', 'tax'):
+    flavor_res = ROOT / 'app/src' / flavor / 'res'
+    art_path = flavor_res / 'drawable-nodpi/ic_launcher_art.png'
+    art_valid = art_path.exists()
+    if art_valid:
+        data = art_path.read_bytes()
+        art_valid = len(data) >= 24 and data[:8] == b'\x89PNG\r\n\x1a\n' and data[12:16] == b'IHDR'
+        if art_valid:
+            width, height = struct.unpack('>II', data[16:24])
+            art_valid = width > 0 and width == height
+            if flavor == 'unified':
+                art_valid = art_valid and (width, height) == (1024, 1024)
+    need(art_valid, '%s flavor باید artwork لانچر PNG مربعی معتبر داشته باشد' % flavor)
+    for density, size in expected_sizes.items():
+        for filename in ('ic_launcher.png', 'ic_launcher_round.png'):
+            path = flavor_res / ('mipmap-%s' % density) / filename
+            valid = path.exists()
             if valid:
-                valid = struct.unpack('>II', data[16:24]) == (size, size)
-        need(valid, 'آیکون launcher %s/%s باید PNG سالم %d×%d باشد' % (density, filename, size, size))
+                data = path.read_bytes()
+                valid = len(data) >= 24 and data[:8] == b'\x89PNG\r\n\x1a\n' and data[12:16] == b'IHDR'
+                if valid:
+                    valid = struct.unpack('>II', data[16:24]) == (size, size)
+            need(valid, '%s/%s/%s باید PNG سالم %d×%d باشد' % (flavor, density, filename, size, size))
 need('private int appLogoResource()' in main
      and 'UNIFIED_EDITION ? R.drawable.ic_launcher_art : R.drawable.meelano_3d' in main
      and main.count('setImageResource(appLogoResource())') >= 3,
@@ -141,6 +174,26 @@ need('host = configuredSqlHost();' in diagnostics and 'port = configuredSqlPort(
      'آزمون تشخیص اتصال باید از تنظیمات معتبر و قالب درست IPv6 استفاده کند')
 need('if (UNIFIED_EDITION && !canUsePermission("server_endpoint"))' in main,
      'تنظیم آدرس سرور در flavor یکپارچه باید پشت مجوز باشد')
+need('maybeShowInitialSqlSetup(getIntent());' in main
+     and 'private void maybeShowInitialSqlSetup(Intent intent)' in main
+     and 'claimStartupSetupPrompt(this)' in main
+     and 'startupSetupPending(this)' in main,
+     'راه‌اندازی اولیهٔ SQL باید پیش از ورود یک‌بار نمایش داده شود و در صورت تعویق از صفحهٔ ورود در دسترس بماند')
+need('if (isUnifiedEdition(activity)) showDualAddressSetup(activity, onSaved);' in sql_setup_dialog
+     and 'else showSingleAddressSetup(activity, onSaved);' in sql_setup_dialog
+     and 'نشانی داخل شبکه (LAN)' in sql_setup_dialog
+     and 'نشانی اینترنتی (WAN)' in sql_setup_dialog
+     and 'خودکار؛ داخلی سپس عمومی' in sql_setup_dialog
+     and 'discoverLocalServers()' in sql_setup_dialog,
+     'ویزارد اولیه باید IP داخلی/عمومی، مسیر خودکار و کشف سرور محلی را ارائه کند')
+need('KEY_LAN_HOST' in sql_config and 'KEY_WAN_HOST' in sql_config
+     and 'saveVerifiedPair(' in sql_config and 'validEndpointPair(' in sql_config
+     and 'markStartupSetupComplete(edit)' in sql_config,
+     'هر دو IP باید در یک پروفایل دیتابیس معتبر و با رمز ذخیره‌شدهٔ امن نگه‌داری شوند')
+need('R.bool.meelano_unified_edition' in tax_activity
+     and 'SqlConnectionConfig.hasSavedProfile(this)' in tax_activity
+     and 'MainActivity.backgroundConnection(getApplicationContext())' in tax_activity,
+     'ماژول مودیان flavor یکپارچه باید از پروفایل مشترک و مسیرهای LAN/WAN استفاده کند')
 need('if (UNIFIED_EDITION) return catalog;' in main
      and '!"diagnostics".equals(permission[0]) && !"server_endpoint".equals(permission[0])' in main,
      'مجوزهای جدید عیب‌یابی/سرور نباید به flavorهای دیگر نشت کنند')
@@ -190,7 +243,7 @@ need('expectedArtifactPath.equals(download.getPath())' in manifest
      'لینک دریافت باید به همان شاخه و فایل نسخه‌مند APK محدود شود')
 need('raw.githubusercontent.com' in updater and 'current.getUserInfo() != null' in updater,
      'دریافت APK باید میزبان و redirectهای ناامن را رد کند')
-need('"url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.5-release.apk"' in workflow,
+need('"url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.6-release.apk"' in workflow,
      'فید ساخت باید URL دانلود APK را برای به‌روزرسانی داخل برنامه ارائه کند')
 need('MessageDigest.getInstance("SHA-256")' in updater and 'getPackageArchiveInfo' in updater,
      'تمامیت فایل APK و مشخصات بسته پیش از نصب بررسی نمی‌شود')
@@ -208,13 +261,13 @@ need('unzip -p Test.zip Test/signing/meelano-install.p12' in workflow,
      'CI گواهی کلید نصب کاربر را از بستهٔ منبع نمی‌خواند')
 need('MEELANO_INSTALL_PASSWORD' in workflow and 'secrets.MEELANO_INSTALL_PASSWORD' in workflow,
      'گذرواژهٔ کلید فقط از Secret امن Actions خوانده نمی‌شود')
-need("ir.meelano.visitor' versionCode='205' versionName='7.0.5'" in workflow,
+need("ir.meelano.visitor' versionCode='206' versionName='7.0.6'" in workflow,
      'CI هویت package/version فایل نهایی را کنترل نمی‌کند')
 need('apksigner" verify --verbose --print-certs' in workflow,
      'CI امضای APK تحویلی را راستی‌آزمایی نمی‌کند')
 need('1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616' in workflow,
      'CI اثرانگشت گواهی نسخهٔ نصب‌شده را با خروجی جدید تطبیق نمی‌دهد')
-need('MEELANO-v7.0.5-release.apk' in workflow and 'signerSha256' in workflow and 'latest-unified.json' in workflow,
+need('MEELANO-v7.0.6-release.apk' in workflow and 'signerSha256' in workflow and 'latest-unified.json' in workflow,
      'CI فایل APK و فیدِ دارای digest و گواهی امضای آن را منتشر نمی‌کند')
 
 # The uploaded project archive is the authority for the user's original installation key.

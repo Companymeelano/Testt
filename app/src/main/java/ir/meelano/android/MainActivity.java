@@ -372,6 +372,21 @@ public class MainActivity extends Activity {
         maybeStartDesignPreview(getIntent());
         if (STAFF_EDITION && getIntent() != null && getIntent().getStringExtra(MeelanoDelivery.EXTRA_PAGE) != null) staffPendingOpen = getIntent().getStringExtra(MeelanoDelivery.EXTRA_PAGE);
         maybeStartDbSelfTest(getIntent());
+        maybeShowInitialSqlSetup(getIntent());
+    }
+
+    /** Prompt once before login for the unified app's LAN/WAN SQL profile; keep a login shortcut until saved. */
+    private void maybeShowInitialSqlSetup(Intent intent) {
+        if (!UNIFIED_EDITION || designPreview) return;
+        if (intent != null && (intent.hasExtra("meelano_preview") || intent.hasExtra("meelano_test_db"))) return;
+        if (!SqlConnectionConfig.claimStartupSetupPrompt(this)) return;
+        // Rebuild the login panel after setting the pending flag so the setup shortcut remains
+        // available if the user taps «بعداً» instead of configuring the database immediately.
+        showLogin(null);
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (isFinishing() || isDestroyed() || session != null || !"login".equals(activePage)) return;
+            showSqlConnectionSetup(null, false);
+        });
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1186,7 +1201,7 @@ public class MainActivity extends Activity {
         SharedPreferences.Editor ed = prefs.edit();
         if (savedTheme == null || savedTheme.trim().isEmpty() || (VISITOR_EDITION && "onyx_gold".equals(savedTheme))) ed.putString(KEY_THEME, defaultThemeId());
         // One-time refresh of the old auto-selected Azure default for the unified app. Keep every
-        // other saved palette; the new mint-on-midnight studio look becomes the default from v7.0.5.
+        // palette the user chose; emerald-and-gold Milano Studio becomes the new unselected default.
         if (UNIFIED_EDITION && !prefs.getBoolean("meelano_studio_theme_v1", false)) {
             if (!prefs.getBoolean("meelano_theme_user_selected", false)
                     && (savedTheme == null || savedTheme.trim().isEmpty() || "azure_diamond".equals(savedTheme))) {
@@ -1234,7 +1249,7 @@ public class MainActivity extends Activity {
 
     private boolean isLightThemeId(String id) {
         String v = id == null ? "" : id.trim();
-        return "emerald_royal".equals(v) || "amethyst_pearl".equals(v) || "azure_diamond".equals(v) || "crystal_lagoon".equals(v) || "ivory_sunrise".equals(v) ||
+        return "studio_day".equals(v) || "emerald_royal".equals(v) || "amethyst_pearl".equals(v) || "azure_diamond".equals(v) || "crystal_lagoon".equals(v) || "ivory_sunrise".equals(v) ||
                 "pearl_platinum".equals(v) || "rose_quartz_lux".equals(v) || "emerald_silk".equals(v) || "hazelnut_gold".equals(v);
     }
 
@@ -1288,7 +1303,7 @@ public class MainActivity extends Activity {
         String id = themeId == null ? defaultThemeId() : themeId.trim();
         if (id.isEmpty()) return defaultThemeId();
         if ("emerald_royal".equals(id) || "amethyst_pearl".equals(id) || "pearl_platinum".equals(id) || "rose_quartz_lux".equals(id) || "emerald_silk".equals(id) ||
-                "royal_amethyst".equals(id) || "ivory_sunrise".equals(id) || "crystal_lagoon".equals(id) || "azure_diamond".equals(id) || "noir_aurora".equals(id) || "studio_night".equals(id) || "espresso_gold".equals(id) || "onyx_gold".equals(id) || "hazelnut_gold".equals(id) || THEME_AUTO.equals(id)) return id;
+                "royal_amethyst".equals(id) || "ivory_sunrise".equals(id) || "crystal_lagoon".equals(id) || "azure_diamond".equals(id) || "noir_aurora".equals(id) || "studio_night".equals(id) || "studio_day".equals(id) || "espresso_gold".equals(id) || "onyx_gold".equals(id) || "hazelnut_gold".equals(id) || THEME_AUTO.equals(id)) return id;
         return defaultThemeId();
     }
 
@@ -1299,10 +1314,12 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { return false; }
     }
 
-    /** Follow system: edition-specific light palette by day, Studio at night only in the unified APK. */
+    /** Follow system with a matched Milano palette in both modes for the unified APK. */
     private String resolveThemeId(String themeId) {
         String id = normalizeThemeId(themeId);
-        return THEME_AUTO.equals(id) ? (systemDarkMode() ? (UNIFIED_EDITION ? "studio_night" : "noir_aurora") : (MANAGER_EDITION ? "pearl_platinum" : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : "azure_diamond")) : id;
+        if (!THEME_AUTO.equals(id)) return id;
+        if (UNIFIED_EDITION) return systemDarkMode() ? "studio_night" : "studio_day";
+        return systemDarkMode() ? "noir_aurora" : (MANAGER_EDITION ? "pearl_platinum" : STAFF_EDITION ? "amethyst_pearl" : STORE_EDITION ? "emerald_royal" : "azure_diamond");
     }
 
     private boolean lastAppliedDark = false;
@@ -1340,24 +1357,43 @@ public class MainActivity extends Activity {
             HERO_END = Color.rgb(236, 243, 253);
             ON_PRIMARY = Color.rgb(30, 24, 14);
         } else if ("studio_night".equals(id)) {
-            // MEELANO Studio: calm midnight surfaces, one confident mint brand accent, and clear semantic colors.
+            // Milano Studio night: deep ink, emerald actions and a true warm-gold companion accent.
             NAVY = Color.rgb(7, 14, 22);
-            SURFACE = Color.rgb(13, 22, 32);
-            SURFACE_2 = Color.rgb(20, 34, 46);
+            SURFACE = Color.rgb(12, 25, 33);
+            SURFACE_2 = Color.rgb(20, 39, 47);
             GOLD = Color.rgb(31, 200, 137);
-            GOLD_2 = Color.rgb(102, 221, 175);
+            GOLD_2 = Color.rgb(215, 177, 92);
             SUCCESS = Color.rgb(62, 195, 143);
-            INFO = Color.rgb(89, 161, 229);
+            INFO = Color.rgb(104, 169, 224);
             WARNING = Color.rgb(231, 177, 88);
             DANGER = Color.rgb(230, 94, 108);
             TEXT = Color.rgb(237, 245, 244);
             MUTED = Color.rgb(152, 174, 181);
-            BORDER = Color.argb(48, 126, 160, 164);
+            BORDER = Color.argb(52, 126, 160, 150);
             HEADER_START = Color.rgb(7, 14, 22);
-            HEADER_END = Color.rgb(11, 23, 31);
-            HERO_START = Color.rgb(15, 46, 43);
-            HERO_END = Color.rgb(13, 22, 32);
+            HEADER_END = Color.rgb(10, 24, 29);
+            HERO_START = Color.rgb(13, 48, 39);
+            HERO_END = Color.rgb(12, 25, 33);
             ON_PRIMARY = Color.rgb(4, 31, 24);
+        } else if ("studio_day".equals(id)) {
+            // A clear daylight companion to Studio night: ink-green text, emerald controls and restrained gold.
+            NAVY = Color.rgb(242, 248, 244);
+            SURFACE = Color.rgb(255, 255, 252);
+            SURFACE_2 = Color.rgb(225, 240, 231);
+            GOLD = Color.rgb(8, 119, 82);
+            GOLD_2 = Color.rgb(171, 124, 43);
+            SUCCESS = Color.rgb(24, 137, 92);
+            INFO = Color.rgb(41, 107, 159);
+            WARNING = Color.rgb(158, 103, 27);
+            DANGER = Color.rgb(181, 58, 71);
+            TEXT = Color.rgb(17, 43, 33);
+            MUTED = Color.rgb(79, 104, 91);
+            BORDER = Color.argb(68, 24, 112, 77);
+            HEADER_START = Color.rgb(250, 253, 250);
+            HEADER_END = Color.rgb(230, 243, 235);
+            HERO_START = Color.rgb(226, 242, 233);
+            HERO_END = Color.rgb(255, 254, 248);
+            ON_PRIMARY = Color.WHITE;
         } else if ("rose_quartz_lux".equals(id)) {
             NAVY = Color.rgb(255, 247, 248);
             SURFACE = Color.rgb(255, 255, 255);
@@ -1601,9 +1637,9 @@ public class MainActivity extends Activity {
                 ON_PRIMARY = Color.rgb(20, 16, 10);
             }
         }
-        // One accent per theme (G4): the second accent is a lighter shade of the main colour instead of
-        // a different hue (Dark 3 used purple titles on turquoise buttons; Emerald used green on brown).
-        GOLD_2 = mix(GOLD, Color.WHITE, 0.32f);
+        // Classic skins use a tonal second accent. Milano Studio deliberately keeps the emblem's
+        // two-color signature: emerald for actions, warm gold for focus and fine ornament.
+        if (!"studio_night".equals(id) && !"studio_day".equals(id)) GOLD_2 = mix(GOLD, Color.WHITE, 0.32f);
         try { readableColorCache.clear(); } catch (Exception ignored) { }
         applySystemBarStyle();
     }
@@ -1689,7 +1725,8 @@ public class MainActivity extends Activity {
     }
 
     private String themeName(String id) {
-        if ("studio_night".equals(id)) return "میلانو استودیو";
+        if ("studio_night".equals(id)) return "میلانو استودیو • شب";
+        if ("studio_day".equals(id)) return "میلانو استودیو • روز";
         if ("pearl_platinum".equals(id)) return "مروارید پلاتینیوم";
         if ("rose_quartz_lux".equals(id)) return "رز کوارتز لاکچری";
         if ("emerald_royal".equals(id)) return "زمرد سلطنتی (هم‌رنگ آیکون فروشگاه)";
@@ -1755,8 +1792,10 @@ public class MainActivity extends Activity {
     }
 
     private int onColorFor(int color) {
-        int score = Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114;
-        return score > 156000 ? Color.rgb(18, 23, 34) : Color.WHITE;
+        int dark = Color.rgb(18, 23, 34);
+        // Choose the actual higher-contrast foreground. The old brightness threshold picked white
+        // text on bright emerald, which weakened the main action buttons in the Studio palette.
+        return contrastRatio(color, dark) >= contrastRatio(color, Color.WHITE) ? dark : Color.WHITE;
     }
 
     private int themeAccent(String key) {
@@ -1766,6 +1805,13 @@ public class MainActivity extends Activity {
     }
 
     private GradientDrawable premiumPanel(int accent, float radius) {
+        if (UNIFIED_EDITION) {
+            int tint = mix(SURFACE, accent, isLightTheme() ? 0.018f : 0.032f);
+            int base = mix(SURFACE_2, GOLD_2, isLightTheme() ? 0.018f : 0.035f);
+            GradientDrawable d = gradient(new int[]{alpha(tint, 255), alpha(base, 252)}, GradientDrawable.Orientation.TL_BR, radius);
+            d.setStroke(dp(1), alpha(mix(BORDER, GOLD_2, 0.22f), isLightTheme() ? 150 : 118));
+            return d;
+        }
         int tint = mix(SURFACE, accent, isLightTheme() ? 0.018f : 0.035f);
         GradientDrawable d = rounded(tint, radius);
         d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.10f), isLightTheme() ? 170 : 160));
@@ -1965,7 +2011,7 @@ public class MainActivity extends Activity {
         shell.setClipChildren(false);
         shell.setClipToPadding(false);
         shell.setPadding(dp(3), dp(3), dp(3), dp(3));
-        shell.setBackground(roundedStroke(SURFACE_2, 16, BORDER));
+        shell.setBackground(roundedStroke(SURFACE_2, 16, UNIFIED_EDITION ? alpha(GOLD_2, 170) : BORDER));
         // Use the flavor's established mark; the unified flavor shares its Milano artwork with the launcher.
         ImageView logo = new ImageView(this);
         logo.setImageResource(appLogoResource());
@@ -2441,8 +2487,16 @@ public class MainActivity extends Activity {
                 .setView(themeScroll)
                 .setNegativeButton("بستن", null)
                 .create();
-        addThemeOption(box, dialog, THEME_AUTO, "خودکار", "روشن در روز، تیره در شب — هماهنگ با گوشی", new int[]{Color.rgb(244, 251, 255), Color.rgb(0, 126, 255), Color.rgb(5, 8, 18)});
-        if (UNIFIED_EDITION) addThemeOption(box, dialog, "studio_night", "میلانو استودیو", "سرمه‌ای عمیق • سبز نعنایی • تم پیشنهادی", new int[]{Color.rgb(7, 14, 22), Color.rgb(31, 200, 137), Color.rgb(102, 221, 175)});
+        addThemeOption(box, dialog, THEME_AUTO, "خودکار", UNIFIED_EDITION
+                ? "روز: استودیو روشن • شب: استودیو تیره — هماهنگ با گوشی"
+                : "روشن در روز، تیره در شب — هماهنگ با گوشی",
+                UNIFIED_EDITION
+                        ? new int[]{Color.rgb(7, 14, 22), Color.rgb(31, 200, 137), Color.rgb(215, 177, 92)}
+                        : new int[]{Color.rgb(244, 251, 255), Color.rgb(0, 126, 255), Color.rgb(5, 8, 18)});
+        if (UNIFIED_EDITION) {
+            addThemeOption(box, dialog, "studio_night", "میلانو استودیو • شب", "زمرد عمیق • طلای شامپاینی • تم پیشنهادی", new int[]{Color.rgb(7, 14, 22), Color.rgb(31, 200, 137), Color.rgb(215, 177, 92)});
+            addThemeOption(box, dialog, "studio_day", "میلانو استودیو • روز", "زمرد روشن و طلایی اصیل روی زمینهٔ مرواریدی", new int[]{Color.rgb(242, 248, 244), Color.rgb(8, 119, 82), Color.rgb(171, 124, 43)});
+        }
         if (MANAGER_EDITION || UNIFIED_EDITION) addThemeOption(box, dialog, "espresso_gold", "اسپرسو طلایی", "تم تیرهٔ لوکس", new int[]{Color.rgb(23, 16, 9), Color.rgb(200, 154, 63), Color.rgb(228, 197, 124)});
         if (MANAGER_EDITION) {
             android.widget.CheckBox esp = new android.widget.CheckBox(this);
@@ -2454,7 +2508,7 @@ public class MainActivity extends Activity {
         }
         if (STAFF_EDITION) addThemeOption(box, dialog, "amethyst_pearl", "آمتیست مرواریدی", "تم پیش‌فرض پرسنل • هم‌رنگ آیکون", new int[]{Color.rgb(248, 245, 252), Color.rgb(88, 44, 150), Color.rgb(176, 132, 52)});
         if (STORE_EDITION) addThemeOption(box, dialog, "emerald_royal", "زمرد سلطنتی", "تم پیش‌فرض فروشگاه • هم‌رنگ آیکون", new int[]{Color.rgb(243, 249, 245), Color.rgb(7, 104, 70), Color.rgb(184, 142, 58)});
-        if (VISITOR_EDITION && !STORE_EDITION && !STAFF_EDITION) addThemeOption(box, dialog, "azure_diamond", "الماس آبی", "تم پیش‌فرض " + editionTitle(), new int[]{Color.rgb(244, 251, 255), Color.rgb(0, 126, 255), Color.rgb(24, 190, 255)});
+        if (VISITOR_EDITION && !UNIFIED_EDITION && !STORE_EDITION && !STAFF_EDITION) addThemeOption(box, dialog, "azure_diamond", "الماس آبی", "تم پیش‌فرض " + editionTitle(), new int[]{Color.rgb(244, 251, 255), Color.rgb(0, 126, 255), Color.rgb(24, 190, 255)});
         if (!STORE_EDITION && !STAFF_EDITION) addThemeOption(box, dialog, "hazelnut_gold", "فندقی طلایی", "هم‌رنگ آیکون برنامه", new int[]{Color.rgb(250, 244, 234), Color.rgb(150, 92, 38), Color.rgb(201, 145, 58)});
         addThemeOption(box, dialog, "pearl_platinum", "روشن ۱", "مروارید پلاتینیوم", new int[]{Color.rgb(245, 247, 251), Color.rgb(168, 122, 44), Color.rgb(48, 96, 176)});
         addThemeOption(box, dialog, "rose_quartz_lux", "روشن ۲", "رز کوارتز لاکچری", new int[]{Color.rgb(255, 247, 248), Color.rgb(177, 102, 82), Color.rgb(111, 90, 174)});
@@ -2554,7 +2608,13 @@ public class MainActivity extends Activity {
 
     private android.graphics.drawable.Drawable meelanoButtonBg(int tone, boolean primary) {
         GradientDrawable shape;
-        if (MANAGER_EDITION && primary && tone == GOLD) {
+        if (UNIFIED_EDITION && tone == GOLD && primary) {
+            shape = gradient(new int[]{mix(tone, Color.WHITE, 0.08f), tone, mix(tone, NAVY, 0.10f)}, GradientDrawable.Orientation.TL_BR, BUTTON_RADIUS);
+            shape.setStroke(dp(1), alpha(GOLD_2, isLightTheme() ? 180 : 148));
+        } else if (UNIFIED_EDITION && tone == GOLD) {
+            shape = rounded(alpha(tone, isLightTheme() ? 22 : 38), BUTTON_RADIUS);
+            shape.setStroke(dp(1), alpha(mix(tone, GOLD_2, 0.48f), isLightTheme() ? 136 : 112));
+        } else if (MANAGER_EDITION && primary && tone == GOLD) {
             shape = gradient(new int[]{Color.rgb(206, 164, 74), Color.rgb(168, 122, 44), Color.rgb(133, 95, 30)}, GradientDrawable.Orientation.TOP_BOTTOM, BUTTON_RADIUS);
             shape.setStroke(dp(1), alpha(Color.rgb(240, 210, 140), 160));
         } else {
@@ -2625,11 +2685,13 @@ public class MainActivity extends Activity {
     private GradientDrawable themedSectionBg(String page, float radius) {
         int accent = navAccent(page);
         GradientDrawable d = rounded(mix(SURFACE, accent, isLightTheme() ? 0.016f : 0.038f), radius);
-        d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.12f), 170));
+        int edge = UNIFIED_EDITION ? mix(BORDER, GOLD_2, 0.18f) : mix(BORDER, accent, 0.12f);
+        d.setStroke(dp(1), alpha(edge, UNIFIED_EDITION ? 145 : 170));
         return d;
     }
 
     private GradientDrawable visitorPanel(int accent, float radius) {
+        if (UNIFIED_EDITION) return premiumPanel(accent, radius);
         int tint = mix(SURFACE, accent, isLightTheme() ? 0.014f : 0.032f);
         GradientDrawable d = rounded(tint, radius);
         d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.08f), isLightTheme() ? 170 : 160));
@@ -2639,13 +2701,15 @@ public class MainActivity extends Activity {
     private GradientDrawable unifiedCardBg(int accent, float radius, boolean selected) {
         int tint = mix(SURFACE, accent, selected ? 0.09f : 0.025f);
         GradientDrawable d = rounded(tint, radius);
-        d.setStroke(dp(selected ? 2 : 1), alpha(selected ? accent : BORDER, selected ? 210 : 165));
+        int edge = selected ? mix(accent, GOLD_2, 0.18f) : (UNIFIED_EDITION ? mix(BORDER, GOLD_2, 0.18f) : BORDER);
+        d.setStroke(dp(selected ? 2 : 1), alpha(edge, selected ? 205 : (UNIFIED_EDITION ? 132 : 165)));
         return d;
     }
 
     private GradientDrawable unifiedInnerBg(int accent, float radius) {
         GradientDrawable d = rounded(mix(SURFACE_2, accent, isLightTheme() ? 0.02f : 0.035f), radius);
-        d.setStroke(dp(1), alpha(mix(BORDER, accent, 0.10f), 150));
+        int edge = UNIFIED_EDITION ? mix(BORDER, GOLD_2, 0.12f) : mix(BORDER, accent, 0.10f);
+        d.setStroke(dp(1), alpha(edge, UNIFIED_EDITION ? 132 : 150));
         return d;
     }
 
@@ -2689,7 +2753,8 @@ public class MainActivity extends Activity {
         e.setTextSize(fs(14));
         e.setSelectAllOnFocus(true);
         e.setPadding(dp(14), 0, dp(14), 0);
-        e.setBackground(roundedStroke(SURFACE_2, 14, BORDER));
+        int fieldEdge = UNIFIED_EDITION ? alpha(mix(BORDER, GOLD_2, 0.20f), isLightTheme() ? 145 : 115) : BORDER;
+        e.setBackground(roundedStroke(SURFACE_2, 14, fieldEdge));
         e.setInputType(password ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD) : InputType.TYPE_CLASS_TEXT);
         // setInputType() switches password fields to monospace; restore the app font afterwards (B4).
         e.setTypeface(MEELANO_REGULAR);
@@ -2978,7 +3043,7 @@ public class MainActivity extends Activity {
         LinearLayout loginCard = card();
         loginCard.setGravity(Gravity.CENTER_HORIZONTAL);
         loginCard.setPadding(dp(22), dp(22), dp(22), dp(20));
-        loginCard.setBackground(roundedStroke(SURFACE, 26, BORDER));
+        loginCard.setBackground(UNIFIED_EDITION ? premiumPanel(GOLD, 26) : roundedStroke(SURFACE, 26, BORDER));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) loginCard.setElevation(dp(2));
         outer.addView(loginCard, new LinearLayout.LayoutParams(-1, -2));
 
@@ -3008,7 +3073,7 @@ public class MainActivity extends Activity {
         logo.setImageResource(appLogoResource());
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         logo.setPadding(dp(4), dp(4), dp(4), dp(4));
-        logo.setBackground(roundedStroke(SURFACE_2, 20, BORDER));
+        logo.setBackground(roundedStroke(SURFACE_2, 20, UNIFIED_EDITION ? alpha(GOLD_2, 175) : BORDER));
         int loginLogoSize = (UNIFIED_EDITION || VISITOR_EDITION) ? 88 : 104;
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(loginLogoSize), dp(loginLogoSize));
         logoLp.setMargins(0, 0, 0, dp(8));
@@ -3054,6 +3119,15 @@ public class MainActivity extends Activity {
 
         Button login = primaryButton("ورود");
         loginCard.addView(login, new LinearLayout.LayoutParams(-1, dp(54)));
+        if (!UNIFIED_EDITION || SqlConnectionConfig.candidates(this).isEmpty()
+                || SqlConnectionConfig.startupSetupPending(this)) {
+            Button sqlSetup = secondaryButton("پیکربندی اتصال SQL Server");
+            sqlSetup.setContentDescription("ثبت IP داخلی و عمومی سرور، پورت هر مسیر و انتخاب دیتابیس SQL Server");
+            LinearLayout.LayoutParams sqlSetupLp = new LinearLayout.LayoutParams(-1, dp(48));
+            sqlSetupLp.setMargins(0, dp(9), 0, 0);
+            loginCard.addView(sqlSetup, sqlSetupLp);
+            sqlSetup.setOnClickListener(v -> showSqlConnectionSetup(null, false));
+        }
         Button bioLogin = null;
         if (VISITOR_EDITION && visitorBiometricEnabled() && biometricAvailable()) {
             bioLogin = secondaryButton("ورود با اثر انگشت");
@@ -3511,8 +3585,8 @@ public class MainActivity extends Activity {
             bar.setTextDirection(View.TEXT_DIRECTION_RTL);
         }
         bar.setPadding(dp(7 * dockScale), dp(7 * dockScale), dp(7 * dockScale), dp(6 * dockScale));
-        // Flat, calm dock: one surface colour, a hairline border and a single brand colour for the active tab.
-        bar.setBackground(roundedStroke(SURFACE, 22, BORDER));
+        // Milano dock: deep surface, a restrained gold keyline and emerald active state.
+        bar.setBackground(UNIFIED_EDITION ? premiumPanel(GOLD, 22) : roundedStroke(SURFACE, 22, BORDER));
         String[][] items = UNIFIED_EDITION ? (isFullAccessUser() ? new String[][]{
                 {"dashboard", "مدیریت", "⌂"}, {"showcase", "کالا", "◈"}, {"cart", "فروش", "⊕"},
                 {"warehouse", "انبار", "▧"}, {"finance", "مالی", "↗"}, {"manager_more", "بیشتر", "☰"}
@@ -3577,6 +3651,24 @@ public class MainActivity extends Activity {
     }
 
     private int visitorDockIconResource(String key) { return visitorDockIconResource(key, false); }
+
+    /** Hand-drawn two-tone icons for the Milano dock; other editions retain their established SVG set. */
+    private MeelanoLuxe.I unifiedDockIcon(String key) {
+        if ("dashboard".equals(key) || "visitor_dashboard".equals(key) || "store_home".equals(key) || "staff_home".equals(key)) return MeelanoLuxe.I.BRAND_BOX;
+        if ("showcase".equals(key) || "products".equals(key)) return MeelanoLuxe.I.TAG;
+        if ("cart".equals(key)) return MeelanoLuxe.I.CART;
+        if ("warehouse".equals(key)) return MeelanoLuxe.I.BOXES;
+        if ("finance".equals(key) || "staff_pay".equals(key)) return MeelanoLuxe.I.COIN;
+        if ("reports".equals(key) || "store_reports".equals(key)) return MeelanoLuxe.I.BARS;
+        if ("manager_approvals".equals(key)) return MeelanoLuxe.I.CHECK;
+        if ("personnel".equals(key) || "customers".equals(key)) return MeelanoLuxe.I.USERS;
+        if ("attendance".equals(key)) return MeelanoLuxe.I.CLOCK;
+        if ("staff_delivery".equals(key)) return MeelanoLuxe.I.TRUCK;
+        if ("visit".equals(key)) return MeelanoLuxe.I.ROUTE;
+        if ("settings".equals(key)) return MeelanoLuxe.I.SETTINGS;
+        if ("manager_more".equals(key) || "visitor_more".equals(key)) return MeelanoLuxe.I.LAYERS;
+        return MeelanoLuxe.I.SPARKLE;
+    }
 
     /** Monochrome SVG icons for the dock: outlined when idle, filled when the page is active. */
     private int visitorDockIconResource(String key, boolean active) {
@@ -3667,7 +3759,12 @@ public class MainActivity extends Activity {
         int iconRes = visitorDockIconResource(key, active);
         View bubbleView;
         int iconColor = active ? tc(accent) : (MANAGER_EDITION ? tc(INFO) : MUTED);
-        if (iconRes != 0) {
+        if (UNIFIED_EDITION) {
+            MeelanoLuxe.IconView brandIcon = MeelanoLuxe.icon(uiHost, unifiedDockIcon(key), active ? GOLD : MUTED, 21.0f * dockScale);
+            brandIcon.setAlpha(active ? 1f : 0.84f);
+            brandIcon.setContentDescription(label);
+            bubbleView = brandIcon;
+        } else if (iconRes != 0) {
             ImageView iv = new ImageView(this);
             iv.setImageResource(iconRes);
             iv.setColorFilter(iconColor);
@@ -3679,13 +3776,17 @@ public class MainActivity extends Activity {
             tv.setGravity(Gravity.CENTER);
             bubbleView = tv;
         }
-        // Material-style active indicator: a soft pill behind the icon, no gradients or shadows.
+        // The unified dock uses a clear emerald pill with a quiet gold keyline; specialist editions keep their prior treatment.
         if (active) {
             if (MANAGER_EDITION) {
                 bubbleView.setBackground(gradient(new int[]{alpha(GOLD_2, 96), alpha(GOLD, 72)}, GradientDrawable.Orientation.TOP_BOTTOM, 999));
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) bubbleView.setElevation(dp(3));
                 if (motionAllowed()) { bubbleView.setScaleX(0.85f); bubbleView.setScaleY(0.85f); bubbleView.animate().scaleX(1f).scaleY(1f).setDuration(150).start(); }
-            } else bubbleView.setBackground(rounded(alpha(accent, isLightTheme() ? 40 : 64), 999));
+            } else {
+                GradientDrawable activeBg = rounded(alpha(accent, isLightTheme() ? 40 : 64), 999);
+                if (UNIFIED_EDITION) activeBg.setStroke(dp(1), alpha(GOLD_2, isLightTheme() ? 150 : 112));
+                bubbleView.setBackground(activeBg);
+            }
         }
         iconWrap.addView(bubbleView, new FrameLayout.LayoutParams(dp(60f * dockScale), dp(34f * dockScale), Gravity.CENTER));
         if ("cart".equals(key) && cartHasItems()) {
@@ -3717,6 +3818,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
         tp.setMargins(0, dp(2 * dockScale), 0, 0);
         item.addView(title, tp);
+        if (UNIFIED_EDITION && active) {
+            View selectedMark = new View(this);
+            selectedMark.setBackground(gradient(new int[]{GOLD_2, GOLD}, GradientDrawable.Orientation.RIGHT_LEFT, 999));
+            LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(dp(16 * dockScale), Math.max(1, dp(2 * dockScale)));
+            markLp.setMargins(0, dp(2 * dockScale), 0, 0);
+            item.addView(selectedMark, markLp);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, itemH, 1f);
         lp.setMargins(dp(1.2f * dockScale), dp(3 * dockScale), dp(1.2f * dockScale), 0);
         parent.addView(item, lp);
@@ -4361,35 +4469,40 @@ public class MainActivity extends Activity {
         MeelanoLuxe.stagger(uiHost, hero, 0);
     }
 
-    /** Shared, quiet page title used across the signed unified app. */
+    /** Shared emerald-and-gold page title for the unified app, with a custom vector brand mark. */
     private void addMeelanoStudioHero(String title, String description) {
         String page = activePage == null || activePage.trim().isEmpty() ? "dashboard" : activePage;
         String section = sectionLabel(page);
         LinearLayout hero = card();
-        hero.setPadding(dp(16), dp(15), dp(16), dp(15));
-        hero.setBackground(premiumPanel(GOLD, 22));
+        hero.setPadding(dp(16), dp(15), dp(16), dp(13));
+        hero.setBackground(premiumPanel(GOLD, 24));
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView glyph = text(navGlyph(page), 20, tc(GOLD), Typeface.BOLD);
-        glyph.setGravity(Gravity.CENTER);
-        glyph.setBackground(rounded(alpha(GOLD, 28), 14));
-        row.addView(glyph, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        MeelanoLuxe.I heroIcon = studioHeroIcon(page, title);
+        FrameLayout mark = MeelanoLuxe.medallion(uiHost, heroIcon, GOLD, 50);
+        mark.setContentDescription("نشان زمردی و طلایی میلانو");
+        row.addView(mark, new LinearLayout.LayoutParams(dp(50), dp(50)));
 
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
         copy.setGravity(Gravity.CENTER_VERTICAL);
         copy.setPadding(dp(12), 0, dp(4), 0);
-        TextView eyebrow = text("میلانو  •  " + section, 10.2f, tc(GOLD), Typeface.BOLD);
+        TextView eyebrow = text("میلانو  •  " + section, 9.8f, tc(GOLD_2), Typeface.BOLD);
         eyebrow.setSingleLine(true);
-        copy.addView(eyebrow, new LinearLayout.LayoutParams(-1, -2));
+        eyebrow.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        eyebrow.setPadding(dp(9), dp(3), dp(9), dp(3));
+        eyebrow.setBackground(MeelanoLuxe.badge(meelanoPalette(), GOLD_2, false));
+        copy.addView(eyebrow, new LinearLayout.LayoutParams(-2, dp(25)));
         TextView heading = text(title, 19.5f, TEXT, Typeface.BOLD);
         heading.setMaxLines(2);
         heading.setEllipsize(TextUtils.TruncateAt.END);
-        copy.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        TextView body = text(stringOr(description, ""), 11.4f, MUTED, Typeface.NORMAL);
+        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(-1, -2);
+        headingLp.setMargins(0, dp(4), 0, 0);
+        copy.addView(heading, headingLp);
+        TextView body = text(stringOr(description, ""), 11.2f, MUTED, Typeface.NORMAL);
         body.setMaxLines(3);
         body.setEllipsize(TextUtils.TruncateAt.END);
         body.setLineSpacing(dp(2), 1.04f);
@@ -4399,9 +4512,26 @@ public class MainActivity extends Activity {
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
         hero.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
+        View signature = new View(this);
+        GradientDrawable signatureBg = new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,
+                new int[]{alpha(GOLD_2, 210), alpha(GOLD, 155), alpha(GOLD, 0)});
+        signatureBg.setCornerRadius(dp(999));
+        signature.setBackground(signatureBg);
+        LinearLayout.LayoutParams signatureLp = new LinearLayout.LayoutParams(-1, dp(2));
+        signatureLp.setMargins(dp(4), dp(11), dp(4), 0);
+        hero.addView(signature, signatureLp);
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 0, 0, dp(12));
         content.addView(hero, lp);
+        MeelanoLuxe.stagger(uiHost, hero, 0);
+    }
+
+    private MeelanoLuxe.I studioHeroIcon(String page, String title) {
+        if ("dashboard".equals(page) || "visitor_dashboard".equals(page) || "store_home".equals(page) || "staff_home".equals(page)) {
+            return MeelanoLuxe.I.BRAND_BOX;
+        }
+        return luxIconFor(title);
     }
 
     private void addVisitorHero(String title, String body) {
@@ -4679,27 +4809,63 @@ public class MainActivity extends Activity {
         catch (Exception ignored) { return String.valueOf(System.currentTimeMillis()); }
     }
 
-    private String configuredSqlHost() throws DbException {
-        String host = (debugDbHost != null && isDebuggableBuild()) ? debugDbHost : hidden(S_HOST);
-        String override = prefs == null ? "" : prefs.getString("db_host_override", "");
-        if (!MeelanoServerEndpoint.validHostOverride(override)) {
-            throw new DbException("آدرس سرور نامعتبر است؛ نام میزبان، IPv4 یا IPv6 را بدون مسیر/گزینه وارد کنید.");
+    private SqlConnectionConfig.Profile configuredSqlProfile() throws DbException {
+        if (SqlConnectionConfig.hasSavedProfile(this)) {
+            SqlConnectionConfig.Profile profile = SqlConnectionConfig.selected(this);
+            if (profile == null) throw new DbException("پروفایل SQL ناقص است یا کلید امن رمز در دسترس نیست؛ اتصال را دوباره پیکربندی کنید.");
+            return profile;
         }
-        if (!MeelanoServerEndpoint.cleanHost(override).isEmpty()) host = MeelanoServerEndpoint.cleanHost(override);
+        return null;
+    }
+
+    private String configuredSqlHost() throws DbException {
+        SqlConnectionConfig.Profile profile = configuredSqlProfile();
+        String host = profile == null ? ((debugDbHost != null && isDebuggableBuild()) ? debugDbHost : hidden(S_HOST)) : profile.host;
+        if (profile != null && debugDbHost != null && isDebuggableBuild()) host = debugDbHost;
+        if (profile == null) {
+            String override = prefs == null ? "" : prefs.getString("db_host_override", "");
+            if (!MeelanoServerEndpoint.validHostOverride(override)) {
+                throw new DbException("آدرس سرور نامعتبر است؛ نام میزبان، IPv4 یا IPv6 را بدون مسیر/گزینه وارد کنید.");
+            }
+            if (!MeelanoServerEndpoint.cleanHost(override).isEmpty()) host = MeelanoServerEndpoint.cleanHost(override);
+        }
         if (!MeelanoServerEndpoint.validHost(host)) throw new DbException("آدرس سرور نامعتبر است.");
         return host;
     }
 
     private int configuredSqlPort() throws DbException {
+        SqlConnectionConfig.Profile profile = configuredSqlProfile();
+        if (profile != null) return profile.port;
         String override = prefs == null ? "" : prefs.getString("db_port_override", "");
         if (!MeelanoServerEndpoint.validPortOverride(override)) throw new DbException("پورت باید عددی بین ۱ تا ۶۵۵۳۵ باشد.");
         return MeelanoServerEndpoint.parsePort(override);
+    }
+
+    private String configuredSqlDatabase() throws DbException {
+        SqlConnectionConfig.Profile profile = configuredSqlProfile();
+        return profile == null ? hidden(S_DB) : profile.database;
     }
 
     private Connection openConnection() throws Exception {
         if (designPreview) throw new DbException("حالت پیش‌نمایش طراحی: اتصال به پایگاه داده غیرفعال است.");
         bindSqlNetworkForVpnIfNeeded();
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
+        if (SqlConnectionConfig.hasSavedProfile(this)) {
+            List<SqlConnectionConfig.Profile> profiles = SqlConnectionConfig.candidates(this);
+            if (profiles.isEmpty()) throw new DbException("پروفایل SQL ناقص است یا کلید امن رمز در دسترس نیست؛ اتصال را دوباره پیکربندی کنید.");
+            Exception last = null;
+            int failedPort = profiles.get(0).port;
+            String debugOverride = debugDbHost != null && isDebuggableBuild() ? debugDbHost : null;
+            for (SqlConnectionConfig.Profile profile : profiles) {
+                failedPort = profile.port;
+                try {
+                    Connection connection = SqlConnectionConfig.connect(profile, debugOverride);
+                    if (debugOverride == null) SqlConnectionConfig.rememberSuccessfulRoute(this, profile.kind);
+                    return connection;
+                } catch (Exception e) { last = e; }
+            }
+            throw new DbException(SqlConnectionConfig.setupFailureMessage(last, failedPort));
+        }
         String host = configuredSqlHost();
         int port = configuredSqlPort();
         String jdbcHost = MeelanoServerEndpoint.jdbcHost(host);
@@ -4746,59 +4912,70 @@ public class MainActivity extends Activity {
     }
 
     private void showDbOverrideDialog(final Runnable retry) {
-        if (UNIFIED_EDITION && !canUsePermission("server_endpoint")) {
-            showNotice("تنظیم آدرس سرور فقط برای مدیر دارای مجوز فعال است.", true);
-            return;
-        }
-        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(18); box.setPadding(pad, pad, pad, 0);
-        final EditText eh = new EditText(this);
-        eh.setHint("آدرس سرور (نام میزبان، IPv4 یا IPv6؛ خالی = پیش‌فرض)");
-        eh.setText(prefs.getString("db_host_override", ""));
-        eh.setSingleLine(true);
-        eh.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        final EditText ep = new EditText(this);
-        ep.setHint("پورت SQL Server (خالی = 1433)");
-        ep.setText(prefs.getString("db_port_override", ""));
-        ep.setSingleLine(true);
-        ep.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        box.addView(eh, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(ep, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(text("این تنظیم فقط آدرس اتصال را تغییر می‌دهد؛ نام کاربری و رمز ذخیره‌شده نمایش داده نمی‌شوند.", 10.5f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new MeelanoDialogBuilder().setTitle("تنظیم اتصال سرور").setView(box)
-                .setPositiveButton("ذخیره و تلاش مجدد", null).setNegativeButton("انصراف", null).create();
-        dialog.setOnShowListener(d -> {
-            styleMeelanoDialog(dialog, INFO);
-            Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (save != null) save.setOnClickListener(v -> {
-                String host = MeelanoServerEndpoint.cleanHost(eh.getText().toString());
-                String port = MeelanoServerEndpoint.normalizeDigits(ep.getText().toString().trim());
-                if (!MeelanoServerEndpoint.validHostOverride(host)) {
-                    eh.setError("آدرس میزبان نامعتبر است.");
-                    eh.requestFocus();
-                    return;
-                }
-                if (!MeelanoServerEndpoint.validPortOverride(port)) {
-                    ep.setError("پورت باید بین ۱ تا ۶۵۵۳۵ باشد.");
-                    ep.requestFocus();
-                    return;
-                }
-                prefs.edit().putString("db_host_override", host).putString("db_port_override", port).apply();
-                ManagerAnalytics.clearMetadataCache(); // سرور دیگری ⇒ متادیتای کش‌شده بی‌اعتبار است
-                dialog.dismiss();
-                if (retry != null) retry.run();
-            });
-        });
-        dialog.show();
+        showSqlConnectionSetup(retry, true);
     }
 
-    /** Same server and credentials as {@link #openConnection()}, for the staff app's background delivery job (no Activity). */
+    /** Exposes the first-run wizard before login and the same full profile editor to authorized users. */
+    private void showSqlConnectionSetup(final Runnable afterSaved, boolean enforcePermission) {
+        if (UNIFIED_EDITION && !canUsePermission("server_endpoint")) {
+            // Before login, a first-run/upgrade prompt may configure the two endpoints once;
+            // later edits to a usable saved profile still require the explicit administrator permission.
+            boolean pendingSetup = session == null && SqlConnectionConfig.startupSetupPending(this);
+            if (enforcePermission || (!SqlConnectionConfig.candidates(this).isEmpty() && !pendingSetup)) {
+                showNotice("تنظیم اتصال پایگاه داده فقط برای مدیر دارای مجوز فعال است.", true);
+                return;
+            }
+        }
+        SqlConnectionSetupDialog.show(this, () -> {
+            boolean signedIn = session != null;
+            if (signedIn) {
+                sessionLoginName = "";
+                showLogin("اتصال پایگاه داده تغییر کرد؛ برای ورود امن به سرور انتخاب‌شده دوباره وارد شوید.");
+            }
+            ManagerAnalytics.clearMetadataCache();
+            MeelanoTaxDb.clearCache();
+            clearUserScopedCaches();
+            if (signedIn) return;
+            if (afterSaved != null) afterSaved.run();
+            else {
+                if ("login".equals(activePage)) showLogin(null);
+                showNotice("اتصال SQL آزموده و تنظیمات به‌صورت امن ذخیره شد.", false);
+            }
+        });
+    }
+
+    /** Same active SQL profile as {@link #openConnection()}, for the staff app's background delivery job. */
     static Connection backgroundConnection(Context ctx) throws Exception {
+        if (ctx == null) throw new DbException("تنظیم اتصال پایگاه داده در دسترس نیست.");
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
+        android.content.SharedPreferences endpointPrefs = ctx.getSharedPreferences(PREFS, MODE_PRIVATE);
+        boolean debuggable = false;
+        String debugHost = null;
+        try {
+            debuggable = (ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            String test = endpointPrefs.getString("bg_db_host", "");
+            if (debuggable && test != null && !test.trim().isEmpty()) debugHost = test.trim();
+        } catch (Exception ignored) { }
+
+        if (SqlConnectionConfig.hasSavedProfile(ctx)) {
+            List<SqlConnectionConfig.Profile> profiles = SqlConnectionConfig.candidates(ctx);
+            if (profiles.isEmpty()) throw new DbException("پروفایل SQL ناقص است یا کلید امن رمز در دسترس نیست؛ اتصال را دوباره پیکربندی کنید.");
+            Exception last = null;
+            int failedPort = profiles.get(0).port;
+            for (SqlConnectionConfig.Profile profile : profiles) {
+                failedPort = profile.port;
+                try {
+                    Connection connection = SqlConnectionConfig.connect(profile, debugHost);
+                    if (debugHost == null) SqlConnectionConfig.rememberSuccessfulRoute(ctx, profile.kind);
+                    return connection;
+                } catch (Exception e) { last = e; }
+            }
+            throw new DbException(SqlConnectionConfig.setupFailureMessage(last, failedPort));
+        }
+
         String host = hidden(S_HOST);
         int port = SQL_PORT;
         try {
-            android.content.SharedPreferences endpointPrefs = ctx.getSharedPreferences(PREFS, MODE_PRIVATE);
             boolean unifiedEdition = false;
             try { unifiedEdition = ctx.getResources().getBoolean(R.bool.meelano_unified_edition); }
             catch (Exception ignored) { }
@@ -4811,9 +4988,7 @@ public class MainActivity extends Activity {
                 if (!MeelanoServerEndpoint.cleanHost(hostOverride).isEmpty()) host = MeelanoServerEndpoint.cleanHost(hostOverride);
                 port = MeelanoServerEndpoint.parsePort(portOverride);
             }
-            boolean debuggable = (ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-            String test = endpointPrefs.getString("bg_db_host", "");
-            if (debuggable && test != null && !test.trim().isEmpty()) host = test.trim();
+            if (debugHost != null) host = debugHost;
         } catch (DbException invalid) {
             throw invalid;
         } catch (Exception ignored) { }
@@ -12152,18 +12327,21 @@ public class MainActivity extends Activity {
         content.addView(card, clp);
         final String host;
         final int port;
+        final String database;
         try {
             host = configuredSqlHost();
             port = configuredSqlPort();
+            database = configuredSqlDatabase();
         } catch (Exception e) {
             card.addView(text("تنظیم آدرس یا پورت سرور نامعتبر است؛ از مدیر بخواهید تنظیم اتصال را بررسی کند.", 11, tc(DANGER), Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
             return;
         }
         String endpointDisplay = MeelanoServerEndpoint.jdbcHost(host) + ":" + port;
-        TextView ver = text("\u0646\u0633\u062e\u0647 \u0646\u0635\u0628\u200c\u0634\u062f\u0647: " + BuildConfigSafe.versionName(this) + "  \u2022  \u0633\u0631\u0648\u0631: " + endpointDisplay + "  \u2022  \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633: " + hidden(S_DB), 10.4f, MUTED, Typeface.BOLD);
+        TextView ver = text("\u0646\u0633\u062e\u0647 \u0646\u0635\u0628\u200c\u0634\u062f\u0647: " + BuildConfigSafe.versionName(this) + "  \u2022  \u0633\u0631\u0648\u0631: " + endpointDisplay + "  \u2022  \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633: " + database, 10.4f, MUTED, Typeface.BOLD);
         card.addView(ver, new LinearLayout.LayoutParams(-1, -2));
         new Thread(() -> {
             java.util.List<String[]> steps = new java.util.ArrayList<>();
+            bindSqlNetworkForVpnIfNeeded();
             long t0 = System.currentTimeMillis();
             try (Socket sock = new Socket()) {
                 sock.connect(new java.net.InetSocketAddress(MeelanoServerEndpoint.socketHost(host), port), 6000);
@@ -12172,21 +12350,13 @@ public class MainActivity extends Activity {
                 steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u064f \u067e\u0648\u0631\u062a " + port, "ERR", String.valueOf(e.getMessage())});
             }
             Connection c = null;
-            if ("OK".equals(steps.get(0)[1])) {
-                long t1 = System.currentTimeMillis();
+            long t1 = System.currentTimeMillis();
                 try {
-                    Class.forName("net.sourceforge.jtds.jdbc.Driver");
-                    String url = "jdbc:jtds:sqlserver://" + MeelanoServerEndpoint.jdbcHost(host) + ":" + port + "/" + hidden(S_DB) + ";loginTimeout=12;socketTimeout=45;appName=MEELANODiag;";
-                    java.util.Properties props = new java.util.Properties();
-                    props.setProperty("user", hidden(S_USER));
-                    props.setProperty("password", hidden(S_PASS));
-                    props.setProperty("charset", "UTF-8");
-                    c = java.sql.DriverManager.getConnection(url, props);
+                    c = openConnection();
                     steps.add(new String[]{"2. \u0648\u0631\u0648\u062f \u0628\u0647 \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633", "OK", (System.currentTimeMillis() - t1) + "ms"});
                 } catch (Exception e) {
                     steps.add(new String[]{"2. \u0648\u0631\u0648\u062f \u0628\u0647 \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633", "ERR", String.valueOf(e.getMessage())});
                 }
-            }
             if (c != null) {
                 long t2 = System.currentTimeMillis();
                 try (java.sql.Statement st = c.createStatement()) { st.setQueryTimeout(8); st.execute("SELECT 1"); steps.add(new String[]{"3. \u0627\u062c\u0631\u0627\u06cc \u062f\u0633\u062a\u0648\u0631 SQL", "OK", (System.currentTimeMillis() - t2) + "ms"}); }
@@ -12314,8 +12484,16 @@ public class MainActivity extends Activity {
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(dp(10), dp(12), dp(10), dp(12));
-        t.setBackground(gradient(grad, GradientDrawable.Orientation.TL_BR, 22));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) t.setElevation(dp(4));
+        int[] colors = grad;
+        if (UNIFIED_EDITION) {
+            int tone = title.contains("بدهی") ? DANGER : title.contains("وصول") ? SUCCESS : title.contains("اسناد") ? GOLD_2 : GOLD;
+            float darkenTop = isLightTheme() ? 0.34f : 0.42f;
+            float darkenBottom = isLightTheme() ? 0.50f : 0.58f;
+            int base = isLightTheme() ? Color.BLACK : NAVY;
+            colors = new int[]{mix(tone, base, darkenTop), mix(tone, base, darkenBottom)};
+        }
+        t.setBackground(gradient(colors, GradientDrawable.Orientation.TL_BR, 22));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) t.setElevation(dp(3));
         TextView g = text(glyph, 15, 0xFFFFFFFF, Typeface.BOLD);
         t.addView(g, new LinearLayout.LayoutParams(-1, -2));
         TextView v = text(value, 12.6f, 0xFFFFFFFF, Typeface.BOLD);
@@ -12358,10 +12536,11 @@ public class MainActivity extends Activity {
     }
 
     private void addBigNumber(LinearLayout row, String title, String value, int color) {
+        if (UNIFIED_EDITION && color != MUTED) color = GOLD;
         LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL);
         b.setBackground(gradient(new int[]{alpha(color, 26), alpha(SURFACE_2, 235)}, GradientDrawable.Orientation.TL_BR, 18));
         b.setPadding(dp(12), dp(10), dp(12), dp(10));
-        TextView v = text(value, 14.5f, color == MUTED ? TEXT : color, Typeface.BOLD);
+        TextView v = text(value, 14.5f, color == MUTED ? TEXT : tc(color), Typeface.BOLD);
         v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         b.addView(v, new LinearLayout.LayoutParams(-1, -2));
         b.addView(text(title, 9.8f, MUTED, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
@@ -24458,9 +24637,9 @@ public class MainActivity extends Activity {
         safe.setPadding(dp(10), dp(9), dp(10), dp(9));
         safe.setGravity(Gravity.CENTER); safe.setBackground(roundedStroke(alpha(GOLD, 18), 16, alpha(GOLD, 65)));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2); sp.setMargins(0, dp(10), 0, dp(10)); c.addView(safe, sp);
-        if (UNIFIED_EDITION && canUsePermission("server_endpoint")) {
-            Button endpoint = secondaryButton("تغییر آدرس یا پورت سرور");
-            endpoint.setOnClickListener(v -> showDbOverrideDialog(this::testConnectionHealth));
+        if (!UNIFIED_EDITION || canUsePermission("server_endpoint")) {
+            Button endpoint = secondaryButton("پیکربندی اتصال و دیتابیس SQL");
+            endpoint.setOnClickListener(v -> showSqlConnectionSetup(this::testConnectionHealth, true));
             LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, dp(48)); ep.setMargins(0, 0, 0, dp(8)); c.addView(endpoint, ep);
         }
         LinearLayout tests = new LinearLayout(this); tests.setOrientation(LinearLayout.HORIZONTAL);
@@ -24886,9 +25065,9 @@ public class MainActivity extends Activity {
         Button health = themedActionButton("سلامت اتصال", INFO, false); health.setOnClickListener(v -> renderConnectionHealthPage());
         row.addView(theme, weightedButtonLp()); row.addView(health, weightedButtonLp());
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.setMargins(0, dp(10), 0, 0); quick.addView(row, rp);
-        if (UNIFIED_EDITION && canUsePermission("server_endpoint")) {
-            Button server = themedActionButton("تنظیم آدرس و پورت سرور", INFO, false);
-            server.setOnClickListener(v -> showDbOverrideDialog(this::testConnectionHealth));
+        if (!UNIFIED_EDITION || canUsePermission("server_endpoint")) {
+            Button server = themedActionButton("پیکربندی اتصال پایگاه داده", INFO, false);
+            server.setOnClickListener(v -> showSqlConnectionSetup(this::testConnectionHealth, true));
             LinearLayout.LayoutParams serverLp = new LinearLayout.LayoutParams(-1, dp(48));
             serverLp.setMargins(0, dp(8), 0, 0);
             quick.addView(server, serverLp);
@@ -24941,6 +25120,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(50));
         rp.setMargins(0, dp(14), 0, 0);
         connection.addView(retry, rp);
+        if (!UNIFIED_EDITION || canUsePermission("server_endpoint")) {
+            Button sqlConfig = secondaryButton("پیکربندی اتصال و دیتابیس SQL");
+            sqlConfig.setOnClickListener(v -> showSqlConnectionSetup(this::testConnectionHealth, true));
+            LinearLayout.LayoutParams sqlLp = new LinearLayout.LayoutParams(-1, dp(48));
+            sqlLp.setMargins(0, dp(8), 0, 0);
+            connection.addView(sqlConfig, sqlLp);
+        }
         Button logout = primaryButton("خروج");
         logout.setOnClickListener(v -> showLogin("برای ورود مجدد اطلاعات پخش درخشان را وارد کنید."));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));

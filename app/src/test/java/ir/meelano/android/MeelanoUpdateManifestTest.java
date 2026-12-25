@@ -8,12 +8,12 @@ import static org.junit.Assert.fail;
 
 public class MeelanoUpdateManifestTest {
     private static final String APK_URL =
-            "https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.5-release.apk";
+            "https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.6-release.apk";
 
     private JSONObject manifest() throws Exception {
         JSONObject json = new JSONObject();
-        json.put("versionCode", 205);
-        json.put("versionName", "7.0.5");
+        json.put("versionCode", 206);
+        json.put("versionName", "7.0.6");
         json.put("packageName", MeelanoUpdateManifest.PACKAGE_NAME);
         json.put("url", APK_URL);
         json.put("sha256", "a".repeat(64));
@@ -24,15 +24,15 @@ public class MeelanoUpdateManifestTest {
 
     @Test public void acceptsNewerWellFormedRelease() throws Exception {
         MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 203);
-        assertEquals(205, parsed.versionCode);
-        assertEquals("7.0.5", parsed.versionName);
+        assertEquals(206, parsed.versionCode);
+        assertEquals("7.0.6", parsed.versionName);
         assertEquals(2_700_000, parsed.size);
         assertEquals(APK_URL, parsed.url);
     }
 
     @Test public void rejectsSameOrOlderVersion() throws Exception {
-        assertRejected(manifest().toString(), 205);
         assertRejected(manifest().toString(), 206);
+        assertRejected(manifest().toString(), 207);
     }
 
     @Test public void rejectsUnexpectedPackageHostAndSigner() throws Exception {
@@ -55,7 +55,7 @@ public class MeelanoUpdateManifestTest {
         assertRejected(json.toString(), 200);
 
         json = manifest();
-        json.put("url", APK_URL.replace("7.0.5", "7.0.6"));
+        json.put("url", APK_URL.replace("7.0.6", "7.0.7"));
         assertRejected(json.toString(), 200);
 
         json = manifest();

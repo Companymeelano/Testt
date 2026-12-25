@@ -297,6 +297,26 @@ public class MeelanoTaxActivity extends Activity {
 
     private Connection openDb() throws Exception {
         if (!"0".equals(prefs.getString("vpn_bypass", "1"))) bindDirectNetwork();
+        boolean unifiedProfile = false;
+        try {
+            unifiedProfile = getResources().getBoolean(R.bool.meelano_unified_edition)
+                    && SqlConnectionConfig.hasSavedProfile(this);
+        } catch (Exception ignored) { }
+        if (unifiedProfile) {
+            // The one-time setup in the unified launcher is the source of truth for both
+            // the main workspace and the tax module, including LAN/WAN failover.
+            Connection c = MainActivity.backgroundConnection(getApplicationContext());
+            if (!schemaReady) {
+                try {
+                    MeelanoTaxDb.ensureSchema(c);
+                    schemaReady = true;
+                } catch (Exception e) {
+                    try { c.close(); } catch (Exception ignored) { }
+                    throw e;
+                }
+            }
+            return c;
+        }
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
         String[] d = dbConfig();
         String url = "jdbc:jtds:sqlserver://" + d[0] + ":" + d[1] + "/" + d[2] + ";loginTimeout=12;socketTimeout=120;appName=MEELANOTax;";

@@ -35,8 +35,9 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * Direct SQL Server profile storage and connection policy for the main Android app.
- * Endpoints are ordinary preferences; the SQL password is encrypted by an app-specific
- * Android Keystore AES-GCM key. No server, database, username, or password is compiled in.
+ * Endpoints are stored as preferences and the selected SQL password is encrypted with an
+ * app-specific Android Keystore AES-GCM key. Initial credential fallback is obtained from the
+ * app's established default-configuration source; it is never repeated in this class or shown.
  */
 final class SqlConnectionConfig {
     static final int DEFAULT_PORT = 1433;
@@ -51,6 +52,8 @@ final class SqlConnectionConfig {
     private static final String KEY_USER = "sql_user";
     private static final String KEY_PASSWORD = "sql_password_ciphertext";
     private static final String KEY_LAST_ROUTE = "sql_last_route";
+    private static final String KEY_STARTUP_SETUP_PROMPTED = "sql_startup_pair_setup_prompted_v1";
+    private static final String KEY_STARTUP_SETUP_PENDING = "sql_startup_pair_setup_pending_v1";
     private static final String CIPHER_PREFIX = "g1:";
 
     private SqlConnectionConfig() { }
@@ -76,6 +79,21 @@ final class SqlConnectionConfig {
             return validHost(host) && validPort(port) && validDatabase(database)
                     && user != null && !user.trim().isEmpty()
                     && password != null && !password.isEmpty();
+        }
+    }
+
+    /** The same SQL Server reached by its optional private-LAN and public/WAN addresses. */
+    static final class Endpoints {
+        final String lanHost;
+        final int lanPort;
+        final String wanHost;
+        final int wanPort;
+
+        Endpoints(String lanHost, int lanPort, String wanHost, int wanPort) {
+            this.lanHost = lanHost == null ? "" : lanHost;
+            this.lanPort = lanPort;
+            this.wanHost = wanHost == null ? "" : wanHost;
+            this.wanPort = wanPort;
         }
     }
 
@@ -118,6 +136,61 @@ final class SqlConnectionConfig {
         return out;
     }
 
+    static boolean hasSavedProfile(Context context) {
+        if (context == null) return false;
+        try {
+            SharedPreferences p = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            return !clean(p.getString(KEY_DB, "")).isEmpty();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** Current saved internal/external addresses, including migration of the former single host. */
+    static Endpoints endpoints(Context context) {
+        if (context == null) return new Endpoints("", DEFAULT_PORT, "", DEFAULT_PORT);
+        Context app = context.getApplicationContext();
+        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String lan = clean(p.getString(KEY_LAN_HOST, ""));
+        String wan = clean(p.getString(KEY_WAN_HOST, ""));
+        String lanPort = p.getString(KEY_LAN_PORT, "");
+        String wanPort = p.getString(KEY_WAN_PORT, "");
+        if (lan.isEmpty() && wan.isEmpty()) {
+            String legacy = clean(p.getString("db_host_override", ""));
+            if (legacy.isEmpty()) legacy = clean(p.getString("db_host", ""));
+            String legacyPort = p.getString("db_port_override", p.getString("db_port", ""));
+            if (!legacy.isEmpty()) {
+                if (isPrivateAddress(legacy)) { lan = legacy; lanPort = legacyPort; }
+                else { wan = legacy; wanPort = legacyPort; }
+            }
+        }
+        return new Endpoints(lan, parsePort(lanPort), wan, parsePort(wanPort));
+    }
+
+    /** Show the dual-address onboarding once after install/upgrade, and keep its login shortcut until saved. */
+    static boolean claimStartupSetupPrompt(Context context) {
+        if (context == null) return false;
+        try {
+            SharedPreferences p = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (p.getBoolean(KEY_STARTUP_SETUP_PROMPTED, false)) return false;
+            return p.edit().putBoolean(KEY_STARTUP_SETUP_PROMPTED, true)
+                    .putBoolean(KEY_STARTUP_SETUP_PENDING, true).commit();
+        } catch (Exception ignored) { return false; }
+    }
+
+    static boolean startupSetupPending(Context context) {
+        if (context == null) return false;
+        try {
+            return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(KEY_STARTUP_SETUP_PENDING, false);
+        } catch (Exception ignored) { return false; }
+    }
+
+    private static void markStartupSetupComplete(SharedPreferences.Editor edit) {
+        edit.putBoolean(KEY_STARTUP_SETUP_PROMPTED, true)
+                .putBoolean(KEY_STARTUP_SETUP_PENDING, false);
+    }
+
     static Profile selected(Context context) {
         List<Profile> all = candidates(context);
         return all.isEmpty() ? null : all.get(0);
@@ -142,13 +215,32 @@ final class SqlConnectionConfig {
                 clean(p.getString(KEY_USER, "")), readPassword(p));
     }
 
-    static String savedPassword(Context context) {
-        return readPassword(context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+    /** Resolve a blank username through the existing application default, never by duplicating it here. */
+    static String effectiveUsername(Context context, String entered) {
+        String supplied = clean(entered);
+        if (!supplied.isEmpty()) return supplied;
+        try {
+            SharedPreferences p = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String saved = clean(p.getString(KEY_USER, ""));
+            if (!saved.isEmpty()) return saved;
+        } catch (Exception ignored) { }
+        String[] defaults = MainActivity.defaultDbConfig();
+        return defaults != null && defaults.length > 3 ? clean(defaults[3]) : "";
     }
 
-    static String savedUsername(Context context) {
-        return clean(context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_USER, ""));
+    /** A blank password uses the encrypted saved value, or the app's existing default on first setup. */
+    static String effectivePassword(Context context, String entered) {
+        if (entered != null && !entered.isEmpty()) return entered;
+        try {
+            SharedPreferences p = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String saved = readPassword(p);
+            if (!saved.isEmpty()) return saved;
+            // Do not silently fall back to a compiled default if a previously stored secret can no
+            // longer be decrypted (for example after a device restore or Keystore reset).
+            if (p.contains(KEY_PASSWORD)) return "";
+        } catch (Exception ignored) { return ""; }
+        String[] defaults = MainActivity.defaultDbConfig();
+        return defaults != null && defaults.length > 4 ? defaults[4] : "";
     }
 
     static String savedDatabase(Context context) {
@@ -160,16 +252,22 @@ final class SqlConnectionConfig {
             throws Exception {
         Profile candidate = new Profile(isPrivateAddress(host) ? "lan" : "wan", clean(host), port,
                 clean(database), clean(user), password);
-        try (java.sql.Connection c = connect(candidate, null)) {
-            return c.isValid(5);
+        try (java.sql.Connection ignored = connect(candidate, null)) {
+            // connect() already proves that SQL can execute and that SQL Server opened this database.
+            return true;
         }
     }
 
     private static void add(List<Profile> out, String kind, String host, String portText,
                             String db, String user, String pass) {
-        if (host == null || host.isEmpty()) return;
+        if (host == null || host.isEmpty() || !validPortInput(portText)) return;
         Profile profile = new Profile(kind, host, parsePort(portText), db, user, pass);
-        if (profile.complete()) out.add(profile);
+        if (!profile.complete()) return;
+        for (Profile existing : out) {
+            if (existing.port == profile.port && existing.host.equalsIgnoreCase(profile.host)
+                    && existing.database.equalsIgnoreCase(profile.database)) return;
+        }
+        out.add(profile);
     }
 
     private static boolean preferLan(Context context, String lastRoute) {
@@ -198,7 +296,7 @@ final class SqlConnectionConfig {
         String cleanHost = clean(host);
         String cleanDb = clean(database);
         String cleanUser = clean(user);
-        if (!validHost(cleanHost) || !validPort(port) || !validDatabase(cleanDb)
+        if (context == null || !validHost(cleanHost) || !validPort(port) || !validDatabase(cleanDb)
                 || cleanUser.isEmpty() || password == null || password.isEmpty()) return false;
 
         Context app = context.getApplicationContext();
@@ -206,20 +304,77 @@ final class SqlConnectionConfig {
         String route = "wan".equals(selectedRoute) ? "wan"
                 : "lan".equals(selectedRoute) ? "lan"
                 : (isPrivateAddress(cleanHost) ? "lan" : "wan");
-        if (!writePassword(p, password)) return false;
+        final String encryptedPassword;
+        try { encryptedPassword = encryptPassword(password); }
+        catch (Exception ignored) { return false; }
 
+        // Commit the ciphertext and profile fields together so a failed preferences write cannot
+        // leave new credentials attached to an old endpoint/database.
         SharedPreferences.Editor edit = p.edit()
+                .putString(KEY_PASSWORD, encryptedPassword)
                 .putString(KEY_DB, cleanDb)
                 .putString(KEY_USER, cleanUser)
                 .putString(KEY_LAST_ROUTE, route)
                 .putString("db_host_override", "")
                 .putString("db_port_override", "");
+        markStartupSetupComplete(edit);
         if ("lan".equals(route)) {
             edit.putString(KEY_LAN_HOST, cleanHost).putString(KEY_LAN_PORT, String.valueOf(port));
         } else {
             edit.putString(KEY_WAN_HOST, cleanHost).putString(KEY_WAN_PORT, String.valueOf(port));
         }
-        return edit.commit();
+        try { return edit.commit(); }
+        catch (Exception ignored) { return false; }
+    }
+
+    /** Validate and save the LAN/WAN pair with one shared database and encrypted SQL secret. */
+    static boolean saveVerifiedPair(Context context, String lanHostValue, String lanPortValue,
+                                    String wanHostValue, String wanPortValue, String database,
+                                    String user, String password, String verifiedRoute) {
+        String lanHost = MeelanoServerEndpoint.cleanHost(lanHostValue);
+        String wanHost = MeelanoServerEndpoint.cleanHost(wanHostValue);
+        String lanPortText = MeelanoServerEndpoint.normalizeDigits(clean(lanPortValue));
+        String wanPortText = MeelanoServerEndpoint.normalizeDigits(clean(wanPortValue));
+        String cleanDb = clean(database);
+        String cleanUser = clean(user);
+        if (context == null || !validEndpointPair(lanHost, lanPortText, wanHost, wanPortText)
+                || !validDatabase(cleanDb) || cleanUser.isEmpty() || password == null || password.isEmpty()) return false;
+
+        int lanPort = lanHost.isEmpty() ? DEFAULT_PORT : parsePort(lanPortText);
+        int wanPort = wanHost.isEmpty() ? DEFAULT_PORT : parsePort(wanPortText);
+        String route = "wan".equals(verifiedRoute) && !wanHost.isEmpty() ? "wan"
+                : "lan".equals(verifiedRoute) && !lanHost.isEmpty() ? "lan"
+                : !lanHost.isEmpty() ? "lan" : "wan";
+        Context app = context.getApplicationContext();
+        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        final String encryptedPassword;
+        try { encryptedPassword = encryptPassword(password); }
+        catch (Exception ignored) { return false; }
+
+        SharedPreferences.Editor edit = p.edit()
+                .putString(KEY_LAN_HOST, lanHost)
+                .putString(KEY_LAN_PORT, lanHost.isEmpty() ? "" : String.valueOf(lanPort))
+                .putString(KEY_WAN_HOST, wanHost)
+                .putString(KEY_WAN_PORT, wanHost.isEmpty() ? "" : String.valueOf(wanPort))
+                .putString(KEY_DB, cleanDb)
+                .putString(KEY_USER, cleanUser)
+                .putString(KEY_PASSWORD, encryptedPassword)
+                .putString(KEY_LAST_ROUTE, route)
+                .remove("db_host_override")
+                .remove("db_port_override");
+        markStartupSetupComplete(edit);
+        try { return edit.commit(); }
+        catch (Exception ignored) { return false; }
+    }
+
+    /** An empty address is allowed; every supplied endpoint must be a valid host/port pair. */
+    static boolean validEndpointPair(String lanHostValue, String lanPortValue,
+                                     String wanHostValue, String wanPortValue) {
+        String lanHost = MeelanoServerEndpoint.cleanHost(lanHostValue);
+        String wanHost = MeelanoServerEndpoint.cleanHost(wanHostValue);
+        if (lanHost.isEmpty() && wanHost.isEmpty()) return false;
+        return (lanHost.isEmpty() || (validHost(lanHost) && validPortInput(lanPortValue)))
+                && (wanHost.isEmpty() || (validHost(wanHost) && validPortInput(wanPortValue)));
     }
 
     static void rememberSuccessfulRoute(Context context, String route) {
@@ -231,12 +386,6 @@ final class SqlConnectionConfig {
         } catch (Exception ignored) { }
     }
 
-    static String[] legacyArray(Context context) {
-        Profile p = selected(context);
-        return p == null ? new String[]{"", String.valueOf(DEFAULT_PORT), "", "", ""}
-                : new String[]{p.host, String.valueOf(p.port), p.database, p.user, p.password};
-    }
-
     static ConnectionResult listDatabases(String host, int port, String user, String password)
             throws Exception {
         if (!validHost(host) || !validPort(port) || user == null || user.trim().isEmpty()
@@ -246,14 +395,15 @@ final class SqlConnectionConfig {
         String url = jdbcUrl(host, port, "master", "MEELANO-Setup");
         Properties props = properties(user, password);
         List<String> databases = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
         try (java.sql.Connection c = java.sql.DriverManager.getConnection(url, props);
              java.sql.PreparedStatement ps = c.prepareStatement(
-                     "SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 ORDER BY name")) {
+                     "SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 AND HAS_DBACCESS(name) = 1 ORDER BY name")) {
             ps.setQueryTimeout(12);
             try (java.sql.ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String name = rs.getString(1);
-                    if (validDatabase(name)) databases.add(name.trim());
+                    if (validDatabase(name) && seen.add(name.trim().toLowerCase(Locale.ROOT))) databases.add(name.trim());
                 }
             }
         }
@@ -271,15 +421,26 @@ final class SqlConnectionConfig {
                 properties(profile.user, profile.password));
         try (java.sql.Statement st = connection.createStatement()) {
             st.setQueryTimeout(8);
-            st.execute("SELECT 1");
+            try (java.sql.ResultSet rs = st.executeQuery("SELECT DB_NAME()")) {
+                if (!rs.next()) throw new IllegalStateException("SQL Server نام پایگاه دادهٔ انتخاب‌شده را برنگرداند.");
+                String actual = rs.getString(1);
+                if (actual == null || !actual.trim().equals(profile.database))
+                    throw new IllegalStateException("SQL Server پایگاه دادهٔ انتخاب‌شده را باز نکرد.");
+            }
         } catch (Exception e) {
             try { connection.close(); } catch (Exception ignored) { }
             throw e;
         }
         // SQL Server 2008 R2 field servers cannot parse TRY_CONVERT/TRY_CAST; the wrapper
         // rewrites every statement of this connection into the guarded 2008 dialect.
-        return LegacySql.wrap(connection, LegacySql.probe(connection, host + ":" + profile.port),
-                LegacySql.probeTrim(connection, host + ":" + profile.port));
+        try {
+            String endpoint = host + ":" + profile.port;
+            return LegacySql.wrap(connection, LegacySql.probe(connection, endpoint),
+                    LegacySql.probeTrim(connection, endpoint));
+        } catch (Exception e) {
+            try { connection.close(); } catch (Exception ignored) { }
+            throw e;
+        }
     }
 
     private static String jdbcUrl(String host, int port, String database, String appName) {
@@ -299,7 +460,7 @@ final class SqlConnectionConfig {
 
     static void probe(String host, int port, int timeoutMs) throws Exception {
         try (Socket s = new Socket()) {
-            s.connect(new InetSocketAddress(host, port), Math.max(500, timeoutMs));
+            s.connect(new InetSocketAddress(MeelanoServerEndpoint.socketHost(host), port), Math.max(500, timeoutMs));
         } catch (Exception e) {
             if (port == DEFAULT_PORT) throw new Exception("پورت پیش‌فرض ۱۴۳۳ باز نیست؛ اگر مودم پورت جایگزین را به ۱۴۳۳ فوروارد کرده، آن پورت را وارد کنید.", e);
             throw new Exception("اتصال TCP به سرور و پورت انتخاب‌شده برقرار نشد؛ آدرس، پورت و فوروارد مودم را بررسی کنید.", e);
@@ -375,7 +536,7 @@ final class SqlConnectionConfig {
     }
 
     static boolean isPrivateAddress(String host) {
-        String value = clean(host);
+        String value = MeelanoServerEndpoint.socketHost(clean(host));
         if (value.isEmpty()) return false;
         if (!value.contains(".") && !value.contains(":")) return true; // local Windows/SQL host name
         try {
@@ -387,29 +548,34 @@ final class SqlConnectionConfig {
         }
     }
 
-    static boolean validHost(String host) {
-        String value = clean(host);
-        return !value.isEmpty() && value.length() <= 253 && !value.contains(";")
-                && !value.contains("/") && !value.contains("\\") && !value.contains(" ");
-    }
+    static boolean validHost(String host) { return MeelanoServerEndpoint.validHost(host); }
 
     static boolean validDatabase(String database) {
         if (database == null) return false;
         String value = database.trim();
         if (value.isEmpty() || value.length() > 128 || value.contains(";")
                 || value.contains("/") || value.contains("\\")) return false;
+        for (int i = 0; i < value.length(); i++) if (Character.isISOControl(value.charAt(i))) return false;
         return true;
     }
 
     static boolean validPort(int port) { return port >= 1 && port <= 65535; }
 
+    static boolean validPortInput(String raw) {
+        String normalized = MeelanoServerEndpoint.normalizeDigits(raw == null ? "" : raw.trim());
+        if (normalized.isEmpty()) return true; // blank is the standard SQL Server port, 1433
+        if (!normalized.matches("[0-9]+")) return false;
+        try { return validPort(Integer.parseInt(normalized)); }
+        catch (NumberFormatException ignored) { return false; }
+    }
+
     static int parsePort(String raw) {
+        String normalized = MeelanoServerEndpoint.normalizeDigits(raw == null ? "" : raw.trim());
+        if (normalized.isEmpty()) return DEFAULT_PORT;
         try {
-            String normalized = ir.meelano.android.MeelanoTaxDb.foldDigits(raw == null ? "" : raw.trim());
-            if (normalized.isEmpty()) return DEFAULT_PORT;
             int port = Integer.parseInt(normalized);
             return validPort(port) ? port : DEFAULT_PORT;
-        } catch (Exception ignored) {
+        } catch (NumberFormatException ignored) {
             return DEFAULT_PORT;
         }
     }
@@ -432,18 +598,56 @@ final class SqlConnectionConfig {
         }
     }
 
-    private static boolean writePassword(SharedPreferences prefs, String password) {
-        try {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey(true));
-            byte[] iv = cipher.getIV();
-            byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
-            String value = CIPHER_PREFIX + Base64.encodeToString(iv, Base64.NO_WRAP) + ":"
-                    + Base64.encodeToString(encrypted, Base64.NO_WRAP);
-            return prefs.edit().putString(KEY_PASSWORD, value).commit();
-        } catch (Exception ignored) {
-            return false;
+    private static String encryptPassword(String password) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(true));
+        byte[] iv = cipher.getIV();
+        byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
+        return CIPHER_PREFIX + Base64.encodeToString(iv, Base64.NO_WRAP) + ":"
+                + Base64.encodeToString(encrypted, Base64.NO_WRAP);
+    }
+
+    /** Safe, actionable setup text; driver messages and credential-bearing details are never surfaced. */
+    static String setupFailureMessage(Throwable error, int port) {
+        boolean network = false;
+        boolean authentication = false;
+        boolean database = false;
+        boolean storage = false;
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            String message = t.getMessage() == null ? "" : t.getMessage().toLowerCase(Locale.ROOT);
+            if (t instanceof java.net.UnknownHostException || t instanceof java.net.ConnectException
+                    || t instanceof java.net.SocketTimeoutException || t instanceof java.net.NoRouteToHostException
+                    || message.contains("connection refused") || message.contains("timed out")
+                    || message.contains("network is unreachable") || message.contains("tcp")) network = true;
+            if (message.contains("login failed") || message.contains("login failure")
+                    || message.contains("authentication") || message.contains("28000")
+                    || message.contains("password")) authentication = true;
+            if (message.contains("cannot open database") || message.contains("database access")
+                    || message.contains("4060") || message.contains("has_dbaccess")
+                    || message.contains("permission denied")
+                    || (message.contains("permission") && (message.contains("denied") || message.contains("not allowed")))
+                    || message.contains("view any database") || message.contains("دیتابیس انتخاب‌شده")
+                    || message.contains("پایگاه دادهٔ انتخاب‌شده")) database = true;
+            if (message.contains("keystore") || message.contains("storage")
+                    || message.contains("ذخیره")) storage = true;
+            if (t instanceof java.sql.SQLException) {
+                java.sql.SQLException sql = (java.sql.SQLException) t;
+                if ("28000".equals(sql.getSQLState())) authentication = true;
+                if (sql.getErrorCode() == 4060) database = true;
+            }
         }
+        if (storage) return "اتصال آزموده شد، اما رمزگذاری یا ذخیرهٔ امن تنظیمات انجام نشد. فضای دستگاه و Android Keystore را بررسی کنید.";
+        if (authentication) return "سرور پاسخ داد اما ورود SQL رد شد؛ نام کاربری، رمز پیش‌فرض برنامه یا مجوز حساب را بررسی کنید. رمز نمایش داده نمی‌شود.";
+        if (database) return "ورود SQL انجام شد، اما دیتابیس انتخاب‌شده قابل بازشدن نیست؛ دسترسی CONNECT و نام دیتابیس را بررسی کنید.";
+        if (network) {
+            if (port == DEFAULT_PORT) return "به سرور روی پورت ۱۴۳۳ دسترسی نیست؛ آدرس، فایروال و سرویس SQL Server را بررسی کنید. اگر مودم پورت دیگری را به ۱۴۳۳ فوروارد کرده، همان پورت خارجی را وارد کنید.";
+            return "به سرور روی پورت واردشده دسترسی نیست؛ آدرس، فایروال و فوروارد پورت خارجی به ۱۴۳۳ را بررسی کنید.";
+        }
+        String own = error == null ? "" : error.getMessage();
+        if (own != null && (own.contains("نام یا IP") || own.contains("پورت باید")
+                || own.contains("مشخصات اتصال") || own.contains("پایگاه دادهٔ انتخاب‌شده")
+                || own.contains("دیتابیس انتخاب‌شده"))) return own;
+        return "اتصال یا بررسی دسترسی SQL کامل نشد. آدرس، دسترسی کاربر و دیتابیس انتخاب‌شده را بررسی کنید؛ جزئیات حساس نمایش داده نمی‌شود.";
     }
 
     private static SecretKey secretKey(boolean create) throws Exception {

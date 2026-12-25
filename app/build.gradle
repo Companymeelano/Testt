@@ -28,8 +28,8 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk meelanoSdk
-        versionCode 205
-        versionName '7.0.5'
+        versionCode 206
+        versionName '7.0.6'
         resourceConfigurations += ['fa', 'en']
         vectorDrawables.useSupportLibrary = false
     }
@@ -70,7 +70,8 @@ android {
             resValue 'string', 'meelano_edition_key', 'visitor'
         }
         // The original licensed all-in-one app. Keep its established package ID so it updates
-        // MEELANO v6.x in place, keeps local data/license state, and retains the original gold-D icon.
+        // MEELANO v6.x in place and keeps local data/license state; the launcher now uses the
+        // emerald-and-gold distribution-box emblem.
         unified {
             dimension 'edition'
             applicationId 'ir.meelano.visitor'

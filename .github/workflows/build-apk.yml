@@ -14,12 +14,19 @@ on:
       - "tools/**"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
+    inputs:
+      run_sql_onboarding_emulator:
+        description: "Run the fresh-install SQL wizard / Later-path emulator smoke test instead of rebuilding the release APK"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.run_sql_onboarding_emulator }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -127,3 +134,47 @@ jobs:
           else
             echo "Verified APK already matches the current delivery files; nothing to commit."
           fi
+
+  sql-onboarding-emulator:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sql_onboarding_emulator }}
+    name: Verify first-run SQL wizard and Later recovery path
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Install Android SDK 36
+        run: |
+          SDKMAN="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMAN" --licenses > /dev/null || true
+          "$SDKMAN" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+
+      - name: Build the unified debug APK
+        run: gradle assembleUnifiedDebug --stacktrace --no-daemon
+
+      - name: Launch emulator and verify onboarding flow
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          disable-spellchecker: true
+          script: bash .github/scripts/check-sql-onboarding-emulator.sh

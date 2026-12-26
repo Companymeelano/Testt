@@ -230,8 +230,10 @@ final class MeelanoDiagnostics {
     }
 
     private static boolean isOptionalDiagnosticObject(String id) {
+        if (id == null) return false;
+        String normalizedId = id.toLowerCase(Locale.US);
         for (TableCheck check : tableChecks())
-            if (check.id().equals(id)) return check.optional;
+            if (check.id().equals(normalizedId)) return check.optional;
         return false;
     }
 

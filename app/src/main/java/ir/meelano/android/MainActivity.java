@@ -134,6 +134,8 @@ import javax.crypto.spec.GCMParameterSpec;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "meelano_android_direct_sql";
@@ -303,6 +305,8 @@ public class MainActivity extends Activity {
     private volatile boolean visitorInitialPreloadStarted = false;
     private volatile boolean visitorInitialPreloadDone = false;
     private volatile String visitorPreloadSummary = "";
+    /** Prevents an old preload from publishing results into a new or logged-out session's caches. */
+    private long visitorPreloadGeneration = 0L;
     private final Map<String, String> cartCustomerPickerCache = new HashMap<>();
     private String pendingChatAttachmentKind = "file";
     private String chatSearchQuery = "";
@@ -3172,7 +3176,11 @@ public class MainActivity extends Activity {
                         login.setEnabled(true);
                         login.setText("ورود");
                         setConnectionStatus("connected");
-                        showNotice(VISITOR_EDITION ? "اطلاعات اولیه آماده شد" : "اتصال موفق بود", false);
+                        String loginNotice = !VISITOR_EDITION ? "اتصال موفق بود"
+                                : (visitorPreloadSummary == null || visitorPreloadSummary.trim().isEmpty()
+                                ? "اطلاعات اولیه آماده شد"
+                                : "ورود انجام شد؛ دریافت برخی اطلاعات به صفحهٔ مربوطه منتقل شد");
+                        showNotice(loginNotice, false);
                         showApp("dashboard");
                         if (!VISITOR_EDITION) maybePromptQuickPinSetup();
                         else afterVisitorPasswordLogin(u, p);
@@ -7871,18 +7879,27 @@ public class MainActivity extends Activity {
         return page == null ? "بخش" : page;
     }
 
+    private synchronized long beginVisitorPreloadGeneration() { return ++visitorPreloadGeneration; }
+
+    private synchronized boolean isCurrentVisitorPreload(long generation) {
+        return visitorPreloadGeneration == generation;
+    }
+
     private void preloadVisitorInitialDataBlocking() {
         if (!VISITOR_EDITION || session == null) return;
         visitorInitialPreloadStarted = true;
         visitorInitialPreloadDone = false;
         visitorPreloadSummary = "";
-        CountDownLatch latch = new CountDownLatch(4);
-        preloadExecutor.execute(() -> {
-            preloadStep("products", "run", "");
+        final long generation = beginVisitorPreloadGeneration();
+        final CountDownLatch latch = new CountDownLatch(4);
+        final Future<?>[] tasks = new Future<?>[4];
+        tasks[0] = preloadExecutor.submit(() -> {
             try {
+                if (!isCurrentVisitorPreload(generation)) return;
+                preloadStep(generation, "products", "run", "");
                 String body = queryProducts("", "all");
-                preloadStep("products", "ok", formatNumber(jsonArrayLength(body)) + " کالا");
                 synchronized (MainActivity.this) {
+                    if (!isCurrentVisitorPreload(generation)) return;
                     showcaseCacheJson = body;
                     showcaseCacheQuery = "";
                     showcaseCacheFilter = "all";
@@ -7891,60 +7908,103 @@ public class MainActivity extends Activity {
                     productsCacheQuery = "";
                     productsCacheFilter = "all";
                 }
+                if (!isCurrentVisitorPreload(generation)) return;
                 markRefresh("showcase");
                 markRefresh("products");
-            } catch (Exception e) { appendVisitorPreloadIssue("کالا"); preloadStep("products", "fail", "دوباره تلاش می‌شود"); }
-            finally { latch.countDown(); }
+                preloadStep(generation, "products", "ok", formatNumber(jsonArrayLength(body)) + " کالا");
+            } catch (Exception e) {
+                appendVisitorPreloadIssue(generation, "کالا");
+                preloadStep(generation, "products", "fail", "دوباره تلاش می‌شود");
+            } finally { latch.countDown(); }
         });
-        preloadExecutor.execute(() -> {
-            preloadStep("customers", "run", "");
+        tasks[1] = preloadExecutor.submit(() -> {
             try {
+                if (!isCurrentVisitorPreload(generation)) return;
+                preloadStep(generation, "customers", "run", "");
                 String body = queryCustomers("", "all");
                 String tag = customerNameTagForAccount();
-                preloadStep("customers", "ok", formatNumber(jsonArrayLength(body)) + " مشتری" + (tag.isEmpty() ? "" : " (کد " + faDigits(tag) + ")"));
                 synchronized (MainActivity.this) {
+                    if (!isCurrentVisitorPreload(generation)) return;
                     customersCacheJson = body;
                     customersCacheQuery = "";
                     customersCacheFilter = "all";
                     customersCacheAllRows = true;
                     customersSortOrder = defaultCustomerSort("all");
                 }
+                if (!isCurrentVisitorPreload(generation)) return;
                 markRefresh("customers");
-            } catch (Exception e) { appendVisitorPreloadIssue("مشتری"); preloadStep("customers", "fail", "دوباره تلاش می‌شود"); }
-            finally { latch.countDown(); }
+                preloadStep(generation, "customers", "ok", formatNumber(jsonArrayLength(body)) + " مشتری" + (tag.isEmpty() ? "" : " (کد " + faDigits(tag) + ")"));
+            } catch (Exception e) {
+                appendVisitorPreloadIssue(generation, "مشتری");
+                preloadStep(generation, "customers", "fail", "دوباره تلاش می‌شود");
+            } finally { latch.countDown(); }
         });
-        preloadExecutor.execute(() -> {
-            preloadStep("dashboard", "run", "");
+        tasks[2] = preloadExecutor.submit(() -> {
             try {
+                if (!isCurrentVisitorPreload(generation)) return;
+                preloadStep(generation, "dashboard", "run", "");
                 String body = queryVisitorDashboardSql();
-                synchronized (MainActivity.this) { visitorDashboardCacheJson = body; }
+                synchronized (MainActivity.this) {
+                    if (!isCurrentVisitorPreload(generation)) return;
+                    visitorDashboardCacheJson = body;
+                }
+                if (!isCurrentVisitorPreload(generation)) return;
                 markRefresh("visitor_dashboard");
-                preloadStep("dashboard", "ok", "آماده");
-            } catch (Exception e) { appendVisitorPreloadIssue("خانه"); preloadStep("dashboard", "fail", "بعداً"); }
-            finally { latch.countDown(); }
+                preloadStep(generation, "dashboard", "ok", "آماده");
+            } catch (Exception e) {
+                appendVisitorPreloadIssue(generation, "خانه");
+                preloadStep(generation, "dashboard", "fail", "بعداً");
+            } finally { latch.countDown(); }
         });
-        preloadExecutor.execute(() -> {
-            preloadStep("reports", "run", "");
+        tasks[3] = preloadExecutor.submit(() -> {
             try {
+                if (!isCurrentVisitorPreload(generation)) return;
+                preloadStep(generation, "reports", "run", "");
                 String body = queryVisitorReportsSql();
-                synchronized (MainActivity.this) { reportsCacheJson = body; }
+                synchronized (MainActivity.this) {
+                    if (!isCurrentVisitorPreload(generation)) return;
+                    reportsCacheJson = body;
+                }
+                if (!isCurrentVisitorPreload(generation)) return;
                 markRefresh("visitor_reports");
-                preloadStep("reports", "ok", "آماده");
-            } catch (Exception e) { appendVisitorPreloadIssue("گزارش"); preloadStep("reports", "fail", "بعداً"); }
-            finally { latch.countDown(); }
+                preloadStep(generation, "reports", "ok", "آماده");
+            } catch (Exception e) {
+                appendVisitorPreloadIssue(generation, "گزارش");
+                preloadStep(generation, "reports", "fail", "بعداً");
+            } finally { latch.countDown(); }
         });
-        try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); appendVisitorPreloadIssue("توقف"); }
+
+        boolean completed = false;
+        boolean interrupted = false;
+        try {
+            completed = latch.await(VisitorPreloadProgress.WAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            interrupted = true;
+            Thread.currentThread().interrupt();
+            appendVisitorPreloadIssue(generation, "توقف");
+        }
+        if (!completed) {
+            for (Future<?> task : tasks) if (task != null && !task.isDone()) task.cancel(true);
+            final String detail = interrupted
+                    ? "دریافت متوقف شد؛ از صفحهٔ مربوطه دوباره تلاش کنید"
+                    : "مهلت دریافت تمام شد؛ از صفحهٔ مربوطه دوباره تلاش کنید";
+            runOnUiThread(() -> finishTimedOutVisitorPreloads(generation, detail));
+        }
         visitorInitialPreloadDone = true;
+    }
+
+    private void finishTimedOutVisitorPreloads(long generation, String detail) {
+        if (!isCurrentVisitorPreload(generation)) return;
+        for (VisitorPreloadProgress.Step step : VisitorPreloadProgress.markPendingAsTimedOut(preloadState)) {
+            appendVisitorPreloadIssue(generation, step.issueLabel);
+            applyLoginLoadingStep(step.key, "timeout", detail);
+        }
+        updateLoginLoadingPercent();
     }
 
     // ---------------------------------------------------------------------------------------
     // Loading screen after login: themed ring with percentage + one row per part being loaded.
     // ---------------------------------------------------------------------------------------
-    private static final String[][] PRELOAD_STEPS = {
-            {"products", "کالاها", "40"},
-            {"customers", "مشتریان", "35"},
-            {"dashboard", "خانه و فروش امروز", "15"},
-            {"reports", "گزارش‌ها و پیش‌فاکتورها", "10"}};
     private FrameLayout loginLoadingOverlay;
     private MeelanoLoadingView loginLoadingRing;
     private final Map<String, View[]> loginLoadingRows = new HashMap<>();
@@ -7956,38 +8016,35 @@ public class MainActivity extends Activity {
         try { return new JSONArray(body == null ? "[]" : body).length(); } catch (Exception e) { return 0; }
     }
 
-    /** Called from the preload threads; the screen is updated on the UI thread. */
+    /** Called from preload threads; the screen is updated on the UI thread. */
     private void preloadStep(String key, String state, String detail) {
+        runOnUiThread(() -> applyLoginLoadingStep(key, state, detail));
+    }
+
+    private void preloadStep(long generation, String key, String state, String detail) {
+        if (!isCurrentVisitorPreload(generation)) return;
         runOnUiThread(() -> {
-            preloadState.put(key, state);
-            if ("run".equals(state)) preloadStartedAt.put(key, SystemClock.uptimeMillis());
-            View[] row = loginLoadingRows.get(key);
-            if (row != null) {
-                TextView mark = (TextView) row[0], sub = (TextView) row[2];
-                if ("ok".equals(state)) { mark.setText("✓"); mark.setTextColor(onColorFor(SUCCESS)); mark.setBackground(roundedStroke(SUCCESS, 999, SUCCESS)); }
-                else if ("fail".equals(state)) { mark.setText("!"); mark.setTextColor(onColorFor(WARNING)); mark.setBackground(roundedStroke(WARNING, 999, WARNING)); }
-                else { mark.setText("…"); mark.setTextColor(tc(GOLD)); mark.setBackground(roundedStroke(alpha(GOLD, 26), 999, alpha(GOLD, 120))); }
-                sub.setText(detail == null || detail.isEmpty() ? ("run".equals(state) ? "در حال دریافت…" : "") : detail);
-                row[1].setAlpha("ok".equals(state) || "run".equals(state) ? 1f : .85f);
-            }
-            updateLoginLoadingPercent();
+            if (isCurrentVisitorPreload(generation)) applyLoginLoadingStep(key, state, detail);
         });
     }
 
-    private float loginLoadingPercent() {
-        float done = 0f;
-        long now = SystemClock.uptimeMillis();
-        for (String[] st : PRELOAD_STEPS) {
-            float w = Float.parseFloat(st[2]);
-            String state = preloadState.get(st[0]);
-            if ("ok".equals(state) || "fail".equals(state)) done += w;
-            else if ("run".equals(state)) {
-                Long t0 = preloadStartedAt.get(st[0]);
-                float part = t0 == null ? 0f : Math.min(0.88f, (now - t0) / 9000f);
-                done += w * part;
-            }
+    private void applyLoginLoadingStep(String key, String state, String detail) {
+        preloadState.put(key, state);
+        if ("run".equals(state)) preloadStartedAt.put(key, SystemClock.uptimeMillis());
+        View[] row = loginLoadingRows.get(key);
+        if (row != null) {
+            TextView mark = (TextView) row[0], sub = (TextView) row[2];
+            if ("ok".equals(state)) { mark.setText("✓"); mark.setTextColor(onColorFor(SUCCESS)); mark.setBackground(roundedStroke(SUCCESS, 999, SUCCESS)); }
+            else if ("fail".equals(state) || "timeout".equals(state)) { mark.setText("!"); mark.setTextColor(onColorFor(WARNING)); mark.setBackground(roundedStroke(WARNING, 999, WARNING)); }
+            else { mark.setText("…"); mark.setTextColor(tc(GOLD)); mark.setBackground(roundedStroke(alpha(GOLD, 26), 999, alpha(GOLD, 120))); }
+            sub.setText(detail == null || detail.isEmpty() ? ("run".equals(state) ? "در حال دریافت…" : "") : detail);
+            row[1].setAlpha("ok".equals(state) || "run".equals(state) ? 1f : .85f);
         }
-        return Math.min(100f, done);
+        updateLoginLoadingPercent();
+    }
+
+    private float loginLoadingPercent() {
+        return VisitorPreloadProgress.calculate(preloadState, preloadStartedAt, SystemClock.uptimeMillis());
     }
 
     private void updateLoginLoadingPercent() {
@@ -8027,21 +8084,21 @@ public class MainActivity extends Activity {
         LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(14), dp(10), dp(14), dp(10));
         list.setBackground(roundedStroke(alpha(SURFACE, isLightTheme() ? 235 : 215), 22, alpha(GOLD, 70)));
-        for (String[] st : PRELOAD_STEPS) {
+        for (VisitorPreloadProgress.Step st : VisitorPreloadProgress.steps()) {
             LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(7), 0, dp(7));
             TextView mark = text("·", 13f, tc(GOLD), Typeface.BOLD); mark.setGravity(Gravity.CENTER);
             mark.setBackground(roundedStroke(alpha(GOLD, 14), 999, alpha(GOLD, 60)));
             row.addView(mark, new LinearLayout.LayoutParams(dp(30), dp(30)));
             LinearLayout copy = new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.setPadding(dp(10), 0, 0, 0);
-            copy.addView(text(st[1], 12.5f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+            copy.addView(text(st.label, 12.5f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
             TextView detail = text("در صف", 10f, MUTED, Typeface.BOLD);
             detail.setTextDirection(View.TEXT_DIRECTION_RTL); // «۱٬۲۴۰ کالا» starts with digits; keep it right-to-left
             copy.addView(detail, new LinearLayout.LayoutParams(-1, -2));
             row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
             row.setAlpha(.7f);
             list.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            loginLoadingRows.put(st[0], new View[]{mark, row, detail});
+            loginLoadingRows.put(st.key, new View[]{mark, row, detail});
         }
         col.addView(list, new LinearLayout.LayoutParams(-1, -2));
         TextView credit = text(editionTitle() + " • " + developerCreditName(), 9.5f, alpha(MUTED, 200), Typeface.BOLD); credit.setGravity(Gravity.CENTER);
@@ -8060,7 +8117,9 @@ public class MainActivity extends Activity {
     /** Shows 100٪ for a moment, then runs {@code then} and fades the loading screen out. */
     private void finishLoginLoadingOverlay(Runnable then) {
         if (loginLoadingOverlay == null) { if (then != null) then.run(); return; }
-        for (String[] st : PRELOAD_STEPS) if (!"ok".equals(preloadState.get(st[0])) && !"fail".equals(preloadState.get(st[0]))) preloadState.put(st[0], "ok");
+        for (VisitorPreloadProgress.Step st : VisitorPreloadProgress.steps()) {
+            if (!VisitorPreloadProgress.isTerminal(preloadState.get(st.key))) preloadState.put(st.key, "ok");
+        }
         if (loginLoadingRing != null) { loginLoadingRing.setProgress(100f); loginLoadingRing.setCaption("آماده شد"); }
         final View overlay = loginLoadingOverlay;
         loadingTicker.postDelayed(() -> {
@@ -8080,13 +8139,15 @@ public class MainActivity extends Activity {
         loginLoadingRows.clear();
     }
 
-    private synchronized void appendVisitorPreloadIssue(String section) {
+    private synchronized void appendVisitorPreloadIssue(long generation, String section) {
+        if (!isCurrentVisitorPreload(generation)) return;
         String s = section == null ? "بخش" : section;
         if (visitorPreloadSummary == null || visitorPreloadSummary.trim().isEmpty()) visitorPreloadSummary = s;
         else if (!visitorPreloadSummary.contains(s)) visitorPreloadSummary += "، " + s;
     }
 
-    private void clearUserScopedCaches() {
+    private synchronized void clearUserScopedCaches() {
+        visitorPreloadGeneration++;
         dashboardCacheJson = ""; reportsCacheJson = ""; customersCacheJson = ""; productsCacheJson = ""; showcaseCacheJson = ""; visitorDashboardCacheJson = "";
         visitorInitialPreloadStarted = false; visitorInitialPreloadDone = false; visitorPreloadSummary = "";
         customersCacheQuery = ""; customersCacheFilter = "all"; customersCacheAllRows = false; customersSortOrder = "smart";
@@ -20643,6 +20704,9 @@ public class MainActivity extends Activity {
 
     private String executeRowsJson(Connection c, String sql, List<Object> params) throws Exception {
         try (PreparedStatement ps = c.prepareStatement(sql)) {
+            // queryProducts is the visitor's largest preload query; do not let a slow/dead SQL statement
+            // occupy the login preload worker indefinitely (including the stock-query fallback).
+            ps.setQueryTimeout(20);
             setParams(ps, params);
             try (ResultSet r = ps.executeQuery()) { return rowsToJson(r).toString(); }
         }

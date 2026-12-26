@@ -12541,12 +12541,12 @@ public class MainActivity extends Activity {
                         if (SystemClock.elapsedRealtime() - schemaChecksStarted > 45_000L) {
                             for (int rest = i; rest < tableChecks.size(); rest++) {
                                 MeelanoDiagnostics.TableCheck deferred = tableChecks.get(rest);
-                                recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(deferred.id(), deferred.section(), deferred.title(), "بودجهٔ زمانیِ بررسی ساختار تمام شد؛ آزمون‌های بعدی اجرا نشدند."));
+                                recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(deferred.id(), deferred.section, deferred.title(), "بودجهٔ زمانیِ بررسی ساختار تمام شد؛ آزمون‌های بعدی اجرا نشدند."));
                             }
                             break;
                         }
                         final MeelanoDiagnostics.TableCheck tableCheck = check;
-                        runDiagnostic(results, generation, tableCheck.id(), tableCheck.section(), tableCheck.title(), tableCheck.optional, () -> {
+                        runDiagnostic(results, generation, tableCheck.id(), tableCheck.section, tableCheck.title(), tableCheck.optional, () -> {
                             try (Statement statement = tableSession.createStatement()) {
                                 statement.setQueryTimeout(2);
                                 try (ResultSet ignored = statement.executeQuery(tableCheck.statement())) { }
@@ -12556,7 +12556,7 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     for (MeelanoDiagnostics.TableCheck check : tableChecks) {
-                        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(check.id(), check.section(), check.title(), "به‌دلیل در دسترس نبودن نشست SQL اجرا نشد."));
+                        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(check.id(), check.section, check.title(), "به‌دلیل در دسترس نبودن نشست SQL اجرا نشد."));
                     }
                 }
                 if (connection != null) try { connection.close(); } catch (Exception ignored) { }
@@ -12638,7 +12638,7 @@ public class MainActivity extends Activity {
         recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("sql.login", "پایگاه داده", "ورود و ایجاد نشست SQL", reason));
         recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("sql.roundtrip", "پایگاه داده", "اجرای رفت‌وبرگشت SQL (SELECT 1)", reason));
         for (MeelanoDiagnostics.TableCheck check : MeelanoDiagnostics.tableChecks())
-            recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(check.id(), check.section(), check.title(), reason));
+            recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(check.id(), check.section, check.title(), reason));
     }
 
     private void addExternalProbeSkippedResults(List<MeelanoDiagnostics.Result> results, int generation, String reason) {

@@ -1,0 +1,116 @@
+name: Manager analytics SQL Server regression
+
+on:
+  push:
+    branches: ["arena/3a131779-testt"]
+    paths:
+      - "Atiran2-1405-7-14-15-21-49.zip"
+      - "app/src/main/java/ir/meelano/android/ManagerAnalytics.java"
+      - "app/src/main/java/ir/meelano/android/LegacySql.java"
+      - "app/src/test/java/ir/meelano/android/ManagerAnalyticsSql*.java"
+      - ".github/workflows/manager-analytics-sql-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager-analytics-sql:
+    name: Execute affected report queries on disposable Atiran sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Install Android SDK platform and build tools
+        run: |
+          set -euo pipefail
+          SDKMAN="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMAN" --licenses > /dev/null || true
+          "$SDKMAN" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+
+      - name: Start isolated SQL Server 2022
+        shell: bash
+        run: |
+          set -euo pipefail
+          password="Atiran$(openssl rand -hex 24)!9a"
+          echo "::add-mask::$password"
+          echo "ATIRAN_SQL_PASSWORD=$password" >> "$GITHUB_ENV"
+          docker run -d --name atiran-analytics-test -p 1433:1433 \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_PID=Developer \
+            -e MSSQL_SA_PASSWORD="$password" \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+      - name: Extract sample backup and restore disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("Atiran2-1405-7-14-15-21-49.zip")
+          target = Path(os.environ["RUNNER_TEMP"]) / "AtiranSample.bak"
+          with ZipFile(archive) as zf:
+              matches = [name for name in zf.namelist() if name.lower().endswith(".bak")]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected one .bak in archive, found {len(matches)}")
+              with zf.open(matches[0]) as source, target.open("wb") as dest:
+                  while block := source.read(1024 * 1024):
+                      dest.write(block)
+          print(f"Extracted the sample backup ({target.stat().st_size} bytes); query results are not emitted.")
+          PY
+          docker exec atiran-analytics-test mkdir -p /var/opt/mssql/backup
+          docker cp "$RUNNER_TEMP/AtiranSample.bak" atiran-analytics-test:/var/opt/mssql/backup/AtiranSample.bak
+          python3 - <<'PY'
+          import os
+          import sys
+          import time
+          from pathlib import Path
+
+          sys.path.insert(0, str(Path.cwd() / "tools"))
+          import probe_atiran_backup as probe
+
+          container = "atiran-analytics-test"
+          password = os.environ["ATIRAN_SQL_PASSWORD"]
+          sqlcmd = probe.sqlcmd_path(container)
+          for attempt in range(90):
+              try:
+                  probe.sql(container, password, sqlcmd, "SELECT 1;")
+                  break
+              except Exception:
+                  if attempt == 89:
+                      raise
+                  time.sleep(2)
+          probe.restore_sample(container, password, sqlcmd,
+                               "/var/opt/mssql/backup/AtiranSample.bak", "AtiranSample")
+          PY
+
+      - name: Execute report SQL regression tests (modern and legacy rewrite)
+        env:
+          MEELANO_SQL_TEST_URL: "jdbc:jtds:sqlserver://127.0.0.1:1433/AtiranSample;loginTimeout=15;socketTimeout=240"
+          MEELANO_SQL_TEST_USER: sa
+        shell: bash
+        run: |
+          set -euo pipefail
+          MEELANO_SQL_TEST_PASSWORD="$ATIRAN_SQL_PASSWORD" gradle testUnifiedDebugUnitTest \
+            --tests ir.meelano.android.ManagerAnalyticsSqlIntegrationTest \
+            --no-daemon --stacktrace
+
+      - name: Remove disposable SQL Server
+        if: always()
+        shell: bash
+        run: docker rm -f atiran-analytics-test >/dev/null 2>&1 || true

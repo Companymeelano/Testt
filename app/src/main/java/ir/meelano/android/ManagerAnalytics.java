@@ -133,7 +133,7 @@ final class ManagerAnalytics {
         String status = resolveFlexible(cols, "status", "Status", "satus", "Satus", "state", "State");
         if (status != null) {
             String n = "UPPER(LTRIM(RTRIM(TRY_CONVERT(nvarchar(50)," + prefix + "[" + status + "]))))";
-            parts.add("(" + n + " IS NULL OR " + n + "=N'' OR " + n + " NOT IN (N'DELETED',N'DELETE',N'CANCEL',N'CANCELLED',N'VOID')");
+            parts.add("(" + n + " IS NULL OR " + n + "=N'' OR " + n + " NOT IN (N'DELETED',N'DELETE',N'CANCEL',N'CANCELLED',N'VOID'))");
         }
         return parts.isEmpty() ? "" : "(" + join(parts, " AND ") + ")";
     }

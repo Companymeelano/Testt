@@ -17,18 +17,31 @@ final class MeelanoDiagnostics {
 
     static final class TableCheck {
         final String section;
+        final String schema;
         final String table;
         final boolean optional;
 
         TableCheck(String section, String table, boolean optional) {
+            this(section, "dbo", table, optional);
+        }
+
+        TableCheck(String section, String schema, String table, boolean optional) {
             this.section = section;
+            this.schema = schema;
             this.table = table;
             this.optional = optional;
         }
 
-        String id() { return "sql.object." + table.toLowerCase(Locale.US); }
-        String title() { return "dbo." + table; }
-        String statement() { return "SELECT TOP (0) * FROM dbo.[" + table + "]"; }
+        String id() { return "sql.object." + schema.toLowerCase(Locale.US) + "." + table.toLowerCase(Locale.US); }
+        String title() { return schema + "." + table; }
+        String statement() { return "SELECT TOP (0) * FROM [" + schema + "].[" + table + "]"; }
+    }
+
+    enum MissingObjectKind {
+        APPLICATION_OWNED_LAZY,
+        LEGACY_OR_OPTIONAL_ATIRAN,
+        ATIRAN_SCHEMA_REQUIRED,
+        DATABASE_ADMIN_REVIEW
     }
 
     static final class Result {
@@ -56,7 +69,9 @@ final class MeelanoDiagnostics {
         add(checks, "مشتریان و مسیر دسترسی", false, "CUSTOMERS");
         add(checks, "مشتریان و مسیر دسترسی", true, "visitors", "vw_customer");
         add(checks, "کالا و موجودی", false, "inventory");
-        add(checks, "کالا و موجودی", true, "kagroup", "anbars", "inventory_anbars", "ka_act", "ka_image", "Variety", "UNITS");
+        add(checks, "کالا و موجودی", true, "kagroup", "anbars", "inventory_anbars", "ka_act", "ka_image", "Variety", "UNITS", "Inventory_Anbars_Variety");
+        addSchema(checks, "تولید و فرمول‌ها", "produce", true,
+                "Production", "ProductionCost", "Formulation", "FormulationItems", "FormulationCost", "IndirectCost");
         add(checks, "چک و وصول", true, "getchk", "putchk", "CheckTypes");
         add(checks, "خرید", true, "buyfact", "subbuyfact");
         add(checks, "ویزیت و هدف‌گذاری", true, "Visit", "masir", "Quarter", "vis_goals", "MasirGoals");
@@ -82,6 +97,11 @@ final class MeelanoDiagnostics {
         for (String table : tables) into.add(new TableCheck(section, table, optional));
     }
 
+    private static void addSchema(List<TableCheck> into, String section, String schema,
+                                  boolean optional, String... tables) {
+        for (String table : tables) into.add(new TableCheck(section, schema, table, optional));
+    }
+
     static Result passed(String id, String section, String title, long elapsedMs, String detail) {
         return new Result(id, section, title, PASS, elapsedMs, detail);
     }
@@ -93,6 +113,21 @@ final class MeelanoDiagnostics {
     static Result failed(String id, String section, String title, String status,
                          long elapsedMs, Throwable error) {
         return new Result(id, section, title, status, elapsedMs, safeFailure(error));
+    }
+
+    static Result vpnRoutePolicy(boolean vpnDetected, boolean directRouteSelected, boolean sqlPathVerified) {
+        if (!vpnDetected) return passed("network.sql.route-policy", "شبکه و سرور SQL", "سیاست مسیر VPN", 0L,
+                "VPN فعال تشخیص داده نشد؛ مسیر پیش‌فرض دستگاه استفاده می‌شود.");
+        if (sqlPathVerified) {
+            return passed("network.sql.route-policy", "شبکه و سرور SQL", "سیاست مسیر VPN", 0L,
+                    directRouteSelected
+                            ? "VPN فعال بود؛ مسیر مستقیم انتخاب شد و دسترسی SQL تأیید شد."
+                            : "VPN فعال است و مسیر مستقیم انتخاب نشد؛ بااین‌حال مسیر فعلی SQL با TCP یا نشست SQL تأیید شد.");
+        }
+        return new Result("network.sql.route-policy", "شبکه و سرور SQL", "سیاست مسیر VPN", WARN, 0L,
+                directRouteSelected
+                        ? "VPN فعال است؛ مسیر مستقیم انتخاب شد، اما دسترسی SQL هنوز تأیید نشده است."
+                        : "VPN فعال است و مسیر مستقیم قابل انتخاب نبود؛ دسترسی SQL از مسیر فعلی تأیید نشد.");
     }
 
     /** Never copies exception text into a result; only type/state/code and a few allowlisted categories are emitted. */
@@ -134,7 +169,7 @@ final class MeelanoDiagnostics {
             int code = sql.getErrorCode();
             if (code == 4060) return "دیتابیس انتخاب‌شده یا مجوز اتصال به دیتابیس";
             if (code == 18456) return "احراز هویت SQL";
-            if (code == 208) return "جدول/نما پیدا نشد";
+            if (code == 208) return "شیء در schema مورد انتظار پیدا نشد؛ نام، schema یا دیتابیس را بررسی کنید";
             if (code == 229) return "مجوز خواندن SQL";
             if (state != null) {
                 if (state.startsWith("08")) return "ارتباط درایور و سرور SQL";
@@ -170,6 +205,124 @@ final class MeelanoDiagnostics {
         return "";
     }
 
+    static boolean isMissingSqlObject(Throwable error) {
+        SQLException sql = findSqlException(error);
+        if (sql == null) return false;
+        String state = sql.getSQLState();
+        return sql.getErrorCode() == 208 || "42S02".equalsIgnoreCase(state) || "S0002".equalsIgnoreCase(state);
+    }
+
+    static boolean isSqlObjectPermissionError(Throwable error) {
+        SQLException sql = findSqlException(error);
+        return sql != null && sql.getErrorCode() == 229;
+    }
+
+    static MissingObjectKind missingObjectKind(String id) {
+        String[] objectParts = objectParts(id);
+        if (objectParts == null) return MissingObjectKind.DATABASE_ADMIN_REVIEW;
+        String schema = objectParts[0], table = objectParts[1];
+        if ("dbo".equals(schema) && isApplicationManagedTable(table)) return MissingObjectKind.APPLICATION_OWNED_LAZY;
+        if ("produce".equals(schema) || ("dbo".equals(schema)
+                && oneOf(table, "quarter", "variety", "masir", "regions", "citys", "sys_users")))
+            return MissingObjectKind.ATIRAN_SCHEMA_REQUIRED;
+        if (isOptionalDiagnosticObject(id)) return MissingObjectKind.LEGACY_OR_OPTIONAL_ATIRAN;
+        return MissingObjectKind.DATABASE_ADMIN_REVIEW;
+    }
+
+    private static boolean isOptionalDiagnosticObject(String id) {
+        for (TableCheck check : tableChecks())
+            if (check.id().equals(id)) return check.optional;
+        return false;
+    }
+
+    private static boolean isApplicationManagedTable(String table) {
+        return table.startsWith("meelano_hr_")
+                || oneOf(table, "meelano_access_roles", "meelano_access_users", "meelano_customer_requests",
+                "meelano_visit_results", "meelano_day_reports", "meelano_delivery", "meelano_delivery_item",
+                "meelano_delivery_log", "meelano_staff_user", "meelano_chat_members", "meelano_chat_messages",
+                "meelano_chat_settings", "meelano_attendance", "meelano_leave_requests", "meelano_prefactors",
+                "meelano_prefactor_items", "meelano_prefactors_ready_for_invoice");
+    }
+
+    private static String[] objectParts(String id) {
+        if (id == null || !id.startsWith("sql.object.")) return null;
+        String object = id.substring("sql.object.".length()).toLowerCase(Locale.US);
+        int separator = object.lastIndexOf('.');
+        if (separator > 0) return new String[]{object.substring(0, separator), object.substring(separator + 1)};
+        return new String[]{"dbo", object};
+    }
+
+    private static boolean oneOf(String value, String... choices) {
+        for (String choice : choices) if (choice.equals(value)) return true;
+        return false;
+    }
+
+    static String missingObjectCategoryLabel(String id) {
+        switch (missingObjectKind(id)) {
+            case APPLICATION_OWNED_LAZY:
+                return "جدول/نمای اختصاصی MEELANO با آماده‌سازی تنبل در ماژول برنامه";
+            case LEGACY_OR_OPTIONAL_ATIRAN:
+                return "شیء اختیاری یا وابسته به ماژول/نسخهٔ آتیران";
+            case ATIRAN_SCHEMA_REQUIRED:
+                return "وابستگی schema آتیران؛ نیازمند بررسی مدیر پایگاه داده";
+            default:
+                return "نام، schema یا مجوز نیازمند بررسی مدیر پایگاه داده";
+        }
+    }
+
+    /** Actionable, non-sensitive guidance for a missing object; never includes configured server data. */
+    static String objectMissingGuidance(String id) {
+        String[] objectParts = objectParts(id);
+        if (objectParts == null) return "";
+        String schema = objectParts[0], table = objectParts[1];
+        if ("dbo".equals(schema) && isApplicationManagedTable(table)) {
+            if (table.startsWith("meelano_hr_") || "meelano_attendance".equals(table) || "meelano_leave_requests".equals(table))
+                return "با ورود به بخش منابع انسانی/حضور آماده می‌شود؛ عیب‌یابی فقط‌خواندنی عمداً DDL یا دادهٔ اولیه اجرا نمی‌کند.";
+            if ("meelano_access_roles".equals(table) || "meelano_access_users".equals(table))
+                return "هنگام استفاده از صفحهٔ مدیریت دسترسی آماده می‌شود؛ عیب‌یابی آن را ایجاد نمی‌کند.";
+            if ("meelano_customer_requests".equals(table))
+                return "هنگام استفاده از گردش درخواست مشتری آماده می‌شود؛ عیب‌یابی آن را ایجاد نمی‌کند.";
+            if ("meelano_visit_results".equals(table) || "meelano_day_reports".equals(table)
+                    || "meelano_prefactors".equals(table) || "meelano_prefactor_items".equals(table)
+                    || "meelano_prefactors_ready_for_invoice".equals(table))
+                return "هنگام استفاده از گردش پیش‌فاکتور/ویزیت آماده می‌شود؛ عیب‌یابی آن را ایجاد نمی‌کند.";
+            if (table.startsWith("meelano_chat_") || "meelano_delivery".equals(table)
+                    || "meelano_delivery_item".equals(table) || "meelano_delivery_log".equals(table)
+                    || "meelano_staff_user".equals(table))
+                return "هنگام استفاده از ماژول گفتگو/تحویل آماده می‌شود؛ عیب‌یابی آن را ایجاد نمی‌کند.";
+            return "ماژول MEELANO این ساختار را هنگام استفاده ایجاد می‌کند؛ عیب‌یابی آن را ایجاد نمی‌کند.";
+        }
+        if ("produce".equals(schema))
+            return "ساختار تولید آتیران است، نه جدول قابل‌ساخت خودکار MEELANO؛ اگر تولید فعال است، نصب schema رسمی و مجوزها را با مدیر پایگاه داده بررسی کنید.";
+        if ("quarter".equals(table))
+            return "برای نگاشت مسیرها و محدودهٔ مشتری استفاده می‌شود؛ schema/نام واقعی این شیء را با مدیر پایگاه دادهٔ آتیران تطبیق دهید.";
+        if ("variety".equals(table))
+            return "برای تنوع کالا و ثبت امن موجودی/تولید لازم است؛ بدون schema رسمی آتیران، ماژول تولید باید بسته بماند و جدول مشابه حدسی ساخته نشود.";
+        if (oneOf(table, "masir", "regions", "citys"))
+            return "برای سلسله‌مراتب مسیر مشتری استفاده می‌شود؛ نام و schema رسمی آتیران و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
+        if ("sys_users".equals(table))
+            return "برای اعتبارسنجی کاربر مدیر آتیران لازم است؛ وجود شیء و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
+        if ("checktypes".equals(table))
+            return "برای نام‌گذاری نوع چک استفاده می‌شود؛ در نبود آن برنامه می‌تواند کد خام را نشان دهد؛ نصب/مجوز را فقط اگر گردش چک لازم است بررسی کنید.";
+        if ("inventory_anbars_variety".equals(table))
+            return "برای نمایش موجودی معمولی دفتر کا_act مسیر پشتیبان دارد؛ اما پیش‌پرواز ثبت تولید این شیء را لازم می‌داند. اگر تولید فعال است، مدیر پایگاه داده schema رسمی آتیران را بررسی کند.";
+        if ("sys_vis".equals(table))
+            return "نگاشت اختیاری هویت ویزیتور آتیران است؛ اگر تطبیق ویزیتور لازم است، ساختار واقعی و مجوز SELECT را بررسی کنید.";
+        if ("getchk".equals(table) || "putchk".equals(table))
+            return "جدول عملیات چک است؛ اگر این گردش لازم است، نصب ماژول چک و مجوزها را با مدیر پایگاه داده بررسی کنید.";
+        if ("visit".equals(table) || "sys_mandeh_customer".equals(table))
+            return "برای یک پنل اختیاری گزارش استفاده می‌شود؛ نبودنش مانع اتصال یا ورود SQL نیست؛ در صورت نیاز، نسخه و مجوز SELECT را بررسی کنید.";
+        if ("sailfact_pish".equals(table) || "subsailfact_pish".equals(table))
+            return "جداول توسعه‌ای پیش‌فاکتور آتیران‌اند؛ اگر این گردش فعال است، نسخه/نصب آتیران و مجوزها را با مدیر پایگاه داده بررسی کنید.";
+        if ("vw_customer".equals(table) || "vw_forush_darbazezamani".equals(table))
+            return "نمای گزارش اختیاری/وابسته به نسخه است؛ اگر گزارش مربوط لازم است، نام view و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
+        if ("salefacttasvieh".equals(table))
+            return "شیء تسویهٔ فروش وابسته به نصب/نسخهٔ آتیران است؛ اگر گزارش تسویه لازم است، نام واقعی شیء و مجوز SELECT را بررسی کنید.";
+        if (missingObjectKind(id) == MissingObjectKind.LEGACY_OR_OPTIONAL_ATIRAN)
+            return "این وابستگی اختیاری/گزارشی آتیران است؛ اگر ماژول مرتبط لازم است، نام/schema و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
+        return "این شیء در schema مورد انتظار پیدا نشد؛ نام، schema، دیتابیس و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
+    }
+
     static String report(String generatedAt, String appVersion, int androidApi,
                          String edition, List<Result> results) {
         List<Result> safeResults = results == null ? Collections.<Result>emptyList() : results;
@@ -188,7 +341,7 @@ final class MeelanoDiagnostics {
                 .append("جمع‌بندی: موفق=").append(pass).append("، ناموفق=").append(fail)
                 .append("، هشدار=").append(warn).append("، اجرا‌نشده=").append(skip).append("\n\n")
                 .append("حریم خصوصی و دامنه: این گزارش شامل نام میزبان/IP، نام دیتابیس، نام کاربر، رمز، توکن، شناسه‌های مالیاتی، متن خام خطا یا ردیف‌های داده نیست. بررسی‌های SQL فقط SELECT 1 و SELECT TOP (0) هستند و ردیف کسب‌وکار را نمی‌خوانند. آزمون شبکه فقط اتصال TCP است؛ هیچ فرمان دوربین/دزدگیر یا درخواست HTTP احراز هویت‌شده به سرویس‌های بیرونی اجرا نمی‌شود.\n")
-                .append("یادداشت: بررسی شیء/مجوز، سلامت اتصال و مسیر شبکه است؛ منطق محاسبات هر صفحه یا اعتبار محتوای داده را اثبات نمی‌کند.\n\n")
+                .append("یادداشت: ساختارهای اختصاصی بعضی بخش‌های MEELANO هنگام استفاده از همان بخش آماده می‌شوند؛ این عیب‌یابی فقط‌خواندنی است و جدول یا دادهٔ اولیه ایجاد نمی‌کند. بررسی‌ها سلامت اتصال/شیء را می‌سنجند، نه منطق محاسبات یا صحت محتوای صفحات را.\n\n")
                 .append("نتایج تفکیک‌شده:\n");
         for (Result result : safeResults) {
             if (result == null) continue;

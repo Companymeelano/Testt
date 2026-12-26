@@ -347,6 +347,7 @@ public class MainActivity extends Activity {
     private EditText cartPaymentRefInput;
     private volatile boolean lastSqlVpnDetected = false;
     private volatile boolean lastSqlVpnBypassed = false;
+    private volatile Network sqlVpnBypassNetwork;
     private volatile String lastSqlNetworkNote = "";
     private final Map<String, String> customerLedgerCache = new HashMap<>();
     // Bounded by bytes (1/8 of the heap) instead of an unbounded HashMap.
@@ -5022,18 +5023,51 @@ public class MainActivity extends Activity {
         return validatedConnection(DriverManager.getConnection(url, props));
     }
 
-    private void bindSqlNetworkForVpnIfNeeded() {
-        lastSqlVpnDetected = false;
-        lastSqlVpnBypassed = false;
-        lastSqlNetworkNote = "";
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+    private synchronized void bindSqlNetworkForVpnIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            lastSqlVpnDetected = false;
+            lastSqlVpnBypassed = false;
+            sqlVpnBypassNetwork = null;
+            lastSqlNetworkNote = "";
+            return;
+        }
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             if (cm == null) return;
+            Network processBound = cm.getBoundNetworkForProcess();
+            Network rememberedDirect = sqlVpnBypassNetwork;
+            if (rememberedDirect != null && rememberedDirect.equals(processBound)) {
+                // getActiveNetwork() can now report the direct network we bound instead of the
+                // default VPN. Preserve our route on repeat openConnection() calls; otherwise the
+                // second call would unbind the direct route and send SQL back through the VPN.
+                boolean vpnStillAvailable = false;
+                for (Network network : cm.getAllNetworks()) {
+                    NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                    if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                        vpnStillAvailable = true;
+                        break;
+                    }
+                }
+                lastSqlVpnDetected = vpnStillAvailable;
+                lastSqlVpnBypassed = vpnStillAvailable;
+                lastSqlNetworkNote = vpnStillAvailable
+                        ? "VPN فعال است؛ مسیر مستقیم انتخاب‌شده برای اتصال SQL حفظ شد."
+                        : "مسیر مستقیم اتصال SQL حفظ شد؛ VPN فعال نیست.";
+                return;
+            }
+
+            sqlVpnBypassNetwork = null;
+            lastSqlVpnDetected = false;
+            lastSqlVpnBypassed = false;
+            lastSqlNetworkNote = "";
             Network active = cm.getActiveNetwork();
             NetworkCapabilities activeCaps = active == null ? null : cm.getNetworkCapabilities(active);
             lastSqlVpnDetected = activeCaps != null && activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
-            if (!lastSqlVpnDetected) { cm.bindProcessToNetwork(null); lastSqlNetworkNote = "مسیر شبکه عادی"; return; }
+            if (!lastSqlVpnDetected) {
+                cm.bindProcessToNetwork(null);
+                lastSqlNetworkNote = "مسیر شبکه عادی";
+                return;
+            }
             Network best = null;
             for (Network n : cm.getAllNetworks()) {
                 NetworkCapabilities caps = cm.getNetworkCapabilities(n);
@@ -5045,6 +5079,7 @@ public class MainActivity extends Activity {
                 if (internet && !vpn && (wifi || cell || best == null)) { best = n; if (wifi) break; }
             }
             if (best != null && cm.bindProcessToNetwork(best)) {
+                sqlVpnBypassNetwork = best;
                 lastSqlVpnBypassed = true;
                 lastSqlNetworkNote = "VPN فعال تشخیص داده شد؛ اتصال مرکزی از شبکه مستقیم دستگاه عبور داده شد.";
             } else {
@@ -12490,16 +12525,15 @@ public class MainActivity extends Activity {
                 addExternalProbeSkippedResults(results, generation, "پیش‌نمایش طراحی؛ آزمون شبکهٔ بیرونی اجرا نشد.");
             } else {
                 bindSqlNetworkForVpnIfNeeded();
-                recordDiagnosticResult(results, generation, new MeelanoDiagnostics.Result("network.sql.route-policy", "شبکه و سرور SQL", "سیاست مسیر VPN", lastSqlVpnDetected && !lastSqlVpnBypassed ? MeelanoDiagnostics.WARN : MeelanoDiagnostics.PASS, 0L,
-                        !lastSqlVpnDetected ? "VPN فعال تشخیص داده نشد؛ از مسیر پیش‌فرض دستگاه استفاده می‌شود."
-                                : lastSqlVpnBypassed ? "VPN شناسایی شد؛ اتصال مرکزی از مسیر مستقیم قابل دسترس عبور می‌کند."
-                                : "VPN فعال است و مسیر مستقیم قابل انتخاب نبود؛ ممکن است دسترسی SQL محدود شود."));
+                boolean vpnDetectedForRun = lastSqlVpnDetected;
+                boolean directRouteSelectedForRun = lastSqlVpnBypassed;
+                boolean sqlRouteVerified = false;
                 try {
                     List<DiagnosticEndpoint> endpoints = configuredSqlDiagnosticEndpoints();
                     if (endpoints.isEmpty()) throw new DbException("پروفایل اتصال کامل نیست.");
                     for (DiagnosticEndpoint endpoint : endpoints) {
                         final DiagnosticEndpoint target = endpoint;
-                        runDiagnostic(results, generation, "network.sql." + target.label, "شبکه و سرور SQL", "مسیر " + target.label, false, () -> {
+                        sqlRouteVerified |= runDiagnostic(results, generation, "network.sql." + target.label, "شبکه و سرور SQL", "مسیر " + target.label, false, () -> {
                             testTcp(MeelanoServerEndpoint.socketHost(target.host), target.port, 3500);
                             return "اتصال TCP برقرار شد؛ نشانی سرور در گزارش حذف شده است.";
                         });
@@ -12512,11 +12546,14 @@ public class MainActivity extends Activity {
                 long loginStarted = SystemClock.elapsedRealtime();
                 try {
                     connection = openConnection();
+                    sqlRouteVerified = true;
                     recordDiagnosticResult(results, generation, MeelanoDiagnostics.passed("sql.login", "پایگاه داده", "ورود و ایجاد نشست SQL", SystemClock.elapsedRealtime() - loginStarted,
                             "اتصال امن برقرار شد؛ نام کاربری و نام دیتابیس نمایش داده نمی‌شود."));
                 } catch (Exception e) {
                     runDiagnosticFailure(results, generation, "sql.login", "پایگاه داده", "ورود و ایجاد نشست SQL", false, e, SystemClock.elapsedRealtime() - loginStarted);
                 }
+                recordDiagnosticResult(results, generation, MeelanoDiagnostics.vpnRoutePolicy(
+                        vpnDetectedForRun, directRouteSelectedForRun, sqlRouteVerified));
 
                 boolean selectOk = false;
                 if (connection != null) {
@@ -12567,6 +12604,9 @@ public class MainActivity extends Activity {
             }
         } catch (Exception e) {
             runDiagnosticFailure(results, generation, "suite.unhandled", "عیب‌یابی", "خطای پیش‌بینی‌نشده در هماهنگ‌کننده", false, e, 0L);
+        } finally {
+            // Process-wide routing must not leak into other features if an earlier probe throws.
+            if (!designPreview) restoreDefaultNetworkForExternalProbes();
         }
 
         final String report = buildDiagnosticsReport(results);
@@ -12649,11 +12689,16 @@ public class MainActivity extends Activity {
         recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.ai", "دستیار هوشمند", "API هوش مصنوعی", reason));
     }
 
-    private void restoreDefaultNetworkForExternalProbes() {
+    private synchronized void restoreDefaultNetworkForExternalProbes() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
         try {
             ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            if (manager != null) manager.bindProcessToNetwork(null);
+            if (manager != null && manager.bindProcessToNetwork(null)) {
+                sqlVpnBypassNetwork = null;
+                lastSqlVpnDetected = false;
+                lastSqlVpnBypassed = false;
+                lastSqlNetworkNote = "";
+            }
         } catch (Exception ignored) { }
     }
 
@@ -12742,7 +12787,17 @@ public class MainActivity extends Activity {
                                       String id, String section, String title, boolean optional,
                                       Throwable error, long elapsedMs) {
         String detail = MeelanoDiagnostics.safeFailure(error);
-        if (optional) detail = "بخش اختیاری؛ نبود شیء یا محدودیت مجوز در این نصب محتمل است. " + detail;
+        if (optional) detail = "این بررسی مربوط به بخشی اختیاری است؛ اگر آن ماژول لازم است، مورد زیر را بررسی کنید. " + detail;
+        if (id != null && id.startsWith("sql.object.")) {
+            if (MeelanoDiagnostics.isMissingSqlObject(error)) {
+                String guidance = MeelanoDiagnostics.objectMissingGuidance(id);
+                detail += "؛ دسته=" + MeelanoDiagnostics.missingObjectCategoryLabel(id);
+                if (!guidance.isEmpty()) detail += "؛ " + guidance;
+            } else if (MeelanoDiagnostics.isSqlObjectPermissionError(error)) {
+                detail += "؛ دسته=" + MeelanoDiagnostics.missingObjectCategoryLabel(id)
+                        + "؛ شیء دیده می‌شود اما مجوز SELECT لازم است؛ مدیر پایگاه داده دسترسی حداقلی را بررسی کند.";
+            }
+        }
         recordDiagnosticResult(results, generation, new MeelanoDiagnostics.Result(id, section, title,
                 optional ? MeelanoDiagnostics.WARN : MeelanoDiagnostics.FAIL, elapsedMs, detail));
     }

@@ -151,11 +151,13 @@ jobs:
           java-version: "17"
           distribution: temurin
 
-      - name: Install Android SDK 36
+      - name: Install Android SDK 36 and prewarm API 30 emulator image
         run: |
           SDKMAN="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMAN" --licenses > /dev/null || true
-          "$SDKMAN" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          "$SDKMAN" "platforms;android-36" "platforms;android-30" \
+            "system-images;android-30;default;x86_64" "emulator" \
+            "build-tools;36.0.0" "platform-tools"
 
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
@@ -174,6 +176,7 @@ jobs:
           profile: pixel_2
           cores: 4
           ram-size: 4096M
+          emulator-boot-timeout: 900
           heap-size: 512M
           disable-animations: true
           disable-spellchecker: true

@@ -245,8 +245,10 @@ final class MeelanoDiagnostics {
     }
 
     private static String[] objectParts(String id) {
-        if (id == null || !id.startsWith("sql.object.")) return null;
-        String object = id.substring("sql.object.".length()).toLowerCase(Locale.US);
+        if (id == null) return null;
+        String normalizedId = id.toLowerCase(Locale.US);
+        if (!normalizedId.startsWith("sql.object.")) return null;
+        String object = normalizedId.substring("sql.object.".length());
         int separator = object.lastIndexOf('.');
         if (separator > 0) return new String[]{object.substring(0, separator), object.substring(separator + 1)};
         return new String[]{"dbo", object};

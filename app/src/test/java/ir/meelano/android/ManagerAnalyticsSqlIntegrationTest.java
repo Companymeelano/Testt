@@ -7,8 +7,11 @@ import org.junit.Test;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.Set;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -25,14 +28,27 @@ public class ManagerAnalyticsSqlIntegrationTest {
         }
     }
 
-    @Test public void affectedReportsExecuteWithSqlServer2014FunctionProfile() throws Exception {
+    @Test public void affectedReportsExecuteWithDetectedServerFunctionProfile() throws Exception {
         Connection raw = openTestConnection();
-        String cacheKey = "manager-analytics-sql-2014-" + System.nanoTime();
+        String cacheKey = "manager-analytics-detected-" + System.nanoTime();
         boolean legacyFunctions = LegacySql.probe(raw, cacheKey);
         boolean trimLegacy = LegacySql.probeTrim(raw, cacheKey);
-        assertFalse("SQL Server 2014 supports TRY_CONVERT", legacyFunctions);
-        assertTrue("SQL Server 2014 does not support TRIM", trimLegacy);
         try (Connection connection = LegacySql.wrap(raw, legacyFunctions, trimLegacy)) {
+            runAffectedReports(connection);
+        }
+    }
+
+    @Test public void affectedReportsExecuteWithSimulatedSqlServer2014FunctionProfile() throws Exception {
+        Connection raw = openTestConnection();
+        // TRY_CONVERT exists on SQL Server 2014 (compatibility level 110+); TRIM does not.
+        // CI runs a SQL Server 2022 engine, so force only the missing-TRIM rewrite instead of
+        // relying on server probes, which correctly report that the newer engine has TRIM.
+        try (Connection connection = LegacySql.wrap(raw, false, true)) {
+            try (Statement statement = connection.createStatement();
+                 ResultSet result = statement.executeQuery("SELECT TRIM(N' x ')")) {
+                assertTrue("TRIM compatibility rewrite should return a trimmed value", result.next());
+                assertEquals("x", result.getString(1));
+            }
             runAffectedReports(connection);
         }
     }

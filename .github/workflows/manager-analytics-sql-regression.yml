@@ -99,10 +99,10 @@ jobs:
                                "/var/opt/mssql/backup/AtiranSample.bak", "AtiranSample")
           probe.sql(container, password, sqlcmd,
                     "ALTER DATABASE [AtiranSample] SET COMPATIBILITY_LEVEL = 120;")
-          print("Set sample database to SQL Server 2014 compatibility level 120.")
+          print("Set database compatibility level 120 (SQL Server 2014 level); engine remains SQL Server 2022.")
           PY
 
-      - name: Execute report SQL regression tests (modern, SQL Server 2014, and legacy rewrite)
+      - name: Execute report SQL regression tests (modern, emulated SQL Server 2014 profile, and legacy rewrite)
         env:
           MEELANO_SQL_TEST_URL: "jdbc:jtds:sqlserver://127.0.0.1:1433/AtiranSample;loginTimeout=15;socketTimeout=240"
           MEELANO_SQL_TEST_USER: sa

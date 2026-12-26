@@ -245,6 +245,7 @@ public class MainActivity extends Activity {
     private int ON_PRIMARY = Color.rgb(20, 16, 10);
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService diagnosticsExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService preloadExecutor = Executors.newFixedThreadPool(3);
     private final NumberFormat numberFormat = NumberFormat.getInstance(new Locale("fa", "IR"));
     private SharedPreferences prefs;
@@ -265,6 +266,15 @@ public class MainActivity extends Activity {
     private TextView connectionIndicator;
     private LinearLayout content;
     private LinearLayout navStrip;
+    private volatile boolean diagnosticsRunning = false;
+    private volatile int diagnosticsRunGeneration = 0;
+    private int diagnosticsCompletedCount = 0;
+    private List<MeelanoDiagnostics.Result> diagnosticsResults = new ArrayList<>();
+    private String diagnosticsReportText = "";
+    private TextView diagnosticsProgressView;
+    private LinearLayout diagnosticsResultsView;
+    private Button diagnosticsCopyButton;
+    private Button diagnosticsShareButton;
     private boolean dockHiddenByKeyboard = false;
     private boolean iconHookInstalled = false;
     private int motionSerial = 0;
@@ -4785,7 +4795,7 @@ public class MainActivity extends Activity {
                     deliverToRequestPage(requestPage, () -> callback.ok(body));
                 });
             } catch (Exception e) {
-                if (prefs != null) prefs.edit().putString(KEY_LAST_CONNECTION_ERROR, nowText() + " • " + shortError(e)).apply();
+                if (prefs != null) prefs.edit().putString(KEY_LAST_CONNECTION_ERROR, nowText() + " • " + MeelanoDiagnostics.safeFailure(e)).apply();
                 runOnUiThread(() -> {
                     setConnectionStatus("offline");
                     deliverToRequestPage(requestPage, () -> callback.fail(e));
@@ -4874,7 +4884,7 @@ public class MainActivity extends Activity {
                     return connection;
                 } catch (Exception e) { last = e; }
             }
-            throw new DbException(SqlConnectionConfig.setupFailureMessage(last, failedPort));
+            throw new DbException(SqlConnectionConfig.setupFailureMessage(last, failedPort), last);
         }
         String host = configuredSqlHost();
         int port = configuredSqlPort();
@@ -4892,7 +4902,7 @@ public class MainActivity extends Activity {
             return validatedConnection(DriverManager.getConnection(url, props));
         } catch (Exception first) {
             Thread.sleep(700); // one automatic retry — mobile networks drop first attempts often
-            try { return validatedConnection(DriverManager.getConnection(url, props)); } catch (Exception second) { throw new DbException(diagnoseDbError(second)); }
+            try { return validatedConnection(DriverManager.getConnection(url, props)); } catch (Exception second) { throw new DbException(diagnoseDbError(second), second); }
         }
     }
 
@@ -4901,7 +4911,7 @@ public class MainActivity extends Activity {
         try (java.net.Socket s = new java.net.Socket()) {
             s.connect(new java.net.InetSocketAddress(host, port), 3000);
         } catch (Exception e) {
-            throw new DbException(diagnoseDbError(e));
+            throw new DbException(diagnoseDbError(e), e);
         }
     }
 
@@ -4980,7 +4990,7 @@ public class MainActivity extends Activity {
                     return connection;
                 } catch (Exception e) { last = e; }
             }
-            throw new DbException(SqlConnectionConfig.setupFailureMessage(last, failedPort));
+            throw new DbException(SqlConnectionConfig.setupFailureMessage(last, failedPort), last);
         }
 
         String host = hidden(S_HOST);
@@ -12381,71 +12391,469 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(116), 1f); lp.setMargins(dp(4), 0, dp(4), 0); parent.addView(tile, lp);
     }
 
-    // =============================== on-device connection diagnostics (round 13) ===============================
-    private void loadDiagnosticsPage() {
-        content.removeAllViews();
-        addHero("\u062a\u0634\u062e\u06cc\u0635 \u0627\u062a\u0635\u0627\u0644", "\u0622\u0632\u0645\u0648\u0646 \u0645\u0631\u062d\u0644\u0647\u200c\u0628\u0647\u200c\u0645\u0631\u062d\u0644\u0647 \u0627\u062a\u0635\u0627\u0644 \u0628\u0647 \u0633\u0631\u0648\u0631 \u0622\u062a\u06cc\u0631\u0627\u0646 \u2014 \u0646\u062a\u06cc\u062c\u0647 \u0647\u0631 \u0645\u0631\u062d\u0644\u0647 \u0632\u0646\u062f\u0647 \u0646\u0645\u0627\u06cc\u0634 \u062f\u0627\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f.");
-        LinearLayout card = card();
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2); clp.setMargins(0, 0, 0, dp(12));
-        content.addView(card, clp);
+    // =============================== comprehensive read-only connection diagnostics ===============================
+    private interface DiagnosticOperation { String run() throws Exception; }
+
+    private static final class DiagnosticEndpoint {
+        final String label;
         final String host;
         final int port;
-        final String database;
+        DiagnosticEndpoint(String label, String host, int port) { this.label = label; this.host = host; this.port = port; }
+    }
+
+    private void loadDiagnosticsPage() {
+        content.removeAllViews();
+        addHero("عیب‌یابی جامع اتصال", "آزمون مستقل مسیر شبکه، ورود SQL و دسترسی خواندنِ بخش‌های داده؛ نتیجه، زمان و خطای امن هر آزمون در گزارش جدا می‌آید.");
+
+        LinearLayout intro = card();
+        intro.setBackground(gradient(new int[]{alpha(INFO, 22), alpha(SUCCESS, 15), alpha(SURFACE, 248)}, GradientDrawable.Orientation.RIGHT_LEFT, 24));
+        intro.addView(text("آزمون کم‌تداخل و فقط‌خواندنی", 15.5f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+        intro.addView(text("فقط اتصال TCP (سرور SQL و در صورت پیکربندی/مجوز، دوربین، دزدگیر و درگاه مودیان)، SELECT 1 و SELECT TOP (0) اجرا می‌شود؛ هیچ رکورد تجاری خوانده یا تغییری در دیتابیس ثبت نمی‌شود. میزبان/IP، نام دیتابیس، کاربر، رمز، توکن، شناسه مالیاتی و متن خام خطا در گزارش نمی‌آید. هیچ HTTP/API یا فرمان دستگاه اجرا نمی‌شود.", 10.4f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
+
+        diagnosticsProgressView = text("آزمون هنوز اجرا نشده است.", 10.8f, tc(INFO), Typeface.BOLD);
+        LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(-1, -2); progLp.setMargins(0, dp(10), 0, 0);
+        intro.addView(diagnosticsProgressView, progLp);
+
+        Button run = primaryButton(diagnosticsReportText.isEmpty() ? "اجرای آزمون‌های جامع" : "اجرای دوبارهٔ آزمون‌ها");
+        run.setOnClickListener(v -> startComprehensiveDiagnostics());
+        LinearLayout.LayoutParams runLp = new LinearLayout.LayoutParams(-1, dp(48)); runLp.setMargins(0, dp(11), 0, 0);
+        intro.addView(run, runLp);
+
+        LinearLayout actions = new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+        diagnosticsCopyButton = secondaryButton("کپی گزارش");
+        diagnosticsShareButton = secondaryButton("اشتراک گزارش");
+        diagnosticsCopyButton.setTextSize(fs(9.6f)); diagnosticsShareButton.setTextSize(fs(9.6f));
+        diagnosticsCopyButton.setEnabled(!diagnosticsReportText.isEmpty() && !diagnosticsRunning);
+        diagnosticsShareButton.setEnabled(!diagnosticsReportText.isEmpty() && !diagnosticsRunning);
+        diagnosticsCopyButton.setOnClickListener(v -> copyDiagnosticsReport());
+        diagnosticsShareButton.setOnClickListener(v -> shareDiagnosticsReport());
+        actions.addView(diagnosticsCopyButton, weightedButtonLp()); actions.addView(diagnosticsShareButton, weightedButtonLp());
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(-1, -2); actionsLp.setMargins(0, dp(7), 0, 0);
+        intro.addView(actions, actionsLp);
+
+        if (!UNIFIED_EDITION || canUsePermission("server_endpoint")) {
+            Button configure = secondaryButton("تنظیم اتصال سرور");
+            configure.setOnClickListener(v -> showSqlConnectionSetup(() -> {
+                diagnosticsResults = new ArrayList<>(); diagnosticsReportText = "";
+                showApp("diagnostics");
+            }, true));
+            LinearLayout.LayoutParams cfgLp = new LinearLayout.LayoutParams(-1, dp(44)); cfgLp.setMargins(0, dp(7), 0, 0);
+            intro.addView(configure, cfgLp);
+        }
+        LinearLayout.LayoutParams introLp = new LinearLayout.LayoutParams(-1, -2); introLp.setMargins(0, 0, 0, dp(12));
+        content.addView(intro, introLp);
+
+        LinearLayout resultCard = card();
+        resultCard.addView(text("نتیجهٔ آزمون‌ها", 15.2f, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+        diagnosticsResultsView = new LinearLayout(this); diagnosticsResultsView.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rowsLp = new LinearLayout.LayoutParams(-1, -2); rowsLp.setMargins(0, dp(6), 0, 0);
+        resultCard.addView(diagnosticsResultsView, rowsLp);
+        LinearLayout.LayoutParams resultLp = new LinearLayout.LayoutParams(-1, -2); resultLp.setMargins(0, 0, 0, dp(12));
+        content.addView(resultCard, resultLp);
+        renderDiagnosticsResults();
+
+        if (diagnosticsRunning) updateDiagnosticsProgress("در حال اجرای آزمون‌ها… آزمون‌های تکمیل‌شده: " + formatNumber(diagnosticsCompletedCount));
+        else if (!diagnosticsReportText.isEmpty()) updateDiagnosticsProgress(diagnosticsSummaryLine(diagnosticsResults));
+        else startComprehensiveDiagnostics();
+    }
+
+    private void startComprehensiveDiagnostics() {
+        if (diagnosticsRunning) { showNotice("آزمون‌های عیب‌یابی در حال اجرا هستند.", false); return; }
+        diagnosticsRunning = true;
+        final int generation = ++diagnosticsRunGeneration;
+        diagnosticsCompletedCount = 0;
+        diagnosticsResults = new ArrayList<>();
+        diagnosticsReportText = "";
+        updateDiagnosticsProgress("آماده‌سازی آزمون‌های مستقل…");
+        renderDiagnosticsResults();
+        setDiagnosticsActionsEnabled(false);
         try {
-            host = configuredSqlHost();
-            port = configuredSqlPort();
-            database = configuredSqlDatabase();
+            diagnosticsExecutor.execute(() -> runComprehensiveDiagnostics(generation));
         } catch (Exception e) {
-            card.addView(text("تنظیم آدرس یا پورت سرور نامعتبر است؛ از مدیر بخواهید تنظیم اتصال را بررسی کند.", 11, tc(DANGER), Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
+            diagnosticsRunning = false;
+            MeelanoDiagnostics.Result failure = MeelanoDiagnostics.failed("suite", "عیب‌یابی", "آماده‌سازی آزمون‌ها", MeelanoDiagnostics.FAIL, 0, e);
+            diagnosticsResults.add(failure);
+            diagnosticsReportText = buildDiagnosticsReport(diagnosticsResults);
+            recordDiagnosticsHealthState(diagnosticsResults);
+            updateDiagnosticsProgress(diagnosticsSummaryLine(diagnosticsResults));
+            renderDiagnosticsResults();
+            setDiagnosticsActionsEnabled(true);
+        }
+    }
+
+    private void runComprehensiveDiagnostics(int generation) {
+        List<MeelanoDiagnostics.Result> results = new ArrayList<>();
+        try {
+            recordDiagnosticResult(results, generation, probeActiveNetworkResult());
+            if (designPreview) {
+                addSqlSkippedResults(results, generation, "پیش‌نمایش طراحی؛ اتصال به سرور غیرفعال است.");
+                addExternalProbeSkippedResults(results, generation, "پیش‌نمایش طراحی؛ آزمون شبکهٔ بیرونی اجرا نشد.");
+            } else {
+                bindSqlNetworkForVpnIfNeeded();
+                recordDiagnosticResult(results, generation, new MeelanoDiagnostics.Result("network.sql.route-policy", "شبکه و سرور SQL", "سیاست مسیر VPN", lastSqlVpnDetected && !lastSqlVpnBypassed ? MeelanoDiagnostics.WARN : MeelanoDiagnostics.PASS, 0L,
+                        !lastSqlVpnDetected ? "VPN فعال تشخیص داده نشد؛ از مسیر پیش‌فرض دستگاه استفاده می‌شود."
+                                : lastSqlVpnBypassed ? "VPN شناسایی شد؛ اتصال مرکزی از مسیر مستقیم قابل دسترس عبور می‌کند."
+                                : "VPN فعال است و مسیر مستقیم قابل انتخاب نبود؛ ممکن است دسترسی SQL محدود شود."));
+                try {
+                    List<DiagnosticEndpoint> endpoints = configuredSqlDiagnosticEndpoints();
+                    if (endpoints.isEmpty()) throw new DbException("پروفایل اتصال کامل نیست.");
+                    for (DiagnosticEndpoint endpoint : endpoints) {
+                        final DiagnosticEndpoint target = endpoint;
+                        runDiagnostic(results, generation, "network.sql." + target.label, "شبکه و سرور SQL", "مسیر " + target.label, false, () -> {
+                            testTcp(MeelanoServerEndpoint.socketHost(target.host), target.port, 3500);
+                            return "اتصال TCP برقرار شد؛ نشانی سرور در گزارش حذف شده است.";
+                        });
+                    }
+                } catch (Exception e) {
+                    runDiagnosticFailure(results, generation, "network.sql.config", "شبکه و سرور SQL", "پیکربندی مسیر SQL", false, e, 0L);
+                }
+
+                Connection connection = null;
+                long loginStarted = SystemClock.elapsedRealtime();
+                try {
+                    connection = openConnection();
+                    recordDiagnosticResult(results, generation, MeelanoDiagnostics.passed("sql.login", "پایگاه داده", "ورود و ایجاد نشست SQL", SystemClock.elapsedRealtime() - loginStarted,
+                            "اتصال امن برقرار شد؛ نام کاربری و نام دیتابیس نمایش داده نمی‌شود."));
+                } catch (Exception e) {
+                    runDiagnosticFailure(results, generation, "sql.login", "پایگاه داده", "ورود و ایجاد نشست SQL", false, e, SystemClock.elapsedRealtime() - loginStarted);
+                }
+
+                boolean selectOk = false;
+                if (connection != null) {
+                    final Connection sql = connection;
+                    selectOk = runDiagnostic(results, generation, "sql.roundtrip", "پایگاه داده", "اجرای رفت‌وبرگشت SQL (SELECT 1)", false, () -> {
+                        try (Statement statement = sql.createStatement()) {
+                            statement.setQueryTimeout(5);
+                            try (ResultSet ignored = statement.executeQuery("SELECT 1")) { }
+                        }
+                        return "پاسخ SQL دریافت شد؛ مقدار داده گزارش نمی‌شود.";
+                    });
+                } else {
+                    recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("sql.roundtrip", "پایگاه داده", "اجرای رفت‌وبرگشت SQL (SELECT 1)", "به‌دلیل ناموفق بودن ورود SQL اجرا نشد."));
+                }
+
+                List<MeelanoDiagnostics.TableCheck> tableChecks = MeelanoDiagnostics.tableChecks();
+                if (connection != null && selectOk) {
+                    final Connection tableSession = connection;
+                    long schemaChecksStarted = SystemClock.elapsedRealtime();
+                    for (int i = 0; i < tableChecks.size(); i++) {
+                        MeelanoDiagnostics.TableCheck check = tableChecks.get(i);
+                        if (SystemClock.elapsedRealtime() - schemaChecksStarted > 45_000L) {
+                            for (int rest = i; rest < tableChecks.size(); rest++) {
+                                MeelanoDiagnostics.TableCheck deferred = tableChecks.get(rest);
+                                recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(deferred.id(), deferred.section(), deferred.title(), "بودجهٔ زمانیِ بررسی ساختار تمام شد؛ آزمون‌های بعدی اجرا نشدند."));
+                            }
+                            break;
+                        }
+                        final MeelanoDiagnostics.TableCheck tableCheck = check;
+                        runDiagnostic(results, generation, tableCheck.id(), tableCheck.section(), tableCheck.title(), tableCheck.optional, () -> {
+                            try (Statement statement = tableSession.createStatement()) {
+                                statement.setQueryTimeout(2);
+                                try (ResultSet ignored = statement.executeQuery(tableCheck.statement())) { }
+                            }
+                            return "مجوز SELECT و ساختار شیء قابل دسترسی است؛ هیچ ردیفی خوانده نشد.";
+                        });
+                    }
+                } else {
+                    for (MeelanoDiagnostics.TableCheck check : tableChecks) {
+                        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(check.id(), check.section(), check.title(), "به‌دلیل در دسترس نبودن نشست SQL اجرا نشد."));
+                    }
+                }
+                if (connection != null) try { connection.close(); } catch (Exception ignored) { }
+                restoreDefaultNetworkForExternalProbes();
+                runConfiguredExternalTcpProbes(results, generation);
+                recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.ai", "دستیار هوشمند", "API هوش مصنوعی",
+                        "برای جلوگیری از ارسال prompt، مصرف اعتبار یا افشای داده، سرویس AI به‌صورت خودکار فراخوانی نشد."));
+            }
+        } catch (Exception e) {
+            runDiagnosticFailure(results, generation, "suite.unhandled", "عیب‌یابی", "خطای پیش‌بینی‌نشده در هماهنگ‌کننده", false, e, 0L);
+        }
+
+        final String report = buildDiagnosticsReport(results);
+        runOnUiThread(() -> {
+            if (generation != diagnosticsRunGeneration || isFinishing() || isDestroyed()) return;
+            diagnosticsRunning = false;
+            diagnosticsResults = new ArrayList<>(results);
+            diagnosticsReportText = report;
+            recordDiagnosticsHealthState(diagnosticsResults);
+            diagnosticsCompletedCount = results.size();
+            updateDiagnosticsProgress(diagnosticsSummaryLine(diagnosticsResults));
+            renderDiagnosticsResults();
+            setDiagnosticsActionsEnabled(true);
+        });
+    }
+
+    private List<DiagnosticEndpoint> configuredSqlDiagnosticEndpoints() throws Exception {
+        List<DiagnosticEndpoint> out = new ArrayList<>();
+        SqlConnectionConfig.Endpoints configured = SqlConnectionConfig.endpoints(this);
+        if (configured != null && !stringOr(configured.lanHost, "").trim().isEmpty())
+            out.add(new DiagnosticEndpoint("LAN", configured.lanHost, configured.lanPort));
+        if (configured != null && !stringOr(configured.wanHost, "").trim().isEmpty())
+            out.add(new DiagnosticEndpoint("WAN", configured.wanHost, configured.wanPort));
+        if (out.isEmpty()) {
+            if (SqlConnectionConfig.hasSavedProfile(this) && SqlConnectionConfig.candidates(this).isEmpty())
+                throw new DbException("پروفایل ذخیره‌شده در دسترس نیست.");
+            out.add(new DiagnosticEndpoint("مسیر برنامه", configuredSqlHost(), configuredSqlPort()));
+        }
+        // Keep each saved route separate: a malformed LAN/WAN address must not suppress the other probe.
+        return out;
+    }
+
+    private MeelanoDiagnostics.Result probeActiveNetworkResult() {
+        long started = SystemClock.elapsedRealtime();
+        try {
+            ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (manager == null) return new MeelanoDiagnostics.Result("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.FAIL,
+                    SystemClock.elapsedRealtime() - started, "سرویس وضعیت شبکه در Android در دسترس نیست.");
+            Network network = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? manager.getActiveNetwork() : null;
+            NetworkCapabilities caps = network == null ? null : manager.getNetworkCapabilities(network);
+            if (caps == null) {
+                android.net.NetworkInfo info = manager.getActiveNetworkInfo();
+                if (info == null || !info.isConnected()) return new MeelanoDiagnostics.Result("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.FAIL,
+                        SystemClock.elapsedRealtime() - started, "هیچ شبکهٔ فعالی توسط Android گزارش نشد؛ Wi-Fi یا دادهٔ همراه را بررسی کنید.");
+                return new MeelanoDiagnostics.Result("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.PASS,
+                        SystemClock.elapsedRealtime() - started, "شبکهٔ فعال شناسایی شد؛ جزئیات شبکهٔ محلی در گزارش درج نمی‌شود.");
+            }
+            String transport = "مسیر نامشخص";
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) transport = "Wi-Fi";
+            else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) transport = "شبکهٔ همراه";
+            else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) transport = "Ethernet";
+            else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) transport = "VPN";
+            boolean internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            boolean validated = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            if (!internet) return new MeelanoDiagnostics.Result("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.WARN,
+                    SystemClock.elapsedRealtime() - started, transport + " متصل است، اما قابلیت اینترنت تأیید نشده؛ ارتباط LAN ممکن است همچنان کار کند.");
+            if (!validated) return new MeelanoDiagnostics.Result("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.WARN,
+                    SystemClock.elapsedRealtime() - started, transport + " فعال است، اما Android دسترسی اینترنت را تأیید نکرده است.");
+            return new MeelanoDiagnostics.Result("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.PASS,
+                    SystemClock.elapsedRealtime() - started, transport + " فعال است و اینترنت توسط Android تأیید شده است.");
+        } catch (Exception e) {
+            return MeelanoDiagnostics.failed("network.active", "شبکهٔ دستگاه", "وضعیت اینترنت و مسیر فعال", MeelanoDiagnostics.FAIL,
+                    SystemClock.elapsedRealtime() - started, e);
+        }
+    }
+
+    private void addSqlSkippedResults(List<MeelanoDiagnostics.Result> results, int generation, String reason) {
+        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("network.sql", "شبکه و سرور SQL", "آزمون مسیرهای SQL", reason));
+        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("sql.login", "پایگاه داده", "ورود و ایجاد نشست SQL", reason));
+        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("sql.roundtrip", "پایگاه داده", "اجرای رفت‌وبرگشت SQL (SELECT 1)", reason));
+        for (MeelanoDiagnostics.TableCheck check : MeelanoDiagnostics.tableChecks())
+            recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped(check.id(), check.section(), check.title(), reason));
+    }
+
+    private void addExternalProbeSkippedResults(List<MeelanoDiagnostics.Result> results, int generation, String reason) {
+        for (int i = 1; i <= 2; i++)
+            recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.alarm." + i, "دزدگیر", "دستگاه " + i + " · آزمون TCP", reason));
+        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.camera", "دوربین", "DVR/RTSP · آزمون TCP", reason));
+        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.tax", "مودیان", "درگاه · آزمون TCP", reason));
+        recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.ai", "دستیار هوشمند", "API هوش مصنوعی", reason));
+    }
+
+    private void restoreDefaultNetworkForExternalProbes() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        try {
+            ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (manager != null) manager.bindProcessToNetwork(null);
+        } catch (Exception ignored) { }
+    }
+
+    private void runConfiguredExternalTcpProbes(List<MeelanoDiagnostics.Result> results, int generation) {
+        try {
+            if (!canUsePermission("cameras")) {
+                recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.camera", "دوربین", "DVR/RTSP · آزمون TCP", "مجوز این بخش برای حساب فعلی فعال نیست؛ آزمون انجام نشد."));
+            } else {
+                String host = prefString(KEY_CAMERA_HOST, "").trim();
+                if (host.isEmpty()) recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.camera", "دوربین", "DVR/RTSP · آزمون TCP", "دوربین پیکربندی نشده است."));
+                else {
+                    int servicePort = parsePort(cameraServicePortText(), 37777);
+                    int streamPort = parsePort(cameraStreamPortText(), servicePort == 37777 ? 554 : servicePort);
+                    runTcpDiagnostic(results, generation, "external.camera.service", "دوربین", "پورت سرویس DVR", host, servicePort);
+                    if (streamPort != servicePort) runTcpDiagnostic(results, generation, "external.camera.stream", "دوربین", "پورت جریان RTSP", host, streamPort);
+                }
+            }
+        } catch (Exception e) {
+            runDiagnosticFailure(results, generation, "external.camera", "دوربین", "بررسی پیکربندی/شبکه", true, e, 0L);
+        }
+
+        boolean alarmAllowed = false;
+        try { alarmAllowed = canUsePermission("alarm"); }
+        catch (Exception e) { runDiagnosticFailure(results, generation, "external.alarm.permission", "دزدگیر", "بررسی مجوز دستگاه", true, e, 0L); }
+        if (!alarmAllowed) {
+            for (int i = 1; i <= 2; i++) recordDiagnosticResult(results, generation,
+                    MeelanoDiagnostics.skipped("external.alarm." + i, "دزدگیر", "دستگاه " + i + " · آزمون TCP", "مجوز یا تنظیم این بخش در دسترس نیست؛ آزمون انجام نشد."));
+        } else {
+            for (int i = 1; i <= 2; i++) {
+                try {
+                    String host = alarmString(i, "host", "").trim();
+                    if (host.isEmpty()) recordDiagnosticResult(results, generation,
+                            MeelanoDiagnostics.skipped("external.alarm." + i, "دزدگیر", "دستگاه " + i + " · آزمون TCP", "این دستگاه پیکربندی نشده است."));
+                    else runTcpDiagnostic(results, generation, "external.alarm." + i, "دزدگیر", "دستگاه " + i + " · پورت شبکه", host, parsePort(alarmString(i, "port", "80"), 80));
+                } catch (Exception e) {
+                    runDiagnosticFailure(results, generation, "external.alarm." + i, "دزدگیر", "دستگاه " + i + " · بررسی پیکربندی/شبکه", true, e, 0L);
+                }
+            }
+        }
+
+        try {
+            if (!canUsePermission("taxpayers")) {
+                recordDiagnosticResult(results, generation, MeelanoDiagnostics.skipped("external.tax", "مودیان", "درگاه · آزمون TCP", "مجوز این بخش برای حساب فعلی فعال نیست؛ آزمون انجام نشد."));
+            } else {
+                String configuredUrl = prefString(KEY_TAX_BASE_URL, "").trim();
+                if (configuredUrl.isEmpty()) recordDiagnosticResult(results, generation,
+                        MeelanoDiagnostics.skipped("external.tax", "مودیان", "درگاه · آزمون TCP", "درگاه پیکربندی نشده است."));
+                else {
+                    String target = configuredUrl.startsWith("http://") || configuredUrl.startsWith("https://") ? configuredUrl : "http://" + configuredUrl;
+                    URL url = new URL(target);
+                    if (!("http".equalsIgnoreCase(url.getProtocol()) || "https".equalsIgnoreCase(url.getProtocol())) || url.getHost().isEmpty())
+                        throw new IllegalArgumentException("invalid endpoint");
+                    int port = url.getPort() > 0 ? url.getPort() : ("https".equalsIgnoreCase(url.getProtocol()) ? 443 : 80);
+                    runTcpDiagnostic(results, generation, "external.tax", "مودیان", "درگاه · TCP بدون HTTP/اعتبارنامه", url.getHost(), port);
+                }
+            }
+        } catch (Exception e) {
+            runDiagnosticFailure(results, generation, "external.tax", "مودیان", "درگاه · پیکربندی شبکه", false, e, 0L);
+        }
+    }
+
+    private void runTcpDiagnostic(List<MeelanoDiagnostics.Result> results, int generation,
+                                  String id, String section, String title, String host, int port) {
+        runDiagnostic(results, generation, id, section, title, false, () -> {
+            testTcp(host, port, 3000);
+            return "اتصال TCP برقرار شد؛ میزبان و پورت از گزارش حذف شده‌اند.";
+        });
+    }
+
+    private boolean runDiagnostic(List<MeelanoDiagnostics.Result> results, int generation,
+                                  String id, String section, String title, boolean optional,
+                                  DiagnosticOperation operation) {
+        long started = SystemClock.elapsedRealtime();
+        try {
+            String detail = operation.run();
+            recordDiagnosticResult(results, generation, MeelanoDiagnostics.passed(id, section, title,
+                    SystemClock.elapsedRealtime() - started, detail));
+            return true;
+        } catch (Exception e) {
+            runDiagnosticFailure(results, generation, id, section, title, optional, e, SystemClock.elapsedRealtime() - started);
+            return false;
+        }
+    }
+
+    private void runDiagnosticFailure(List<MeelanoDiagnostics.Result> results, int generation,
+                                      String id, String section, String title, boolean optional,
+                                      Throwable error, long elapsedMs) {
+        String detail = MeelanoDiagnostics.safeFailure(error);
+        if (optional) detail = "بخش اختیاری؛ نبود شیء یا محدودیت مجوز در این نصب محتمل است. " + detail;
+        recordDiagnosticResult(results, generation, new MeelanoDiagnostics.Result(id, section, title,
+                optional ? MeelanoDiagnostics.WARN : MeelanoDiagnostics.FAIL, elapsedMs, detail));
+    }
+
+    private void recordDiagnosticResult(List<MeelanoDiagnostics.Result> results, int generation,
+                                        MeelanoDiagnostics.Result result) {
+        results.add(result);
+        final int completed = results.size();
+        runOnUiThread(() -> {
+            if (generation != diagnosticsRunGeneration || isFinishing() || isDestroyed()) return;
+            diagnosticsResults.add(result);
+            diagnosticsCompletedCount = completed;
+            updateDiagnosticsProgress("در حال اجرای آزمون‌های مستقل… تکمیل‌شده: " + formatNumber(completed));
+            renderSingleDiagnosticResult(result);
+        });
+    }
+
+    private String buildDiagnosticsReport(List<MeelanoDiagnostics.Result> results) {
+        String edition = UNIFIED_EDITION ? "unified" : MANAGER_EDITION ? "manager" : STAFF_EDITION ? "staff" : STORE_EDITION ? "store" : "visitor";
+        return MeelanoDiagnostics.report(nowText(), BuildConfigSafe.versionName(this), Build.VERSION.SDK_INT, edition, results);
+    }
+
+    private void recordDiagnosticsHealthState(List<MeelanoDiagnostics.Result> results) {
+        if (prefs == null) return;
+        int failures = 0;
+        if (results != null) for (MeelanoDiagnostics.Result result : results)
+            if (MeelanoDiagnostics.FAIL.equals(result.status)) failures++;
+        String summary = nowText() + " • عیب‌یابی جامع: " + (failures == 0 ? "بدون خطای اصلی" : formatNumber(failures) + " آزمون اصلی ناموفق؛ جزئیات در گزارش پاک‌سازی‌شده");
+        SharedPreferences.Editor edit = prefs.edit();
+        if (failures == 0) edit.putString(KEY_LAST_CONNECTION_OK, summary).remove(KEY_LAST_CONNECTION_ERROR);
+        else edit.putString(KEY_LAST_CONNECTION_ERROR, summary);
+        edit.apply();
+    }
+
+    private String diagnosticsSummaryLine(List<MeelanoDiagnostics.Result> results) {
+        int pass = 0, fail = 0, warn = 0, skip = 0;
+        if (results != null) for (MeelanoDiagnostics.Result result : results) {
+            if (MeelanoDiagnostics.PASS.equals(result.status)) pass++;
+            else if (MeelanoDiagnostics.FAIL.equals(result.status)) fail++;
+            else if (MeelanoDiagnostics.WARN.equals(result.status)) warn++;
+            else skip++;
+        }
+        return "پایان آزمون‌ها • موفق: " + formatNumber(pass) + " • ناموفق: " + formatNumber(fail)
+                + " • هشدار: " + formatNumber(warn) + " • اجرا‌نشده: " + formatNumber(skip);
+    }
+
+    private void updateDiagnosticsProgress(String value) {
+        if (diagnosticsProgressView != null) diagnosticsProgressView.setText(stringOr(value, ""));
+    }
+
+    private void setDiagnosticsActionsEnabled(boolean enabled) {
+        if (diagnosticsCopyButton != null) diagnosticsCopyButton.setEnabled(enabled && !diagnosticsReportText.isEmpty());
+        if (diagnosticsShareButton != null) diagnosticsShareButton.setEnabled(enabled && !diagnosticsReportText.isEmpty());
+    }
+
+    private void renderDiagnosticsResults() {
+        if (diagnosticsResultsView == null) return;
+        diagnosticsResultsView.removeAllViews();
+        if (diagnosticsResults == null || diagnosticsResults.isEmpty()) {
+            diagnosticsResultsView.addView(text(diagnosticsRunning ? "آزمون‌ها آغاز می‌شوند…" : "نتیجه‌ای برای نمایش نیست.", 10.5f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
             return;
         }
-        String endpointDisplay = MeelanoServerEndpoint.jdbcHost(host) + ":" + port;
-        TextView ver = text("\u0646\u0633\u062e\u0647 \u0646\u0635\u0628\u200c\u0634\u062f\u0647: " + BuildConfigSafe.versionName(this) + "  \u2022  \u0633\u0631\u0648\u0631: " + endpointDisplay + "  \u2022  \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633: " + database, 10.4f, MUTED, Typeface.BOLD);
-        card.addView(ver, new LinearLayout.LayoutParams(-1, -2));
-        new Thread(() -> {
-            java.util.List<String[]> steps = new java.util.ArrayList<>();
-            bindSqlNetworkForVpnIfNeeded();
-            long t0 = System.currentTimeMillis();
-            try (Socket sock = new Socket()) {
-                sock.connect(new java.net.InetSocketAddress(MeelanoServerEndpoint.socketHost(host), port), 6000);
-                steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u0646 \u067e\u0648\u0631\u062a " + port, "OK", (System.currentTimeMillis() - t0) + "ms"});
-            } catch (Exception e) {
-                steps.add(new String[]{"1. \u0628\u0627\u0632 \u0628\u0648\u062f\u064f \u067e\u0648\u0631\u062a " + port, "ERR", String.valueOf(e.getMessage())});
-            }
-            Connection c = null;
-            long t1 = System.currentTimeMillis();
-                try {
-                    c = openConnection();
-                    steps.add(new String[]{"2. \u0648\u0631\u0648\u062f \u0628\u0647 \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633", "OK", (System.currentTimeMillis() - t1) + "ms"});
-                } catch (Exception e) {
-                    steps.add(new String[]{"2. \u0648\u0631\u0648\u062f \u0628\u0647 \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633", "ERR", String.valueOf(e.getMessage())});
-                }
-            if (c != null) {
-                long t2 = System.currentTimeMillis();
-                try (java.sql.Statement st = c.createStatement()) { st.setQueryTimeout(8); st.execute("SELECT 1"); steps.add(new String[]{"3. \u0627\u062c\u0631\u0627\u06cc \u062f\u0633\u062a\u0648\u0631 SQL", "OK", (System.currentTimeMillis() - t2) + "ms"}); }
-                catch (Exception e) { steps.add(new String[]{"3. \u0627\u062c\u0631\u0627\u06cc \u062f\u0633\u062a\u0648\u0631 SQL", "ERR", String.valueOf(e.getMessage())}); }
-                long t3 = System.currentTimeMillis();
-                try (java.sql.Statement st = c.createStatement()) { st.setQueryTimeout(20); try (java.sql.ResultSet r = st.executeQuery("SELECT COUNT_BIG(1) FROM dbo.sailfact")) { r.next(); steps.add(new String[]{"4. \u062e\u0648\u0627\u0646\u062f\u0646 \u062f\u0627\u062f\u0647 \u0641\u0631\u0648\u0634", "OK", formatNumber(r.getLong(1)) + " \u0633\u0646\u062f \u2022 " + (System.currentTimeMillis() - t3) + "ms"}); } }
-                catch (Exception e) { steps.add(new String[]{"4. \u062e\u0648\u0627\u0646\u062f\u0646 \u062f\u0627\u062f\u0647 \u0641\u0631\u0648\u0634", "ERR", String.valueOf(e.getMessage())}); }
-                long t4 = System.currentTimeMillis();
-                try (java.sql.Statement st = c.createStatement()) { st.setQueryTimeout(25); try (java.sql.ResultSet r = st.executeQuery("SELECT COUNT(*) FROM (SELECT DISTINCT x.* FROM dbo.sailfact x) h")) { r.next(); steps.add(new String[]{"5. \u06a9\u0648\u0626\u0631\u06cc \u0648\u0627\u0642\u0639\u06cc \u06af\u0632\u0627\u0631\u0634\u0627\u062a", "OK", formatNumber(r.getLong(1)) + " \u0631\u062f\u06cc\u0641 \u2022 " + (System.currentTimeMillis() - t4) + "ms"}); } }
-                catch (Exception e) { steps.add(new String[]{"5. \u06a9\u0648\u0626\u0631\u06cc \u0648\u0627\u0642\u0639\u06cc \u06af\u0632\u0627\u0631\u0634\u0627\u062a", "ERR", String.valueOf(e.getMessage())}); }
-                try { c.close(); } catch (Exception ignored) { }
-            }
-            runOnUiThread(() -> {
-                for (String[] st : steps) {
-                    boolean ok = "OK".equals(st[1]);
-                    LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
-                    row.setPadding(dp(4), dp(8), dp(4), dp(8));
-                    TextView t = text((ok ? "\u2705 " : "\u274c ") + st[0] + "  \u2014  " + (ok ? st[2] : ""), 11.6f, ok ? tc(SUCCESS) : tc(DANGER), Typeface.BOLD);
-                    row.addView(t, new LinearLayout.LayoutParams(-1, -2));
-                    if (!ok) { TextView d = text(st[2], 9.8f, MUTED, Typeface.NORMAL); row.addView(d, new LinearLayout.LayoutParams(-1, -2)); }
-                    card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-                }
-                TextView hint = text(steps.size() > 0 && "OK".equals(steps.get(steps.size() - 1)[1]) ? "\u0627\u062a\u0635\u0627\u0644 \u06a9\u0627\u0645\u0644 \u0628\u0631\u0642\u0631\u0627\u0631 \u0627\u0633\u062a \u2014 \u0627\u06af\u0631 \u0628\u062e\u0634\u06cc \u062e\u0627\u0644\u06cc \u0627\u0633\u062a\u060c \u062f\u0631 \u062f\u06cc\u062a\u0627\u0628\u06cc\u0633 \u062f\u0627\u062f\u0647\u200c\u0627\u06cc \u0628\u0631\u0627\u06cc \u0622\u0646 \u0628\u0627\u0632\u0647 \u0646\u06cc\u0633\u062a." : "\u0645\u0631\u062d\u0644\u0647 \u0634\u06a9\u0633\u062a\u200c\u062e\u0648\u0631\u062f\u0647 \u0631\u0627 \u0627\u0633\u06a9\u0631\u06cc\u0646\u200c\u0634\u0627\u062a \u0628\u06af\u06cc\u0631\u06cc\u062f \u062a\u0627 \u062f\u0642\u06cc\u0642 \u0631\u0641\u0639 \u0634\u0648\u062f.", 10.6f, MUTED, Typeface.BOLD);
-                card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-            });
-        }).start();
+        for (MeelanoDiagnostics.Result result : diagnosticsResults) renderSingleDiagnosticResult(result);
+    }
+
+    private void renderSingleDiagnosticResult(MeelanoDiagnostics.Result result) {
+        if (diagnosticsResultsView == null || result == null) return;
+        if (diagnosticsResultsView.getChildCount() == 1 && diagnosticsResults.size() == 1
+                && diagnosticsResultsView.getChildAt(0) instanceof TextView) diagnosticsResultsView.removeAllViews();
+        int tint = MeelanoDiagnostics.PASS.equals(result.status) ? SUCCESS
+                : MeelanoDiagnostics.FAIL.equals(result.status) ? DANGER
+                : MeelanoDiagnostics.WARN.equals(result.status) ? WARNING : INFO;
+        LinearLayout item = new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL);
+        item.setPadding(dp(8), dp(8), dp(8), dp(8));
+        item.setBackground(roundedStroke(alpha(tint, isLightTheme() ? 10 : 17), 14, alpha(tint, 42)));
+        LinearLayout heading = new LinearLayout(this); heading.setOrientation(LinearLayout.HORIZONTAL); heading.setGravity(Gravity.CENTER_VERTICAL);
+        String symbol = MeelanoDiagnostics.PASS.equals(result.status) ? "✓" : MeelanoDiagnostics.FAIL.equals(result.status) ? "×" : MeelanoDiagnostics.WARN.equals(result.status) ? "!" : "–";
+        TextView badge = text(symbol + " " + result.status, 9.4f, tc(tint), Typeface.BOLD); badge.setGravity(Gravity.CENTER);
+        badge.setBackground(roundedStroke(alpha(tint, 24), 999, alpha(tint, 72)));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(72), dp(28)); badgeLp.setMargins(0, 0, dp(7), 0); heading.addView(badge, badgeLp);
+        TextView title = text(result.title, 10.6f, TEXT, Typeface.BOLD); title.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView time = text(formatNumber(result.elapsedMs) + " ms", 9.1f, MUTED, Typeface.BOLD); time.setGravity(Gravity.CENTER);
+        heading.addView(time, new LinearLayout.LayoutParams(dp(64), -2));
+        item.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        TextView section = text(result.section, 9.2f, tc(tint), Typeface.BOLD); section.setGravity(Gravity.RIGHT);
+        LinearLayout.LayoutParams sectionLp = new LinearLayout.LayoutParams(-1, -2); sectionLp.setMargins(0, dp(4), 0, 0); item.addView(section, sectionLp);
+        if (!result.detail.isEmpty()) {
+            TextView detail = text(result.detail, 9.2f, MUTED, Typeface.NORMAL); detail.setGravity(Gravity.RIGHT);
+            detail.setLineSpacing(dp(1), 1.03f);
+            LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2); detailLp.setMargins(0, dp(3), 0, 0); item.addView(detail, detailLp);
+        }
+        LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(-1, -2); itemLp.setMargins(0, 0, 0, dp(6));
+        diagnosticsResultsView.addView(item, itemLp);
+    }
+
+    private void copyDiagnosticsReport() {
+        if (diagnosticsReportText == null || diagnosticsReportText.trim().isEmpty()) { showNotice("ابتدا آزمون‌ها را اجرا کنید.", false); return; }
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) { showNotice("دسترسی به کلیپ‌بورد فراهم نیست.", true); return; }
+        clipboard.setPrimaryClip(ClipData.newPlainText("گزارش عیب‌یابی اتصال", diagnosticsReportText));
+        showNotice("گزارش فنیِ پاک‌سازی‌شده کپی شد.", false);
+    }
+
+    private void shareDiagnosticsReport() {
+        if (diagnosticsReportText == null || diagnosticsReportText.trim().isEmpty()) { showNotice("ابتدا آزمون‌ها را اجرا کنید.", false); return; }
+        Intent send = new Intent(Intent.ACTION_SEND); send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "گزارش عیب‌یابی فنی اتصال");
+        send.putExtra(Intent.EXTRA_TEXT, diagnosticsReportText);
+        try { startActivity(Intent.createChooser(send, "اشتراک گزارش عیب‌یابی")); }
+        catch (Exception e) { showNotice("اشتراک گزارش در این دستگاه در دسترس نیست.", true); }
     }
 
     // =============================== Phase 4+: smart categorized manager reports ===============================
@@ -24791,13 +25199,19 @@ public class MainActivity extends Activity {
 
     private void addPrivacySettingsCard() { }
 
+    private String lastConnectionErrorStatus() {
+        String stored = prefs == null ? "" : prefs.getString(KEY_LAST_CONNECTION_ERROR, "");
+        return stored == null || stored.trim().isEmpty() || "ندارد".equals(stored.trim())
+                ? "ندارد" : "خطا ثبت شده؛ متن خام و اطلاعات اتصال پنهان است";
+    }
+
     private void addConnectionHealthCard() {
         LinearLayout c = card();
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2); cp.setMargins(0, dp(12), 0, 0);
         c.setBackground(gradient(new int[]{alpha(SUCCESS, 18), alpha(INFO, 14), alpha(SURFACE, 248)}, GradientDrawable.Orientation.RIGHT_LEFT, 24));
         c.addView(text("سلامت اتصال", 16, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text("آخرین اتصال موفق: " + prefs.getString(KEY_LAST_CONNECTION_OK, "ثبت نشده"), 10.8f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
-        c.addView(text("آخرین خطا: " + prefs.getString(KEY_LAST_CONNECTION_ERROR, "ندارد"), 10.8f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
+        c.addView(text("آخرین خطا: " + lastConnectionErrorStatus(), 10.8f, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
         Button test = primaryButton("تست سلامت اتصال");
         test.setOnClickListener(v -> showApp("health"));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, dp(48)); tp.setMargins(0, dp(12), 0, 0); c.addView(test, tp);
@@ -24812,7 +25226,7 @@ public class MainActivity extends Activity {
         c.addView(text("سلامت اتصال پخش درخشان", 17, TEXT, Typeface.BOLD), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text("وضعیت اتصال هنگام کار با برنامه و در صورت خطا نمایش داده می‌شود.", 11, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
         c.addView(text("آخرین اتصال موفق: " + prefs.getString(KEY_LAST_CONNECTION_OK, "ثبت نشده"), 11, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
-        c.addView(text("آخرین خطا: " + prefs.getString(KEY_LAST_CONNECTION_ERROR, "ندارد"), 11, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
+        c.addView(text("آخرین خطا: " + lastConnectionErrorStatus(), 11, MUTED, Typeface.NORMAL), new LinearLayout.LayoutParams(-1, -2));
         TextView safe = text("جزئیات فنی اتصال و رمزها طبق سیاست پخش درخشان مخفی است؛ فقط وضعیت کاربردی به کاربر نمایش داده می‌شود.", 10.6f, alpha(TEXT, 220), Typeface.BOLD);
         safe.setPadding(dp(10), dp(9), dp(10), dp(9));
         safe.setGravity(Gravity.CENTER); safe.setBackground(roundedStroke(alpha(GOLD, 18), 16, alpha(GOLD, 65)));
@@ -24824,7 +25238,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout tests = new LinearLayout(this); tests.setOrientation(LinearLayout.HORIZONTAL);
         Button test = primaryButton("تست latency");
-        Button diag = secondaryButton("عیب‌یابی مرحله‌ای");
+        Button diag = secondaryButton("گزارش جامع عیب‌یابی");
         test.setTextSize(fs(10.5f)); diag.setTextSize(fs(10.5f));
         test.setOnClickListener(v -> testConnectionHealth());
         diag.setOnClickListener(v -> runConnectionDiagnostics());
@@ -24833,35 +25247,12 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(12), 0, 0); content.addView(c, lp);
     }
 
-    private void runConnectionDiagnostics() {
-        runDb(() -> {
-            long t0 = System.currentTimeMillis();
-            StringBuilder out = new StringBuilder();
-            out.append("✓ تنظیمات اتصال امن پخش درخشان آماده است\n");
-            try (Connection c = openConnection()) {
-                long connected = System.currentTimeMillis();
-                out.append("✓ ورود امن موفق • ").append(connected - t0).append("ms\n");
-                try (PreparedStatement ps = c.prepareStatement("SELECT DB_NAME(), @@VERSION")) {
-                    try (ResultSet r = ps.executeQuery()) {
-                        if (r.next()) {
-                            out.append("✓ اجرای Query موفق • پایگاه: ").append(stringOr(r.getString(1), "—")).append("\n");
-                            out.append("✓ نسخه سرور دریافت شد؛ جزئیات حساس نمایش داده نمی‌شود\n");
-                        }
-                    }
-                }
-                out.append("✓ نتیجه: اتصال سالم است؛ اگر داده‌ها خالی‌اند، دسترسی جدول/فیلتر تاریخ را بررسی کنید.");
-            }
-            return out.toString();
-        }, new DbCallback() {
-            @Override public void ok(String body) { new MeelanoDialogBuilder().setTitle("عیب‌یابی اتصال").setMessage(body).setPositiveButton("باشه", null).show(); if ("health".equals(activePage)) renderConnectionHealthPage(); }
-            @Override public void fail(Exception e) { new MeelanoDialogBuilder().setTitle("عیب‌یابی اتصال").setMessage("اتصال کامل نشد:\n" + readableError(e) + "\n\nجزئیات حساس اتصال نمایش داده نمی‌شود.").setPositiveButton("باشه", null).show(); if ("health".equals(activePage)) renderConnectionHealthPage(); }
-        });
-    }
+    private void runConnectionDiagnostics() { showApp("diagnostics"); }
 
     private void testConnectionHealth() {
         runDb(() -> { try (Connection c = openConnection(); PreparedStatement ps = c.prepareStatement("SELECT 1")) { try (ResultSet r = ps.executeQuery()) { return r.next() ? "ok" : "empty"; } } }, new DbCallback() {
             @Override public void ok(String body) { showNotice("اتصال سالم است.", false); if ("health".equals(activePage)) renderConnectionHealthPage(); else renderSettings(); }
-            @Override public void fail(Exception e) { showNotice(readableError(e), false); if ("health".equals(activePage)) renderConnectionHealthPage(); else renderSettings(); }
+            @Override public void fail(Exception e) { showNotice(MeelanoDiagnostics.safeFailure(e), false); if ("health".equals(activePage)) renderConnectionHealthPage(); else renderSettings(); }
         });
     }
 
@@ -30844,6 +31235,7 @@ public class MainActivity extends Activity {
 
     static class DbException extends Exception {
         DbException(String message) { super(message); }
+        DbException(String message, Throwable cause) { super(message, cause); }
     }
 
     private String shortChartLabel(String label) {

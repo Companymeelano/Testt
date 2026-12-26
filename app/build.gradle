@@ -28,8 +28,8 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk meelanoSdk
-        versionCode 206
-        versionName '7.0.6'
+        versionCode 207
+        versionName '7.0.7'
         resourceConfigurations += ['fa', 'en']
         vectorDrawables.useSupportLibrary = false
     }

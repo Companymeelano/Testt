@@ -27,7 +27,7 @@ workflow = (ROOT / '.github/workflows/build-apk.yml').read_text(encoding='utf-8'
 
 need("unified {" in build and "applicationId 'ir.meelano.visitor'" in build,
      'Gradle flavor unified باید شناسهٔ اصلی ir.meelano.visitor را نگه دارد')
-need("versionCode 206" in build and "versionName '7.0.6'" in build,
+need("versionCode 207" in build and "versionName '7.0.7'" in build,
      'کد/نام نسخهٔ انتشار باید پس از نسخهٔ نصب‌شده افزایش یابد')
 need('meelano_unified_edition">false' in base_edition,
      'مقدار پیش‌فرض edition یکپارچه باید برای flavorهای دیگر خاموش بماند')
@@ -186,13 +186,20 @@ need('"diagnostics".equals(permission[0])' in main
      and 'return MeelanoAccessPolicy.permissionForPage(page);' in main
      and '"diagnostics".equals(MeelanoAccessPolicy.permissionForPage("diagnostics"))' in access_policy_test,
      'مسیر عیب‌یابی باید به همان مجوز مشخص flavor یکپارچه نگاشت شود و در پیش‌فرض مدیر باشد')
-start = main.find('    private void loadDiagnosticsPage() {')
-end = main.find('\n    private ', start + 1) if start >= 0 else -1
-diagnostics = main[start:end] if start >= 0 and end > start else ''
-need('host = configuredSqlHost();' in diagnostics and 'port = configuredSqlPort();' in diagnostics
-     and 'MeelanoServerEndpoint.socketHost(host)' in diagnostics
-     and 'MeelanoServerEndpoint.jdbcHost(host)' in diagnostics,
-     'آزمون تشخیص اتصال باید از تنظیمات معتبر و قالب درست IPv6 استفاده کند')
+diag_run_start = main.find('    private void runComprehensiveDiagnostics(int generation) {')
+diag_endpoints_start = main.find('    private List<DiagnosticEndpoint> configuredSqlDiagnosticEndpoints() throws Exception {')
+diag_endpoints_end = main.find('\n    private ', diag_endpoints_start + 1) if diag_endpoints_start >= 0 else -1
+diag_runner = main[diag_run_start:diag_endpoints_start] if diag_run_start >= 0 and diag_endpoints_start > diag_run_start else ''
+diag_endpoints = main[diag_endpoints_start:diag_endpoints_end] if diag_endpoints_start >= 0 and diag_endpoints_end > diag_endpoints_start else ''
+diag_open_start = main.find('    private Connection openConnection() throws Exception {')
+diag_open_end = main.find('\n    /** Fail in ~3s', diag_open_start) if diag_open_start >= 0 else -1
+diag_open_connection = main[diag_open_start:diag_open_end] if diag_open_start >= 0 and diag_open_end > diag_open_start else ''
+need('configuredSqlDiagnosticEndpoints()' in diag_runner
+     and 'MeelanoServerEndpoint.socketHost(target.host)' in diag_runner
+     and 'SqlConnectionConfig.endpoints(this)' in diag_endpoints
+     and 'configuredSqlHost()' in diag_endpoints and 'configuredSqlPort()' in diag_endpoints
+     and 'MeelanoServerEndpoint.jdbcHost(host)' in diag_open_connection,
+     'عیب‌یابی باید مسیرهای معتبر LAN/WAN را بیازماید و socket/IPv6 را از همان تنظیم اتصال برنامه بگیرد')
 need('if (UNIFIED_EDITION && !canUsePermission("server_endpoint"))' in main,
      'تنظیم آدرس سرور در flavor یکپارچه باید پشت مجوز باشد')
 claim_start = sql_config.find('static boolean claimStartupSetupPrompt(Context context)')
@@ -284,7 +291,7 @@ need('expectedArtifactPath.equals(download.getPath())' in manifest
      'لینک دریافت باید به همان شاخه و فایل نسخه‌مند APK محدود شود')
 need('raw.githubusercontent.com' in updater and 'current.getUserInfo() != null' in updater,
      'دریافت APK باید میزبان و redirectهای ناامن را رد کند')
-need('"url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.6-release.apk"' in workflow,
+need('"url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.7-release.apk"' in workflow,
      'فید ساخت باید URL دانلود APK را برای به‌روزرسانی داخل برنامه ارائه کند')
 need('MessageDigest.getInstance("SHA-256")' in updater and 'getPackageArchiveInfo' in updater,
      'تمامیت فایل APK و مشخصات بسته پیش از نصب بررسی نمی‌شود')
@@ -302,13 +309,13 @@ need('unzip -p Test.zip Test/signing/meelano-install.p12' in workflow,
      'CI گواهی کلید نصب کاربر را از بستهٔ منبع نمی‌خواند')
 need('MEELANO_INSTALL_PASSWORD' in workflow and 'secrets.MEELANO_INSTALL_PASSWORD' in workflow,
      'گذرواژهٔ کلید فقط از Secret امن Actions خوانده نمی‌شود')
-need("ir.meelano.visitor' versionCode='206' versionName='7.0.6'" in workflow,
+need("ir.meelano.visitor' versionCode='207' versionName='7.0.7'" in workflow,
      'CI هویت package/version فایل نهایی را کنترل نمی‌کند')
 need('apksigner" verify --verbose --print-certs' in workflow,
      'CI امضای APK تحویلی را راستی‌آزمایی نمی‌کند')
 need('1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616' in workflow,
      'CI اثرانگشت گواهی نسخهٔ نصب‌شده را با خروجی جدید تطبیق نمی‌دهد')
-need('MEELANO-v7.0.6-release.apk' in workflow and 'signerSha256' in workflow and 'latest-unified.json' in workflow,
+need('MEELANO-v7.0.7-release.apk' in workflow and 'signerSha256' in workflow and 'latest-unified.json' in workflow,
      'CI فایل APK و فیدِ دارای digest و گواهی امضای آن را منتشر نمی‌کند')
 
 # The uploaded project archive is the authority for the user's original installation key.

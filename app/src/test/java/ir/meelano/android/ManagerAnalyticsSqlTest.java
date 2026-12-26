@@ -17,11 +17,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class ManagerAnalyticsSqlTest {
-    @Test public void latestDateQueryExcludesInactiveAndSoftDeletedFactorsAndTrimsFixedWidthDates() {
+    @Test public void latestDateQueryExcludesInactiveAndSoftDeletedFactors() {
         Set<String> columns = new HashSet<>(Arrays.asList("date", "active", "Deleted", "Status"));
         String sql = ManagerAnalytics.latestDateSql("sailfact", "date", columns);
 
-        assertTrue(sql.contains("MAX(NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(20),[date]))),N''))"));
+        assertTrue(sql.contains("MAX(NULLIF(CONVERT(nvarchar(20),[date]),N''))"));
         assertTrue(sql.contains("WHERE 1=1 AND (UPPER(LTRIM(RTRIM(TRY_CONVERT(nvarchar(20),[active]))))"));
         assertTrue(sql.contains("TRY_CONVERT(nvarchar(40),[Deleted])"));
         assertTrue(sql.contains("[Status]"));
@@ -38,7 +38,7 @@ public class ManagerAnalyticsSqlTest {
         assertTrue(week.contains("<=N'1405/07/14'"));
         assertTrue(month.contains(">=N'1405/06/14'"));
         assertTrue(year.contains(">=N'1404/07/14'"));
-        assertTrue("Persian digits in Atiran's fixed-width date fields must match ASCII boundaries", week.contains("N'۰',N'0'"));
+        assertTrue("The field's Jalali text must be trimmed and compared as text", week.contains("LEFT(LTRIM(RTRIM(TRY_CONVERT(nvarchar(30),x.[date]))),10)"));
         assertFalse("Jalali date columns cannot be converted to Gregorian SQL dates", week.contains("TRY_CONVERT(date"));
     }
 

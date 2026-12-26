@@ -220,8 +220,7 @@ final class ManagerAnalytics {
         String where = " WHERE 1=1" + activeAnd(cols, "");
         String softDelete = softDeleteCondition(cols, "");
         if (!softDelete.isEmpty()) where += " AND " + softDelete;
-        String date = "NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(20),[" + dateCol + "]))),N'')";
-        return "SELECT MAX(" + date + ") FROM dbo.[" + table + "]" + where;
+        return "SELECT MAX(NULLIF(CONVERT(nvarchar(20),[" + dateCol + "]),N'')) FROM dbo.[" + table + "]" + where;
     }
 
     static String latestDate(Connection c, String table, String preferredColumn) throws Exception {
@@ -230,7 +229,11 @@ final class ManagerAnalytics {
         if (dateCol == null) dateCol = resolve(cols, "date", "DATE", "tarikh", "Date");
         if (dateCol == null) return "";
         try (PreparedStatement ps = c.prepareStatement(latestDateSql(table, dateCol, cols))) {
-            try (ResultSet r = ps.executeQuery()) { return r.next() && r.getString(1) != null ? r.getString(1) : ""; }
+            try (ResultSet r = ps.executeQuery()) {
+                if (!r.next()) return "";
+                String value = r.getString(1);
+                return value == null ? "" : value.trim();
+            }
         }
     }
 
@@ -265,18 +268,9 @@ final class ManagerAnalytics {
         return MeelanoJalali.format(MeelanoJalali.toDay(year, month, Math.min(date[2], lastDay)));
     }
 
-    /** SQL expression that canonicalizes Atiran's Jalali date text (ASCII/Persian/Arabic digits). */
+    /** SQL expression for Atiran's fixed-width Jalali date text (kept as text, not Gregorian-converted). */
     private static String jalaliDateText(String columnRef) {
-        String text = "LTRIM(RTRIM(TRY_CONVERT(nvarchar(30)," + columnRef + ")))";
-        String[][] digits = {
-                {"N'۰'", "N'0'"}, {"N'۱'", "N'1'"}, {"N'۲'", "N'2'"}, {"N'۳'", "N'3'"}, {"N'۴'", "N'4'"},
-                {"N'۵'", "N'5'"}, {"N'۶'", "N'6'"}, {"N'۷'", "N'7'"}, {"N'۸'", "N'8'"}, {"N'۹'", "N'9'"},
-                {"N'٠'", "N'0'"}, {"N'١'", "N'1'"}, {"N'٢'", "N'2'"}, {"N'٣'", "N'3'"}, {"N'٤'", "N'4'"},
-                {"N'٥'", "N'5'"}, {"N'٦'", "N'6'"}, {"N'٧'", "N'7'"}, {"N'٨'", "N'8'"}, {"N'٩'", "N'9'"},
-                {"N'-'", "N'/"}, {"N'.'", "N'/"}
-        };
-        for (String[] digit : digits) text = "REPLACE(" + text + "," + digit[0] + "," + digit[1] + ")";
-        return text;
+        return "LTRIM(RTRIM(TRY_CONVERT(nvarchar(30)," + columnRef + ")))";
     }
 
     private static String jalaliColumnDate(String columnRef) {

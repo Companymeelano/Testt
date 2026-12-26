@@ -25,6 +25,18 @@ public class ManagerAnalyticsSqlIntegrationTest {
         }
     }
 
+    @Test public void affectedReportsExecuteWithSqlServer2014FunctionProfile() throws Exception {
+        Connection raw = openTestConnection();
+        String cacheKey = "manager-analytics-sql-2014-" + System.nanoTime();
+        boolean legacyFunctions = LegacySql.probe(raw, cacheKey);
+        boolean trimLegacy = LegacySql.probeTrim(raw, cacheKey);
+        assertFalse("SQL Server 2014 supports TRY_CONVERT", legacyFunctions);
+        assertTrue("SQL Server 2014 does not support TRIM", trimLegacy);
+        try (Connection connection = LegacySql.wrap(raw, legacyFunctions, trimLegacy)) {
+            runAffectedReports(connection);
+        }
+    }
+
     @Test public void affectedReportsExecuteAfterLegacySqlRewrite() throws Exception {
         Connection raw = openTestConnection();
         try (Connection connection = LegacySql.wrap(raw, true, true)) {

@@ -1,6 +1,6 @@
-Version: 7.0.7 (versionCode 207; package ir.meelano.visitor)
-Source commit: 9b26a94
-Workflow run: 52017595441
-Built at: 2026-12-26T22:26:23Z
-SHA-256: e9f50ae86273730221a3e7b3eb992892dbde41f8cbc7c3eb81d491c52f006289
+Version: 7.0.8 (versionCode 208; package ir.meelano.visitor)
+Source commit: 16880f9
+Workflow run: 52021377774
+Built at: 2026-12-26T23:00:27Z
+SHA-256: a86284c2c8c45039320a0bd895a08ea235770c6a84b0e9198a7fef7651835e87
 Signer SHA-256: 1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616

@@ -58,8 +58,9 @@
 
 - پس از اصلاح دروازهٔ prompt، `PYTHONPATH=/tmp/testt-python-deps python3 tools/verify_all.py` با **۲۴/۲۴** کنترل موفق شد؛ `unified_app_check.py` مقدار resource هر شش flavor را بررسی کرد و ۰ ایراد داد؛ `lux_api_check.py` نیز در ۶۰ فایل ۰ ایراد داشت.
 - پنج فایل Java مرتبط با اتصال/فعالیت/آزمون با `javalang` parse شدند؛ `py_compile` برای ابزارهای بررسی و `git diff --check` نیز موفق بودند.
-- اجرای GitHub Actions شمارهٔ `51852929914` برای commit منبع `a25e384` موفق است: static audit، `testUnifiedDebugUnitTest`، `assembleUnifiedRelease`، کنترل package و گواهی امضا، بارگذاری artifact و تحویل APK به `dist/` همین شاخه همگی سبز شدند. build محلی اجرا نشد چون Java/Gradle محلی در دسترس نبودند.
-- خروجی فعلی: نسخهٔ `7.0.6` / کد `206`، بستهٔ `ir.meelano.visitor`، حجم `4,780,893` بایت. SHA-256 فایل ثبت‌شده در شاخه و manifest برابر `85876a61a9f598e109ad3126a0e7f651e0484327669db47e0d87894e62df0c33` است؛ گواهی امضا همان fingerprint نصب اصلی `1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616` را دارد.
+- اجرای GitHub Actions شمارهٔ `51909026989` برای منبع `e5244cf` موفق است: static audit، `testUnifiedDebugUnitTest`، `assembleUnifiedRelease`، کنترل package و گواهی امضا، بارگذاری artifact و تحویل APK به `dist/` همین شاخه سبز شدند. تغییر بعدی `25bfa25` فقط به smoke test مربوط است و کد اپ را تغییر نمی‌دهد.
+- smoke test دستی و opt-in در run `51909480287` نیز روی emulator با API 35 موفق شد: نصب تازهٔ unified، نمایش wizard پیش از ورود با LAN/WAN، انتخاب «بعداً»، بازگشت به صفحهٔ ورود با میان‌بر تنظیم SQL، و ثبت هر دو flag مربوط به prompt/pending بررسی شد. شبیه‌ساز با KVM اجرا شد؛ artifact تشخیصی این run در Actions نگهداری می‌شود.
+- خروجی فعلی: نسخهٔ `7.0.6` / کد `206`، بستهٔ `ir.meelano.visitor`، حجم `4,780,893` بایت. SHA-256 ثبت‌شده در manifest برابر `cd863d94e464aac69174ca8a8f9ecad34b222ad176c6414d549c81de3885f5b2` است؛ گواهی امضا همان fingerprint نصب اصلی `1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616` را دارد.
 - **دانلود APK تأییدشدهٔ دارای آیکن جدید و wizard LAN/WAN:** [MEELANO-v7.0.6-release.apk](https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.6-release.apk). این workflow فقط artifact و فایل شاخه را تحویل می‌دهد و GitHub Release عمومی نساخته است.
 - APK قدیمی `7.0.5`/کد `205` از run `51600558835` پیش از wizard LAN/WAN ساخته شده و خروجی فعلی نیست.
-- بازبینی روی دستگاه/شبیه‌ساز برای `7.0.6` هنوز انجام نشده است.
+- آزمون emulator برای مسیر first-run موفق است؛ بازبینی فیزیکی روی دستگاه واقعی جداگانه انجام نشده است.

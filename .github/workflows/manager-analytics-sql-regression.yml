@@ -113,6 +113,34 @@ jobs:
             --tests ir.meelano.android.ManagerAnalyticsSqlIntegrationTest \
             --no-daemon --stacktrace
 
+      - name: Annotate SQL regression failures with JUnit details
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          reports = sorted(Path("app/build/test-results/testUnifiedDebugUnitTest").glob("TEST-*.xml"))
+          emitted = False
+          for report in reports:
+              try:
+                  root = ET.parse(report).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              for case in root.findall("testcase"):
+                  for failure in case.findall("failure") + case.findall("error"):
+                      name = ".".join(part for part in (case.get("classname"), case.get("name")) if part)
+                      detail = " ".join(part for part in (failure.get("message", ""), failure.text or "") if part).strip()
+                      detail = re.sub(r"(?i)(password|pwd)\s*=\s*[^;\s]+", r"\1=***", detail)
+                      detail = detail[:1800] or "Test failed without an assertion message."
+                      print(f"::error title={name}::{detail}")
+                      emitted = True
+          if not emitted:
+              print("::error title=SQL regression failed::Gradle failed before producing a JUnit XML report.")
+          PY
+
       - name: Remove disposable SQL Server
         if: always()
         shell: bash

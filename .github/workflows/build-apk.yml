@@ -189,3 +189,12 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           script: bash .github/scripts/check-sql-onboarding-emulator.sh
+
+      - name: Upload SQL emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sql-onboarding-emulator-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/sql-onboarding-emulator.log
+          if-no-files-found: ignore
+          retention-days: 7

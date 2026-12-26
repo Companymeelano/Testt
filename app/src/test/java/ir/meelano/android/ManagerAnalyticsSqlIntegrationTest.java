@@ -119,6 +119,7 @@ public class ManagerAnalyticsSqlIntegrationTest {
         assertNotNull(todayPurchases);
         assertNotNull(salesRange);
         assertNotNull(trend);
+        assertTrue("The Jalali-dated sample should produce a real sales trend instead of a silent empty chart", trend.length() > 0);
         assertNotNull(aging);
         assertNotNull(debtorAging);
         assertFalse("Sample database should contain sales dates", "—".equals(todaySales.optString("date")));

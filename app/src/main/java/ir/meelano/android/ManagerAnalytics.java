@@ -220,7 +220,8 @@ final class ManagerAnalytics {
         String where = " WHERE 1=1" + activeAnd(cols, "");
         String softDelete = softDeleteCondition(cols, "");
         if (!softDelete.isEmpty()) where += " AND " + softDelete;
-        return "SELECT MAX(NULLIF(CONVERT(nvarchar(20),[" + dateCol + "]),N'')) FROM dbo.[" + table + "]" + where;
+        String date = "NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(20),[" + dateCol + "]))),N'')";
+        return "SELECT MAX(" + date + ") FROM dbo.[" + table + "]" + where;
     }
 
     static String latestDate(Connection c, String table, String preferredColumn) throws Exception {
@@ -240,10 +241,61 @@ final class ManagerAnalytics {
         return range < 0 || range > 3 ? 2 : range;
     }
 
-    private static String rangeCondition(Set<String> cols, String dateCol, String latest, int range, String alias) {
+    private static String jalaliDate(String value) {
+        int day = MeelanoJalali.parse(value);
+        return day < 0 ? null : MeelanoJalali.format(day);
+    }
+
+    private static String jalaliMinusDays(String value, int days) {
+        int day = MeelanoJalali.parse(value);
+        return day < 0 ? null : MeelanoJalali.format(day - days);
+    }
+
+    /** Subtract Jalali calendar months, clamping to the last day when the target month is shorter. */
+    private static String jalaliMinusMonths(String value, int months) {
+        int dayNumber = MeelanoJalali.parse(value);
+        if (dayNumber < 0) return null;
+        int[] date = MeelanoJalali.fromDay(dayNumber);
+        int monthIndex = date[0] * 12 + date[1] - 1 - months;
+        int year = Math.floorDiv(monthIndex, 12);
+        int month = Math.floorMod(monthIndex, 12) + 1;
+        int nextYear = month == 12 ? year + 1 : year;
+        int nextMonth = month == 12 ? 1 : month + 1;
+        int lastDay = MeelanoJalali.fromDay(MeelanoJalali.toDay(nextYear, nextMonth, 1) - 1)[2];
+        return MeelanoJalali.format(MeelanoJalali.toDay(year, month, Math.min(date[2], lastDay)));
+    }
+
+    /** SQL expression that canonicalizes Atiran's Jalali date text (ASCII/Persian/Arabic digits). */
+    private static String jalaliDateText(String columnRef) {
+        String text = "LTRIM(RTRIM(TRY_CONVERT(nvarchar(30)," + columnRef + ")))";
+        String[][] digits = {
+                {"N'۰'", "N'0'"}, {"N'۱'", "N'1'"}, {"N'۲'", "N'2'"}, {"N'۳'", "N'3'"}, {"N'۴'", "N'4'"},
+                {"N'۵'", "N'5'"}, {"N'۶'", "N'6'"}, {"N'۷'", "N'7'"}, {"N'۸'", "N'8'"}, {"N'۹'", "N'9'"},
+                {"N'٠'", "N'0'"}, {"N'١'", "N'1'"}, {"N'٢'", "N'2'"}, {"N'٣'", "N'3'"}, {"N'٤'", "N'4'"},
+                {"N'٥'", "N'5'"}, {"N'٦'", "N'6'"}, {"N'٧'", "N'7'"}, {"N'٨'", "N'8'"}, {"N'٩'", "N'9'"},
+                {"N'-'", "N'/"}, {"N'.'", "N'/"}
+        };
+        for (String[] digit : digits) text = "REPLACE(" + text + "," + digit[0] + "," + digit[1] + ")";
+        return text;
+    }
+
+    private static String jalaliColumnDate(String columnRef) {
+        return "LEFT(" + jalaliDateText(columnRef) + ",10)";
+    }
+
+    static String rangeCondition(Set<String> cols, String dateCol, String latest, int range, String alias) {
         range = normalizeRange(range);
-        String q = quote(latest);
         String p = alias + ".[" + dateCol + "]";
+        String jalaliLatest = jalaliDate(latest);
+        if (jalaliLatest != null) {
+            String date = jalaliColumnDate(p);
+            if (range == 0) return date + "=" + quote(jalaliLatest);
+            String start = range == 1 ? jalaliMinusDays(jalaliLatest, 6)
+                    : range == 2 ? jalaliMinusMonths(jalaliLatest, 1)
+                    : jalaliMinusMonths(jalaliLatest, 12);
+            return date + ">=" + quote(start) + " AND " + date + "<=" + quote(jalaliLatest);
+        }
+        String q = quote(latest);
         String conv = "TRY_CONVERT(nvarchar(30)," + p + ")";
         String dExpr = "TRY_CONVERT(date," + conv + ")";
         if (range == 0) return "(" + conv + "=" + q + " OR LEFT(" + conv + ",10)=LEFT(" + q + ",10))";
@@ -258,6 +310,26 @@ final class ManagerAnalytics {
     static String previousRangeCondition(String dateCol, String latest, int range) {
         if (dateCol == null || dateCol.trim().isEmpty() || latest == null || latest.trim().isEmpty()) return "1=1";
         int selectedRange = normalizeRange(range);
+        String jalaliLatest = jalaliDate(latest);
+        if (jalaliLatest != null) {
+            String date = jalaliColumnDate("x.[" + dateCol + "]");
+            String start;
+            String end;
+            if (selectedRange == 0) {
+                start = jalaliMinusDays(jalaliLatest, 1);
+                end = jalaliLatest;
+            } else if (selectedRange == 1) {
+                start = jalaliMinusDays(jalaliLatest, 13);
+                end = jalaliMinusDays(jalaliLatest, 6);
+            } else if (selectedRange == 2) {
+                start = jalaliMinusMonths(jalaliLatest, 2);
+                end = jalaliMinusMonths(jalaliLatest, 1);
+            } else {
+                start = jalaliMinusMonths(jalaliLatest, 24);
+                end = jalaliMinusMonths(jalaliLatest, 12);
+            }
+            return date + ">=" + quote(start) + " AND " + date + "<" + quote(end);
+        }
         String date = "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),x.[" + dateCol + "]))";
         String latestDate = "TRY_CONVERT(date," + quote(latest) + ")";
         if (selectedRange == 0) {
@@ -322,11 +394,18 @@ final class ManagerAnalytics {
         String amountCol = resolve(cols, "all");
         String numberCol = resolve(cols, "shfacfo");
         if (dateCol == null || amountCol == null) return arr;
-        String dExpr = "TRY_CONVERT(nvarchar(10),TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),h.[" + dateCol + "])),23)";
-        String inner = "WHERE x.[" + dateCol + "] IS NOT NULL" + activeAnd(cols, "x");
+        String latest = latestDate(c, "sailfact", dateCol);
+        boolean jalaliDates = jalaliDate(latest) != null;
+        String dExpr = jalaliDates
+                ? jalaliColumnDate("h.[" + dateCol + "]")
+                : "TRY_CONVERT(nvarchar(10),TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),h.[" + dateCol + "])),23)";
+        String innerDate = jalaliDates
+                ? jalaliColumnDate("x.[" + dateCol + "]")
+                : "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),x.[" + dateCol + "]))";
+        String inner = "WHERE x.[" + dateCol + "] IS NOT NULL AND " + innerDate + " IS NOT NULL" + activeAnd(cols, "x");
         String soft = softDeleteCondition(cols, "x"); if (!soft.isEmpty()) inner += " AND " + soft;
         String source = dedupeFactorSource("sailfact", cols, numberCol, "h", inner);
-        String sql = "SELECT TOP (" + days + ") " + dExpr + ", ISNULL(SUM(" + sqlNumberExpr("h", amountCol, "decimal(19,2)") + "),0) FROM " + source + " GROUP BY " + dExpr + " ORDER BY 1 DESC";
+        String sql = "SELECT TOP (" + Math.max(1, days) + ") " + dExpr + ", ISNULL(SUM(" + sqlNumberExpr("h", amountCol, "decimal(19,2)") + "),0) FROM " + source + " GROUP BY " + dExpr + " ORDER BY 1 DESC";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             try (ResultSet r = ps.executeQuery()) { while (r.next()) { JSONObject o = new JSONObject(); o.put("label", r.getString(1) == null ? "—" : r.getString(1)); o.put("value", r.getDouble(2)); arr.put(o); } }
         }
@@ -405,7 +484,10 @@ final class ManagerAnalytics {
                 try (PreparedStatement ps = c.prepareStatement("SELECT COUNT_BIG(1) FROM dbo.CUSTOMERS c WHERE NOT EXISTS (SELECT 1 FROM dbo.sailfact s WHERE TRY_CONVERT(nvarchar(100),s.[" + sShmo + "])=TRY_CONVERT(nvarchar(100),c.[" + cShmo + "]))")) {
                     try (ResultSet r = ps.executeQuery()) { if (r.next()) never = r.getLong(1); }
                 }
-                try (PreparedStatement ps = c.prepareStatement("SELECT COUNT_BIG(1) FROM dbo.CUSTOMERS c WHERE EXISTS (SELECT 1 FROM dbo.sailfact s WHERE TRY_CONVERT(nvarchar(100),s.[" + sShmo + "])=TRY_CONVERT(nvarchar(100),c.[" + cShmo + "])) AND NOT EXISTS (SELECT 1 FROM dbo.sailfact s WHERE TRY_CONVERT(nvarchar(100),s.[" + sShmo + "])=TRY_CONVERT(nvarchar(100),c.[" + cShmo + "]) AND TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),s.[" + sDate + "]))>=DATEADD(day,-60,CONVERT(date,GETDATE())))")) {
+                String recentDate = jalaliDate(latest) != null
+                        ? jalaliColumnDate("s.[" + sDate + "]") + ">=" + quote(jalaliMinusDays(latest, 60))
+                        : "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),s.[" + sDate + "]))>=DATEADD(day,-60,TRY_CONVERT(date," + quote(latest) + "))";
+                try (PreparedStatement ps = c.prepareStatement("SELECT COUNT_BIG(1) FROM dbo.CUSTOMERS c WHERE EXISTS (SELECT 1 FROM dbo.sailfact s WHERE TRY_CONVERT(nvarchar(100),s.[" + sShmo + "])=TRY_CONVERT(nvarchar(100),c.[" + cShmo + "])) AND NOT EXISTS (SELECT 1 FROM dbo.sailfact s WHERE TRY_CONVERT(nvarchar(100),s.[" + sShmo + "])=TRY_CONVERT(nvarchar(100),c.[" + cShmo + "]) AND " + recentDate + ")")) {
                     try (ResultSet r = ps.executeQuery()) { if (r.next()) inactive = r.getLong(1); }
                 }
             }
@@ -479,8 +561,19 @@ final class ManagerAnalytics {
         String amount = resolve(cols, "getchkmab", "mablagh", "amount");
         String dateCol = resolve(cols, "sarresid", "getchkdate", "chkdate", "date", "t_date");
         if (amount == null || dateCol == null) return o;
-        String dd = "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),[" + dateCol + "]))";
-        String bucket = "CASE WHEN " + dd + "<CONVERT(date,GETDATE()) THEN N'over' WHEN " + dd + "<=DATEADD(day,7,CONVERT(date,GETDATE())) THEN N'soon' ELSE N'ok' END";
+        String latest = latestDate(c, "getchk", dateCol);
+        boolean jalaliDates = jalaliDate(latest) != null;
+        String dd = jalaliDates
+                ? jalaliColumnDate("[" + dateCol + "]")
+                : "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),[" + dateCol + "]))";
+        String bucket;
+        if (jalaliDates) {
+            String today = MeelanoJalali.format(MeelanoJalali.today());
+            String soon = MeelanoJalali.format(MeelanoJalali.today() + 7);
+            bucket = "CASE WHEN " + dd + "<" + quote(today) + " THEN N'over' WHEN " + dd + "<=" + quote(soon) + " THEN N'soon' ELSE N'ok' END";
+        } else {
+            bucket = "CASE WHEN " + dd + "<CONVERT(date,GETDATE()) THEN N'over' WHEN " + dd + "<=DATEADD(day,7,CONVERT(date,GETDATE())) THEN N'soon' ELSE N'ok' END";
+        }
         String sql = "SELECT " + bucket + ", COUNT_BIG(1), ISNULL(SUM(TRY_CONVERT(decimal(19,2),[" + amount + "])),0) FROM dbo.[getchk] WHERE " + dd + " IS NOT NULL GROUP BY " + bucket;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             try (ResultSet r = ps.executeQuery()) {
@@ -502,7 +595,11 @@ final class ManagerAnalytics {
         String sNum = resolve(sail, "shfacfo");
         String sAll = resolve(sail, "all");
         if (sDate != null && sAll != null) {
-            String sql = "SELECT TOP (5) TRY_CONVERT(nvarchar(20),[" + sDate + "]), " + (sNum == null ? "CAST(NULL AS nvarchar(80))" : "TRY_CONVERT(nvarchar(80),[" + sNum + "])") + ", " + sqlNumberExpr(null, sAll, "decimal(19,2)") + " FROM dbo.sailfact ORDER BY TRY_CONVERT(datetime2,TRY_CONVERT(nvarchar(30),[" + sDate + "])) DESC";
+            String latest = latestDate(c, "sailfact", sDate);
+            String orderDate = jalaliDate(latest) != null
+                    ? jalaliColumnDate("[" + sDate + "]")
+                    : "TRY_CONVERT(datetime2,TRY_CONVERT(nvarchar(30),[" + sDate + "]))";
+            String sql = "SELECT TOP (5) TRY_CONVERT(nvarchar(20),[" + sDate + "]), " + (sNum == null ? "CAST(NULL AS nvarchar(80))" : "TRY_CONVERT(nvarchar(80),[" + sNum + "])") + ", " + sqlNumberExpr(null, sAll, "decimal(19,2)") + " FROM dbo.sailfact ORDER BY " + orderDate + " DESC";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 try (ResultSet r = ps.executeQuery()) { while (r.next()) { JSONObject o = new JSONObject(); o.put("type", "sale"); o.put("date", r.getString(1) == null ? "—" : r.getString(1)); o.put("number", r.getString(2) == null ? "" : r.getString(2)); o.put("amount", r.getDouble(3)); arr.put(o); } }
             }
@@ -511,7 +608,11 @@ final class ManagerAnalytics {
         String gAmt = resolve(gc, "getchkmab", "mablagh", "amount");
         String gDate = resolve(gc, "getchkdate", "chkdate", "date");
         if (gAmt != null && gDate != null) {
-            try (PreparedStatement ps = c.prepareStatement("SELECT TOP (3) TRY_CONVERT(nvarchar(20),[" + gDate + "]), TRY_CONVERT(decimal(19,2),[" + gAmt + "]) FROM dbo.getchk ORDER BY TRY_CONVERT(datetime2,TRY_CONVERT(nvarchar(30),[" + gDate + "])) DESC")) {
+            String latest = latestDate(c, "getchk", gDate);
+            String orderDate = jalaliDate(latest) != null
+                    ? jalaliColumnDate("[" + gDate + "]")
+                    : "TRY_CONVERT(datetime2,TRY_CONVERT(nvarchar(30),[" + gDate + "]))";
+            try (PreparedStatement ps = c.prepareStatement("SELECT TOP (3) TRY_CONVERT(nvarchar(20),[" + gDate + "]), TRY_CONVERT(decimal(19,2),[" + gAmt + "]) FROM dbo.getchk ORDER BY " + orderDate + " DESC")) {
                 try (ResultSet r = ps.executeQuery()) { while (r.next()) { JSONObject o = new JSONObject(); o.put("type", "check"); o.put("date", r.getString(1) == null ? "—" : r.getString(1)); o.put("amount", r.getDouble(2)); arr.put(o); } }
             }
         }

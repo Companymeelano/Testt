@@ -7,6 +7,7 @@ import org.junit.Test;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -16,27 +17,46 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class ManagerAnalyticsSqlTest {
-    @Test public void latestDateQueryExcludesInactiveAndSoftDeletedFactors() {
+    @Test public void latestDateQueryExcludesInactiveAndSoftDeletedFactorsAndTrimsFixedWidthDates() {
         Set<String> columns = new HashSet<>(Arrays.asList("date", "active", "Deleted", "Status"));
         String sql = ManagerAnalytics.latestDateSql("sailfact", "date", columns);
 
+        assertTrue(sql.contains("MAX(NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(20),[date]))),N''))"));
         assertTrue(sql.contains("WHERE 1=1 AND (UPPER(LTRIM(RTRIM(TRY_CONVERT(nvarchar(20),[active]))))"));
         assertTrue(sql.contains("TRY_CONVERT(nvarchar(40),[Deleted])"));
         assertTrue(sql.contains("[Status]"));
     }
 
-    @Test public void twelveMonthComparisonUsesThePreviousTwelveMonthWindow() {
-        String current = ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 3);
+    @Test public void jalaliRangesUseCanonicalCalendarBoundariesInsteadOfGregorianSqlDateParsing() {
+        String day = ManagerAnalytics.rangeCondition(Collections.emptySet(), "date", "1405/07/14", 0, "x");
+        String week = ManagerAnalytics.rangeCondition(Collections.emptySet(), "date", "1405/07/14", 1, "x");
+        String month = ManagerAnalytics.rangeCondition(Collections.emptySet(), "date", "1405/07/14", 2, "x");
+        String year = ManagerAnalytics.rangeCondition(Collections.emptySet(), "date", "1405/07/14", 3, "x");
 
-        assertTrue(current.contains("DATEADD(month,-24,TRY_CONVERT(date,N'1405/09/15'))"));
-        assertTrue(current.contains("DATEADD(month,-12,TRY_CONVERT(date,N'1405/09/15'))"));
-        assertFalse("The prior-year window must not use the one-month comparison", current.contains("DATEADD(month,-2,"));
+        assertTrue(day.endsWith("=N'1405/07/14'"));
+        assertTrue(week.contains(">=N'1405/07/08'"));
+        assertTrue(week.contains("<=N'1405/07/14'"));
+        assertTrue(month.contains(">=N'1405/06/14'"));
+        assertTrue(year.contains(">=N'1404/07/14'"));
+        assertTrue("Persian digits in Atiran's fixed-width date fields must match ASCII boundaries", week.contains("N'۰',N'0'"));
+        assertFalse("Jalali date columns cannot be converted to Gregorian SQL dates", week.contains("TRY_CONVERT(date"));
+    }
+
+    @Test public void twelveMonthComparisonUsesJalaliPreviousTwelveMonthBoundaries() {
+        String previous = ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 3);
+
+        assertTrue(previous.contains(">=N'1403/09/15'"));
+        assertTrue(previous.contains("<N'1404/09/15'"));
+        assertFalse("The Jalali comparison should not pass its dates to Gregorian DATEADD", previous.contains("DATEADD(month"));
     }
 
     @Test public void previousComparisonUsesSameDurationForEachSupportedRange() {
-        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 0).contains("DATEADD(day,-1,"));
-        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 1).contains("DATEADD(day,-13,"));
-        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 2).contains("DATEADD(month,-2,"));
+        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 0).contains(">=N'1405/09/14'"));
+        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 1).contains(">=N'1405/09/02'"));
+        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 1).contains("<N'1405/09/09'"));
+        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 2).contains(">=N'1405/07/15'"));
+        assertTrue(ManagerAnalytics.previousRangeCondition("date", "1405/09/15", 2).contains("<N'1405/08/15'"));
+        assertTrue(ManagerAnalytics.previousRangeCondition("date", "2026-12-26", 1).contains("DATEADD(day,-13,"));
         assertEquals(2, ManagerAnalytics.normalizeRange(99));
         assertEquals(2, ManagerAnalytics.normalizeRange(-1));
         assertEquals(3, ManagerAnalytics.normalizeRange(3));

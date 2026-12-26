@@ -28,6 +28,29 @@ public class ManagerAnalyticsSqlIntegrationTest {
         }
     }
 
+    @Test public void executiveDashboardFetchKeepsCoreSectionsAndReportsPartialFailures() throws Exception {
+        try (Connection connection = openTestConnection()) {
+            JSONObject dashboard = ManagerAnalytics.fetch(connection, 3);
+            assertEquals(3, dashboard.optInt("range", -1));
+            assertNotNull("Dashboard must include its latest-day sales/purchases block", dashboard.optJSONObject("today"));
+            assertNotNull("Dashboard must include the selected-range sales block", dashboard.optJSONObject("sales"));
+            assertNotNull("Dashboard must include a structured partial-error list", dashboard.optJSONArray("errors"));
+            assertTrue("Dashboard freshness timestamp must be recorded after the query completes",
+                    dashboard.optLong("syncAt", 0L) > 0L);
+            assertFalse("The sample sales query should not be reported as a partial failure",
+                    hasSectionError(dashboard.optJSONArray("errors"), "sales"));
+            assertFalse("The sample purchase query should not be reported as a partial failure",
+                    hasSectionError(dashboard.optJSONArray("errors"), "purchases"));
+            JSONObject today = dashboard.optJSONObject("today");
+            JSONObject latestSales = today == null ? null : today.optJSONObject("sales");
+            assertNotNull("The latest-day sales block must be present", latestSales);
+            assertTrue("The latest valid sale date must return its source row, not a silent zero",
+                    latestSales.optLong("docs", 0L) > 0L);
+            assertTrue("The selected trailing-year window must include the latest valid sale",
+                    dashboard.optJSONObject("sales").optLong("docs", 0L) > 0L);
+        }
+    }
+
     @Test public void affectedReportsExecuteWithDetectedServerFunctionProfile() throws Exception {
         Connection raw = openTestConnection();
         String cacheKey = "manager-analytics-detected-" + System.nanoTime();
@@ -70,6 +93,15 @@ public class ManagerAnalyticsSqlIntegrationTest {
                 password == null ? "" : password);
     }
 
+    private static boolean hasSectionError(JSONArray errors, String section) {
+        if (errors == null || section == null) return false;
+        for (int i = 0; i < errors.length(); i++) {
+            String message = errors.optString(i, "");
+            if (message.startsWith(section + ":")) return true;
+        }
+        return false;
+    }
+
     private static void runAffectedReports(Connection connection) throws Exception {
         ManagerAnalytics.clearMetadataCache();
         Set<String> columns = ManagerAnalytics.columns(connection, "sailfact");
@@ -91,5 +123,11 @@ public class ManagerAnalyticsSqlIntegrationTest {
         assertNotNull(debtorAging);
         assertFalse("Sample database should contain sales dates", "—".equals(todaySales.optString("date")));
         assertFalse("Sample database should contain purchase dates", "—".equals(todayPurchases.optString("date")));
+        assertTrue("The latest active sales date must produce at least one sales row",
+                todaySales.optLong("docs", 0L) > 0L);
+        assertTrue("The latest active purchase date must produce at least one purchase row",
+                todayPurchases.optLong("docs", 0L) > 0L);
+        assertTrue("The latest sale must remain inside the selected seven-day range",
+                salesRange.optLong("docs", 0L) > 0L);
     }
 }

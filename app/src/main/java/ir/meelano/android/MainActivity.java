@@ -254,8 +254,9 @@ public class MainActivity extends Activity {
     private LinearLayout pageDock;
     private LinearLayout managerApprovalsRow;
     private TextView managerAppTitle;
-    private int managerReportRange = 2; // default 30 days — "today" often has no sales yet and looked like empty reports
+    private int managerReportRange = 2; // Default 30 days; use the latest recorded day for the day-only comparison.
     private String managerExecCacheJson;
+    private long managerExecRequestSerial = 0L;
     private String managerDrillKind = "sales";
     private int managerReportListCap = 5;
     private String managerReportsCacheJson;
@@ -362,7 +363,7 @@ public class MainActivity extends Activity {
         // brand and theme for every account; manager routes are enabled from the signed-in role.
         if (MANAGER_EDITION) { STORE_EDITION = false; STAFF_EDITION = false; }
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        managerReportRange = prefs.getInt("mgr_range", 2);
+        managerReportRange = ManagerAnalytics.normalizeRange(prefs.getInt("mgr_range", 2));
         loadMeelanoFonts();
         if (VISITOR_EDITION) prepareVisitorEditionDefaults();
         applyTheme(prefs.getString(KEY_THEME, defaultThemeId()));
@@ -4357,8 +4358,8 @@ public class MainActivity extends Activity {
      * هر کاشی یک بخش واقعی برنامه را باز می‌کند؛ هیچ اقلام تزئینیِ بی‌عمل وجود ندارد.
      */
     private void addManagerCommandCenter() {
-        luxAdd(MeelanoLuxe.section(uiHost, "۱", "میز فرمان مدیر",
-                "شش بخش اصلی، هر کدام یک لمس فاصله — همهٔ اعداد از آتیران و بدون داده ساختگی.",
+        luxAdd(MeelanoLuxe.section(uiHost, MeelanoCharts.fa(String.valueOf(++luxSectionSeq)), "میز فرمان مدیر",
+                "میانبر شش بخش اصلی؛ برای مشاهدهٔ شاخص‌ها، تاریخ و وضعیت دریافت به کارت‌های بالاتر نگاه کنید.",
                 MeelanoLuxe.I.GAUGE, GOLD), 10f);
         java.util.List<View> tiles = new java.util.ArrayList<>();
         tiles.add(MeelanoLuxe.tile(uiHost, MeelanoLuxe.I.TREND, "اتاق فروش",
@@ -13785,7 +13786,7 @@ public class MainActivity extends Activity {
 
     private View managerRangeRow(Runnable reload) {
         LinearLayout filters = new LinearLayout(this); filters.setOrientation(LinearLayout.HORIZONTAL);
-        String[] labels = {"امروز", "۷ روز", "۳۰ روز", "۱۲ ماه"};
+        String[] labels = {"آخرین روز", "۷ روز", "۳۰ روز", "۱۲ ماه"};
         for (int i = 0; i < labels.length; i++) { final int rr = i; Button b = i == managerReportRange ? primaryButton(labels[i]) : secondaryButton(labels[i]); b.setMinimumWidth(dp(84)); b.setOnClickListener(v -> { managerReportRange = rr; prefs.edit().putInt("mgr_range", rr).apply(); reload.run(); }); filters.addView(b, weightedButtonLp()); }
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, -2); fp.setMargins(0, 0, 0, dp(12));
         HorizontalScrollView h = hScrollWrap(filters);
@@ -14021,17 +14022,71 @@ public class MainActivity extends Activity {
     }
 
     private void loadManagerExecutive() {
+        final int requestedRange = ManagerAnalytics.normalizeRange(managerReportRange);
+        managerReportRange = requestedRange;
+        final long requestSerial = ++managerExecRequestSerial;
         content.removeAllViews();
         addHero("داشبورد اجرایی", "KPIهای زنده از آتیران — هر کارت قابل دریل‌داون به رکوردهای واقعی است.");
         content.addView(managerSkeleton(), new LinearLayout.LayoutParams(-1, -2));
-        runDb(() -> { try (Connection c = openConnection()) { return ManagerAnalytics.fetch(c, managerReportRange).toString(); } }, new DbCallback() {
-            @Override public void ok(String body) { managerExecCacheJson = body; prefs.edit().putString("cache_manager_exec", body).apply(); renderManagerExecutive(safeJson(body)); }
+        runDb(() -> { try (Connection c = openConnection()) { return ManagerAnalytics.fetch(c, requestedRange).toString(); } }, new DbCallback() {
+            @Override public void ok(String body) {
+                JSONObject result = safeJson(body);
+                boolean valid = result.optInt("range", -1) == requestedRange
+                        && result.optLong("syncAt", 0L) > 0
+                        && result.optJSONArray("errors") != null;
+                if (requestSerial != managerExecRequestSerial || requestedRange != managerReportRange) return;
+                if (valid && !ManagerAnalytics.hasFetchErrors(result)) {
+                    managerExecCacheJson = body;
+                    if (prefs != null) prefs.edit()
+                            .putString(managerExecCacheKey(requestedRange), body)
+                            .putString("cache_manager_exec", body)
+                            .apply();
+                }
+                if (!valid) {
+                    showPageError("داشبورد", new Exception("پاسخ داشبورد قابل‌خواندن نبود."), () -> loadManagerExecutive());
+                    return;
+                }
+                renderManagerExecutive(result);
+            }
             @Override public void fail(Exception e) {
-                String cached = prefs.getString("cache_manager_exec", "");
-                if (cached != null && !cached.trim().isEmpty()) { managerExecCacheJson = cached; renderManagerExecutive(safeJson(cached)); addCacheBanner("داشبورد آفلاین", "اتصال برقرار نشد؛ آخرین داده ذخیره‌شده نمایش داده می‌شود."); return; }
+                if (requestSerial != managerExecRequestSerial || requestedRange != managerReportRange) return;
+                String cached = readManagerExecutiveCache(requestedRange);
+                if (cached != null) {
+                    managerExecCacheJson = cached;
+                    JSONObject saved = safeJson(cached);
+                    renderManagerExecutive(saved);
+                    addCacheBanner("نمایش آخرین دریافت کامل", "اتصال برقرار نشد؛ دادهٔ کامل همین بازه که "
+                            + freshnessText(saved.optLong("syncAt", 0L)) + " دریافت شده بود، نمایش داده می‌شود.");
+                    return;
+                }
                 showPageError("داشبورد", e, () -> loadManagerExecutive());
             }
         });
+    }
+
+    private String managerExecCacheKey(int range) {
+        return "cache_manager_exec_range_" + ManagerAnalytics.normalizeRange(range);
+    }
+
+    private boolean isUsableManagerExecCache(String body, int range) {
+        if (body == null || body.trim().isEmpty()) return false;
+        JSONObject saved = safeJson(body);
+        JSONArray errors = saved.optJSONArray("errors");
+        return saved.optInt("range", -1) == ManagerAnalytics.normalizeRange(range)
+                && saved.optLong("syncAt", 0L) > 0
+                && errors != null && errors.length() == 0;
+    }
+
+    private String readManagerExecutiveCache(int range) {
+        if (isUsableManagerExecCache(managerExecCacheJson, range)) return managerExecCacheJson;
+        if (prefs == null) return null;
+        String ranged = prefs.getString(managerExecCacheKey(range), "");
+        if (isUsableManagerExecCache(ranged, range)) return ranged;
+        // Migrate the former single cache only when it demonstrably belongs to this exact range.
+        String legacy = prefs.getString("cache_manager_exec", "");
+        if (!isUsableManagerExecCache(legacy, range)) return null;
+        prefs.edit().putString(managerExecCacheKey(range), legacy).apply();
+        return legacy;
     }
 
     private JSONObject safeJson(String body) { try { return new JSONObject(body); } catch (Exception e) { return new JSONObject(); } }
@@ -14124,23 +14179,72 @@ public class MainActivity extends Activity {
         luxAdd(strip, 10f);
     }
 
+    private String managerFetchErrorLabel(String key) {
+        if (key == null) return "گزارش";
+        if (key.startsWith("today")) return "فروش و خریدِ آخرین روز";
+        if (key.startsWith("sales")) return "فروش بازه";
+        if (key.startsWith("purchases")) return "خرید بازه";
+        if (key.startsWith("trend")) return "روند فروش";
+        if (key.startsWith("receivables")) return "مطالبات";
+        if (key.startsWith("debtors")) return "بدهکاران";
+        if (key.startsWith("customers")) return "وضعیت مشتریان";
+        if (key.startsWith("visitors")) return "عملکرد ویزیتورها";
+        if (key.startsWith("products")) return "تحلیل کالا";
+        if (key.startsWith("checkBuckets")) return "وضعیت چک‌ها";
+        if (key.startsWith("aging")) return "سن مطالبات";
+        if (key.startsWith("credit")) return "اعتبار مشتریان";
+        if (key.startsWith("debtorAging")) return "سن بدهی مشتریان";
+        if (key.startsWith("feed")) return "آخرین فعالیت‌ها";
+        return "گزارش";
+    }
+
+    private void addManagerExecutiveFetchErrors(JSONObject data) {
+        JSONArray errors = data == null ? null : data.optJSONArray("errors");
+        if (errors == null || errors.length() == 0) return;
+        LinearLayout c = card();
+        c.setBackground(gradient(new int[]{alpha(WARNING, 30), alpha(DANGER, 10), alpha(SURFACE, 248)},
+                GradientDrawable.Orientation.RIGHT_LEFT, 22));
+        c.addView(text("دریافت داشبورد ناقص است", 14.5f, tc(WARNING), Typeface.BOLD),
+                new LinearLayout.LayoutParams(-1, -2));
+        TextView note = text("اتصال برقرار است، اما بعضی پرس‌وجوها نتیجه ندادند. رقم خالی را با صفر یا «بدون رکورد» اشتباه نگیرید.",
+                10.5f, MUTED, Typeface.NORMAL);
+        note.setLineSpacing(dp(2), 1.04f);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+        np.setMargins(0, dp(3), 0, dp(3));
+        c.addView(note, np);
+        for (int i = 0; i < Math.min(6, errors.length()); i++) {
+            String raw = errors.optString(i, "گزارش: خطای نامشخص");
+            int separator = raw.indexOf(':');
+            String key = separator < 0 ? raw : raw.substring(0, separator).trim();
+            String detail = separator < 0 ? "دریافت این بخش موفق نبود." : raw.substring(separator + 1).trim();
+            addActionItem(c, managerFetchErrorLabel(key), limitText(detail, 120), WARNING);
+        }
+        Button retry = secondaryButton("تلاش دوباره برای دریافت");
+        retry.setOnClickListener(v -> loadManagerExecutive());
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(42));
+        rp.setMargins(0, dp(7), 0, 0);
+        c.addView(retry, rp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(12));
+        content.addView(c, lp);
+    }
+
     private void renderManagerExecutive(JSONObject m) {
         content.removeAllViews();
-        addHero("خانه مدیریت", "نمای زندهٔ روزانهٔ شرکت از آتیران — فروش، وصول، چک‌ها و میدان، دسته‌بندی‌شده و همیشه قابل دریل‌داون.");
-        TextView dateLine = text("امروز: " + MeelanoJalali.format(MeelanoJalali.today()) + " • بروزرسانی: " + freshnessText(m.optLong("syncAt", System.currentTimeMillis())), 10.5f, MUTED, Typeface.NORMAL);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2); dlp.setMargins(0, 0, 0, dp(10));
-        content.addView(dateLine, dlp);
+        addHero("خانه مدیریت", "نمای سریع آتیران؛ ابتدا وضعیت و شاخص‌ها، سپس تحلیل‌ها و میانبرهای هر بخش.");
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dateLine = text("تاریخ امروز: " + MeelanoJalali.format(MeelanoJalali.today())
+                + " • آخرین دریافت: " + freshnessText(m.optLong("syncAt", System.currentTimeMillis())), 10.2f, MUTED, Typeface.NORMAL);
+        dateLine.setLineSpacing(dp(2), 1.0f);
+        statusRow.addView(dateLine, new LinearLayout.LayoutParams(0, -2, 1f));
+        statusRow.addView(circularDashboardAction("⟳", "تازه‌سازی داشبورد", INFO, v -> loadManagerExecutive()),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2); dlp.setMargins(0, 0, 0, dp(8));
+        content.addView(statusRow, dlp);
         content.addView(managerRangeRow(() -> loadManagerExecutive()));
-        addManagerCommandCenter();
-        addManagerPulse(m);
-        addInsightsCard(m);
-        addWarehouseAlertStrip();
-        LinearLayout export = new LinearLayout(this); export.setOrientation(LinearLayout.HORIZONTAL);
-        Button pdf = primaryButton("گزارش PDF مدیریت"); pdf.setTextSize(fs(10.2f)); pdf.setOnClickListener(v -> exportManagerIntelPdf()); export.addView(pdf, weightedButtonLp());
-        Button csv = secondaryButton("CSV"); csv.setTextSize(fs(10.2f)); csv.setOnClickListener(v -> exportManagerIntelCsv()); export.addView(csv, weightedButtonLp());
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2); ep.setMargins(0, dp(4), 0, dp(12));
-        for (int ei = 0; ei < export.getChildCount(); ei++) export.getChildAt(ei).setMinimumWidth(dp(150));
-        content.addView(hScrollWrap(export), ep);
+        addManagerExecutiveFetchErrors(m);
 
         JSONObject today = m.optJSONObject("today");
         JSONObject tSales = today == null ? null : today.optJSONObject("sales");
@@ -14149,19 +14253,28 @@ public class MainActivity extends Activity {
         long tDocs = tSales == null ? 0 : tSales.optLong("docs", 0);
         long tParties = tSales == null ? 0 : tSales.optLong("parties", 0);
         double tp = tPur == null ? 0 : tPur.optDouble("total", 0);
+        String salesDate = tSales == null ? "" : tSales.optString("date", "");
+        String purchaseDate = tPur == null ? "" : tPur.optString("date", "");
         LinearLayout band = card();
         band.setOrientation(LinearLayout.VERTICAL);
         band.setBackground(MeelanoLuxe.glass(meelanoPalette(), GOLD, dp(24)));
         band.addView(MeelanoLuxe.section(uiHost, MeelanoCharts.fa(String.valueOf(++luxSectionSeq)),
-                "امروز در یک نگاه", "فروش، سند و خرید همان روز از دفتر واقعی آتیران.",
+                "آخرین ثبت‌های فروش و خرید", "تاریخ فروش و خرید جداگانه از آخرین سند هر جدول آتیران گرفته می‌شود.",
                 MeelanoLuxe.I.CLOCK, GOLD), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout trow = new LinearLayout(this); trow.setOrientation(LinearLayout.HORIZONTAL);
-        addTodayTile(trow, "فروش روز", ts > 0 ? MeelanoCharts.compact(ts) : "—", ts > 0 ? "ریال • آخرین روز کاری" : "بدون سند", GOLD, "sales");
-        addTodayTile(trow, "اسناد روز", tDocs > 0 ? faDigits(String.valueOf(tDocs)) : "—", faDigits(String.valueOf(tParties)) + " مشتری", INFO, "sales");
-        addTodayTile(trow, "خرید روز", tp > 0 ? MeelanoCharts.compact(tp) : "—", tp > 0 ? "ریال" : "بدون سند", WARNING, null);
+        addTodayTile(trow, "فروش", ts > 0 ? MeelanoCharts.compact(ts) : "—",
+                salesDate.isEmpty() ? "تاریخ ثبت نشده" : "تاریخ ثبت: " + faDigits(salesDate), GOLD, "sales");
+        addTodayTile(trow, "اسناد فروش", tDocs > 0 ? faDigits(String.valueOf(tDocs)) : "—",
+                faDigits(String.valueOf(tParties)) + " مشتری", INFO, "sales");
+        addTodayTile(trow, "خرید", tp > 0 ? MeelanoCharts.compact(tp) : "—",
+                purchaseDate.isEmpty() ? "تاریخ ثبت نشده" : "تاریخ ثبت: " + faDigits(purchaseDate), WARNING, null);
         band.addView(trow, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, 0, 0, dp(12));
         content.addView(band, bp);
+
+        addManagerPulse(m);
+        addInsightsCard(m);
+        addWarehouseAlertStrip();
 
         JSONArray trend = m.optJSONArray("trend");
         if (trend != null && trend.length() > 1) {
@@ -14244,7 +14357,7 @@ public class MainActivity extends Activity {
         cat.setOrientation(LinearLayout.VERTICAL);
         cat.setBackground(MeelanoLuxe.glass(meelanoPalette(), GOLD, dp(26)));
         cat.addView(MeelanoLuxe.section(uiHost, MeelanoCharts.fa(String.valueOf(++luxSectionSeq)),
-                "دسته‌بندی روزانه", "سه میدان اصلی مدیر: فروش، وصول و میدان فروش.",
+                "جمع‌بندی مدیریتی", "فروش و خرید، وصول و مشتری بر پایهٔ بازهٔ انتخاب‌شده.",
                 MeelanoLuxe.I.LAYERS, GOLD), new LinearLayout.LayoutParams(-1, -2));
         double sv = sales == null ? 0 : sales.optDouble("total", 0);
         double pv = m.optJSONObject("purchases") == null ? 0 : m.optJSONObject("purchases").optDouble("total", 0);
@@ -14254,11 +14367,13 @@ public class MainActivity extends Activity {
         addCatRow(cat, "مشتریان و میدان", INFO, "مشتریان بدهکار: " + (recv != null ? faDigits(String.valueOf(recv.optLong("count", 0))) : "—") + " • ویزیتورها: " + faDigits(String.valueOf(m.optJSONArray("visitors") == null ? 0 : m.optJSONArray("visitors").length())), "mgr_credit");
         content.addView(cat, new LinearLayout.LayoutParams(-1, -2));
 
-        JSONArray errs = m.optJSONArray("errors");
-        if (errs != null && errs.length() > 0) {
-            LinearLayout c = addReportCard("خطاهای دریافت گزارش — این متن را برای پشتیبانی بفرستید", "!", DANGER);
-            for (int i = 0; i < errs.length(); i++) addReportLine(c, "بدون داده", errs.optString(i, "—"), DANGER);
-        }
+        addManagerCommandCenter();
+        LinearLayout export = new LinearLayout(this); export.setOrientation(LinearLayout.HORIZONTAL);
+        Button pdf = primaryButton("گزارش PDF مدیریت"); pdf.setTextSize(fs(10.2f)); pdf.setOnClickListener(v -> exportManagerIntelPdf()); export.addView(pdf, weightedButtonLp());
+        Button csv = secondaryButton("خروجی CSV"); csv.setTextSize(fs(10.2f)); csv.setOnClickListener(v -> exportManagerIntelCsv()); export.addView(csv, weightedButtonLp());
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2); ep.setMargins(0, dp(4), 0, dp(12));
+        for (int ei = 0; ei < export.getChildCount(); ei++) export.getChildAt(ei).setMinimumWidth(dp(150));
+        content.addView(hScrollWrap(export), ep);
         addDeveloperCredit(content);
     }
 

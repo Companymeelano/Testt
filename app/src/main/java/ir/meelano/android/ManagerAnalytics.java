@@ -216,22 +216,32 @@ final class ManagerAnalytics {
         } catch (Exception ignored) { return false; }
     }
 
-    static String latestDate(Connection c, String table, String preferredColumn) {
-        try {
-            Set<String> cols = columns(c, table);
-            String dateCol = preferredColumn == null ? null : resolve(cols, preferredColumn);
-            if (dateCol == null) dateCol = resolve(cols, "date", "DATE", "tarikh", "Date");
-            if (dateCol == null) return "";
-            try (PreparedStatement ps = c.prepareStatement("SELECT MAX(NULLIF(CONVERT(nvarchar(20),[" + dateCol + "]),N'')) FROM dbo.[" + table + "]")) {
-                try (ResultSet r = ps.executeQuery()) { return r.next() && r.getString(1) != null ? r.getString(1) : ""; }
-            }
-        } catch (Exception ignored) { return ""; }
+    static String latestDateSql(String table, String dateCol, Set<String> cols) {
+        String where = " WHERE 1=1" + activeAnd(cols, "");
+        String softDelete = softDeleteCondition(cols, "");
+        if (!softDelete.isEmpty()) where += " AND " + softDelete;
+        return "SELECT MAX(NULLIF(CONVERT(nvarchar(20),[" + dateCol + "]),N'')) FROM dbo.[" + table + "]" + where;
+    }
+
+    static String latestDate(Connection c, String table, String preferredColumn) throws Exception {
+        Set<String> cols = columns(c, table);
+        String dateCol = preferredColumn == null ? null : resolve(cols, preferredColumn);
+        if (dateCol == null) dateCol = resolve(cols, "date", "DATE", "tarikh", "Date");
+        if (dateCol == null) return "";
+        try (PreparedStatement ps = c.prepareStatement(latestDateSql(table, dateCol, cols))) {
+            try (ResultSet r = ps.executeQuery()) { return r.next() && r.getString(1) != null ? r.getString(1) : ""; }
+        }
     }
 
     private static String quote(String s) { return "N'" + s.replace("'", "''") + "'"; }
 
     // ============================ range condition (single source of truth for date filters) ============================
+    static int normalizeRange(int range) {
+        return range < 0 || range > 3 ? 2 : range;
+    }
+
     private static String rangeCondition(Set<String> cols, String dateCol, String latest, int range, String alias) {
+        range = normalizeRange(range);
         String q = quote(latest);
         String p = alias + ".[" + dateCol + "]";
         String conv = "TRY_CONVERT(nvarchar(30)," + p + ")";
@@ -244,8 +254,27 @@ final class ManagerAnalytics {
     }
 
     // ============================ business queries ============================
+    /** Build the immediately preceding period with the same duration as the selected range. */
+    static String previousRangeCondition(String dateCol, String latest, int range) {
+        if (dateCol == null || dateCol.trim().isEmpty() || latest == null || latest.trim().isEmpty()) return "1=1";
+        int selectedRange = normalizeRange(range);
+        String date = "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),x.[" + dateCol + "]))";
+        String latestDate = "TRY_CONVERT(date," + quote(latest) + ")";
+        if (selectedRange == 0) {
+            return date + ">=DATEADD(day,-1," + latestDate + ") AND " + date + "<" + latestDate;
+        }
+        if (selectedRange == 1) {
+            return date + ">=DATEADD(day,-13," + latestDate + ") AND " + date + "<DATEADD(day,-6," + latestDate + ")";
+        }
+        if (selectedRange == 2) {
+            return date + ">=DATEADD(month,-2," + latestDate + ") AND " + date + "<DATEADD(month,-1," + latestDate + ")";
+        }
+        return date + ">=DATEADD(month,-24," + latestDate + ") AND " + date + "<DATEADD(month,-12," + latestDate + ")";
+    }
+
     /** Sales/purchase aggregate for a range incl. previous period — sailfact/buyfact.[date],[all],[shfacfo/shfackh],[shmo]. */
     static JSONObject rangeBlock(Connection c, boolean sales, int range) throws Exception {
+        range = normalizeRange(range);
         JSONObject o = new JSONObject();
         String table = sales ? "sailfact" : "buyfact";
         Set<String> cols = columns(c, table);
@@ -254,7 +283,9 @@ final class ManagerAnalytics {
         String numberCol = sales ? resolve(cols, "shfacfo") : resolve(cols, "shfackh");
         String partyCol = resolve(cols, "shmo");
         String paidCol = sales ? resolve(cols, "MabDaryaftFactor", "Daryaft", "received") : resolve(cols, "MablaghPardakht", "Pardakht", "paid");
-        String latest = dateCol == null ? "" : latestDate(c, table, dateCol);
+        if (dateCol == null) throw new IllegalStateException("Required date column was not found in dbo." + table + ".");
+        if (amountCol == null) throw new IllegalStateException("Required amount column 'all' was not found in dbo." + table + ".");
+        String latest = latestDate(c, table, dateCol);
         o.put("date", latest.isEmpty() ? "—" : latest);
         double total = 0, paid = 0, prev = 0; long docs = 0, parties = 0;
         if (dateCol != null && amountCol != null && !latest.isEmpty()) {
@@ -267,12 +298,11 @@ final class ManagerAnalytics {
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 try (ResultSet r = ps.executeQuery()) { if (r.next()) { total = r.getDouble(1); docs = r.getLong(2); parties = r.getLong(3); paid = r.getDouble(4); } }
             }
-            String q = quote(latest);
-            String dX = "TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),x.[" + dateCol + "]))";
-            String pcond;
-            if (range == 0) pcond = dX + ">=DATEADD(day,-1,TRY_CONVERT(date," + q + ")) AND " + dX + "<TRY_CONVERT(date," + q + ")";
-            else if (range == 1) pcond = dX + ">=DATEADD(day,-13,TRY_CONVERT(date," + q + ")) AND " + dX + "<DATEADD(day,-6,TRY_CONVERT(date," + q + "))";
-            else pcond = dX + ">=DATEADD(month,-2,TRY_CONVERT(date," + q + ")) AND " + dX + "<DATEADD(month,-1,TRY_CONVERT(date," + q + "))";
+            if (docs == 0L) {
+                throw new IllegalStateException("Latest valid date " + latest + " in dbo." + table
+                        + " matched no active factor rows for range " + range + "; check the date format and active/deleted flags.");
+            }
+            String pcond = previousRangeCondition(dateCol, latest, range);
             String inner2 = "WHERE " + pcond + activeAnd(cols, "x");
             String soft2 = softDeleteCondition(cols, "x"); if (!soft2.isEmpty()) inner2 += " AND " + soft2;
             String source2 = dedupeFactorSource(table, cols, numberCol, "h", inner2);
@@ -514,7 +544,11 @@ final class ManagerAnalytics {
             return arr;
         }
         if ("visitors".equals(kind)) return visitorPerformance(c, range);
-        if ("products".equals(kind)) return products(c, range).optJSONArray("top") == null ? arr : products(c, range).optJSONArray("top");
+        if ("products".equals(kind)) {
+            JSONObject productData = products(c, range);
+            JSONArray topProducts = productData.optJSONArray("top");
+            return topProducts == null ? arr : topProducts;
+        }
         if ("sales".equals(kind)) {
             Set<String> sail = columns(c, "sailfact");
             String sDate = resolve(sail, "date");
@@ -894,27 +928,59 @@ final class ManagerAnalytics {
     }
 
     // ============================ orchestrator ============================
+    static boolean hasFetchErrors(JSONObject payload) {
+        JSONArray errors = payload == null ? null : payload.optJSONArray("errors");
+        return errors != null && errors.length() > 0;
+    }
+
+    private interface FetchSectionQuery {
+        void load() throws Exception;
+    }
+
+    private static void fetchSection(Connection c, JSONArray errors, String section, FetchSectionQuery query) {
+        try {
+            if (c == null || c.isClosed()) throw new IllegalStateException("database connection is closed");
+            query.load();
+        } catch (Exception e) {
+            String message = e.getMessage();
+            if (message == null || message.trim().isEmpty()) message = e.getClass().getSimpleName();
+            if (message.length() > 300) message = message.substring(0, 300);
+            try { errors.put(section + ": " + message); } catch (Exception ignored) { }
+        }
+    }
+
     /** One connection, sequential validated queries, per-section error capture (never crashes the UI). */
     static JSONObject fetch(Connection c, int range) throws Exception {
+        final int selectedRange = normalizeRange(range);
         JSONObject out = new JSONObject();
         JSONArray errors = new JSONArray();
-        out.put("range", range);
-        out.put("syncAt", System.currentTimeMillis());
-        try { JSONObject t = new JSONObject(); t.put("sales", rangeBlock(c, true, 0)); t.put("purchases", rangeBlock(c, false, 0)); out.put("today", t); } catch (Exception e) { errors.put("today: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("sales", rangeBlock(c, true, range)); } catch (Exception e) { errors.put("sales: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("purchases", rangeBlock(c, false, range)); } catch (Exception e) { errors.put("purchases: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("trend", trend(c, 7)); } catch (Exception e) { errors.put("trend: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("receivables", receivables(c)); } catch (Exception e) { errors.put("receivables: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("debtors", debtors(c, 8)); } catch (Exception e) { errors.put("debtors: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("customers", customerCategories(c, range)); } catch (Exception e) { errors.put("customers: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("visitors", visitorGoals(c, range)); } catch (Exception e) { errors.put("visitors: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("products", products(c, range)); } catch (Exception e) { errors.put("products: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("checkBuckets", checkBuckets(c)); } catch (Exception e) { errors.put("checkBuckets: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("aging", collection(c)); } catch (Exception e) { errors.put("aging: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("credit", creditRisk(c)); } catch (Exception e) { errors.put("credit: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("debtorAging", debtorAging(c, 60)); } catch (Exception e) { errors.put("debtorAging: " + String.valueOf(e.getMessage())); }
-        if (!c.isClosed()) try { out.put("feed", activityFeed(c)); } catch (Exception e) { errors.put("feed: " + String.valueOf(e.getMessage())); }
+        JSONObject today = new JSONObject();
+        out.put("range", selectedRange);
+
+        fetchSection(c, errors, "today.sales", () -> {
+            today.put("sales", rangeBlock(c, true, 0));
+            out.put("today", today);
+        });
+        fetchSection(c, errors, "today.purchases", () -> {
+            today.put("purchases", rangeBlock(c, false, 0));
+            out.put("today", today);
+        });
+        fetchSection(c, errors, "sales", () -> out.put("sales", rangeBlock(c, true, selectedRange)));
+        fetchSection(c, errors, "purchases", () -> out.put("purchases", rangeBlock(c, false, selectedRange)));
+        fetchSection(c, errors, "trend", () -> out.put("trend", trend(c, 7)));
+        fetchSection(c, errors, "receivables", () -> out.put("receivables", receivables(c)));
+        fetchSection(c, errors, "debtors", () -> out.put("debtors", debtors(c, 8)));
+        fetchSection(c, errors, "customers", () -> out.put("customers", customerCategories(c, selectedRange)));
+        fetchSection(c, errors, "visitors", () -> out.put("visitors", visitorGoals(c, selectedRange)));
+        fetchSection(c, errors, "products", () -> out.put("products", products(c, selectedRange)));
+        fetchSection(c, errors, "checkBuckets", () -> out.put("checkBuckets", checkBuckets(c)));
+        fetchSection(c, errors, "aging", () -> out.put("aging", collection(c)));
+        fetchSection(c, errors, "credit", () -> out.put("credit", creditRisk(c)));
+        fetchSection(c, errors, "debtorAging", () -> out.put("debtorAging", debtorAging(c, 60)));
+        fetchSection(c, errors, "feed", () -> out.put("feed", activityFeed(c)));
+
         out.put("errors", errors);
+        out.put("syncAt", System.currentTimeMillis());
         return out;
     }
 }

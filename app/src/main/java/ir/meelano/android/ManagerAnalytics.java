@@ -101,6 +101,24 @@ final class ManagerAnalytics {
         return null;
     }
 
+    /** Atiran's visitors primary key is vis_rdf (not the generic rdf/id aliases). */
+    static String visitorKeyColumn(Set<String> cols) {
+        return resolveFlexible(cols, "vis_rdf", "rdf", "RDF", "visitor_id", "VisitorID", "id", "ID");
+    }
+
+    /** Generic targets are the only visitor-wide goals that can be compared to aggregate visitor sales. */
+    static String genericVisitorGoalPredicate(Set<String> cols, String alias) {
+        String prefix = alias == null || alias.trim().isEmpty() ? "" : alias + ".";
+        List<String> parts = new ArrayList<>();
+        for (String dimension : new String[]{"CustomerGroupRdf", "KalaGroupRdf", "InventoryID", "ProvinceID",
+                "CityID", "RegionID", "PathID", "SysID", "QuarterID"}) {
+            String column = resolveFlexible(cols, dimension);
+            if (column != null) parts.add("(" + prefix + "[" + column + "] IS NULL OR TRY_CONVERT(decimal(19,0),"
+                    + prefix + "[" + column + "])=0)");
+        }
+        return parts.isEmpty() ? "1=1" : join(parts, " AND ");
+    }
+
     static String sqlNumberExpr(String alias, String col, String type) {
         if (col == null || col.trim().isEmpty()) return "CAST(NULL AS " + type + ")";
         String ref = (alias == null || alias.trim().isEmpty() ? "" : alias + ".") + "[" + col + "]";
@@ -490,29 +508,47 @@ final class ManagerAnalytics {
         return o;
     }
 
-    /** Visitor performance: orders/sales per visitor from sailfact + targets from vis_goals when present. */
+    /** Visitor performance: sales per visitor; visitor IDs are retained for safe goal joins. */
     static JSONArray visitorPerformance(Connection c, int range) throws Exception {
         JSONArray arr = new JSONArray();
         Set<String> sail = columns(c, "sailfact");
         String dateCol = resolve(sail, "date");
         String amountCol = resolve(sail, "all");
         String numberCol = resolve(sail, "shfacfo");
-        String visitorId = resolve(sail, "vis_rdf", "VisitorID", "visitor");
+        String visitorId = resolveFlexible(sail, "vis_rdf", "VisitorID", "visid", "visitor");
         if (visitorId == null || amountCol == null) return arr;
         Set<String> vis = columns(c, "visitors");
-        String visKey = resolve(vis, "rdf", "RDF", "id", "ID");
-        String visName = resolve(vis, "name", "Name", "vis_name", "VisitorName", "moname");
-        if (visKey == null || visName == null) return arr;
-        String latest = dateCol == null ? "" : latestDate(c, "sailfact", "date");
-        String cond = dateCol != null && !latest.isEmpty() ? rangeCondition(sail, dateCol, latest, range <= 0 ? 2 : range, "x") : "1=1";
+        String visKey = visitorKeyColumn(vis);
+        if (visKey == null) return arr;
+        String visName = resolveFlexible(vis, "vis_name", "name", "Name", "VisitorName", "moname");
+        String latest = dateCol == null ? "" : latestDate(c, "sailfact", dateCol);
+        String cond = dateCol != null && !latest.isEmpty()
+                ? rangeCondition(sail, dateCol, latest, range <= 0 ? 2 : range, "x") : "1=1";
         String inner = "WHERE " + cond + activeAnd(sail, "x");
         String soft = softDeleteCondition(sail, "x"); if (!soft.isEmpty()) inner += " AND " + soft;
         String source = dedupeFactorSource("sailfact", sail, numberCol, "h", inner);
-        String sql = "SELECT TOP (10) COALESCE(TRY_CONVERT(nvarchar(150),v.[" + visName + "]),N'بدون ویزیتور'), ISNULL(SUM(" + sqlNumberExpr("h", amountCol, "decimal(19,2)") + "),0), COUNT_BIG(1), COUNT(DISTINCT h.[" + (resolve(sail, "shmo") == null ? visitorId : "shmo") + "]) FROM " + source +
-                " LEFT JOIN dbo.visitors v ON TRY_CONVERT(nvarchar(100),v.[" + visKey + "])=TRY_CONVERT(nvarchar(100),h.[" + visitorId + "])" +
-                " GROUP BY COALESCE(TRY_CONVERT(nvarchar(150),v.[" + visName + "]),N'بدون ویزیتور') ORDER BY 2 DESC";
+        String nameExpr = visName == null
+                ? "COALESCE(TRY_CONVERT(nvarchar(150),v.[" + visKey + "]),TRY_CONVERT(nvarchar(150),h.[" + visitorId + "]),N'بدون ویزیتور')"
+                : "COALESCE(NULLIF(TRY_CONVERT(nvarchar(150),v.[" + visName + "]),N''),TRY_CONVERT(nvarchar(150),v.[" + visKey + "]),TRY_CONVERT(nvarchar(150),h.[" + visitorId + "]),N'بدون ویزیتور')";
+        String visitorExpr = "TRY_CONVERT(nvarchar(100),h.[" + visitorId + "])";
+        String customer = resolveFlexible(sail, "shmo", "SHMO");
+        String customerCount = customer == null ? "CAST(0 AS bigint)" : "COUNT(DISTINCT h.[" + customer + "])";
+        String sql = "SELECT TOP (10) " + visitorExpr + ", " + nameExpr + ", ISNULL(SUM("
+                + sqlNumberExpr("h", amountCol, "decimal(19,2)") + "),0), COUNT_BIG(1), " + customerCount
+                + " FROM " + source + " LEFT JOIN dbo.visitors v ON TRY_CONVERT(nvarchar(100),v.[" + visKey
+                + "])=" + visitorExpr + " GROUP BY " + visitorExpr + ", " + nameExpr + " ORDER BY 3 DESC,2";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            try (ResultSet r = ps.executeQuery()) { while (r.next()) { JSONObject o = new JSONObject(); o.put("name", r.getString(1) == null ? "—" : r.getString(1)); o.put("sales", r.getDouble(2)); o.put("orders", r.getLong(3)); o.put("customers", r.getLong(4)); arr.put(o); } }
+            try (ResultSet r = ps.executeQuery()) {
+                while (r.next()) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", r.getString(1) == null ? "" : r.getString(1).trim());
+                    o.put("name", r.getString(2) == null ? "—" : r.getString(2));
+                    o.put("sales", r.getDouble(3));
+                    o.put("orders", r.getLong(4));
+                    o.put("customers", r.getLong(5));
+                    arr.put(o);
+                }
+            }
         }
         return arr;
     }
@@ -787,56 +823,75 @@ final class ManagerAnalytics {
         return map;
     }
 
-    /** Visitor performance + real goals from vis_goals (all columns runtime-resolved; goal=0 means "no goal recorded"). */
+    /** Visitor performance + generic period goals from vis_goals; scoped goals are not comparable to total sales. */
     static JSONArray visitorGoals(Connection c, int range) throws Exception {
         JSONArray visitors = visitorPerformance(c, range);
         if (visitors.length() == 0 || !tableExists(c, "vis_goals")) return visitors;
         Set<String> g = columns(c, "vis_goals");
-        String gVis = resolve(g, "vis_rdf", "visitor", "visitor_rdf", "rdf_visitor", "vis");
-        String gTarget = resolve(g, "mab", "target", "goal", "amount", "mablagh", "sale_goal", "forosh");
-        String gDone = resolve(g, "done", "achieved", "sale", "actual");
+        String gVis = resolveFlexible(g, "vis_rdf", "visitor", "visitor_rdf", "rdf_visitor", "vis");
+        String gTarget = resolveFlexible(g, "mab", "target", "goal", "amount", "mablagh", "sale_goal", "forosh");
         if (gVis == null || gTarget == null) return visitors;
-        Set<String> vis = columns(c, "visitors");
-        String visKey = resolve(vis, "rdf", "RDF", "id", "ID");
-        String visName = resolve(vis, "name", "Name", "vis_name", "VisitorName", "moname");
-        // period filter: prefer the active baze row covering the latest sale date (columns confirmed by probe: rdf,name,sta,end_)
-        String bazeCond = "";
+
         String periodName = "";
-        String gBaze = resolve(g, "baze_rdf");
-        if (gBaze != null && tableExists(c, "baze")) {
-            Set<String> bz = columns(c, "baze");
-            String bRdf = resolve(bz, "rdf");
-            String bName = resolve(bz, "name");
-            String bSta = resolve(bz, "sta");
-            String bEnd = resolve(bz, "end_");
-            Set<String> sailCols = columns(c, "sailfact");
-            String sDate = resolve(sailCols, "date");
-            String latest = sDate == null ? "" : latestDate(c, "sailfact", sDate);
-            if (bRdf != null && bSta != null && bEnd != null && !latest.isEmpty()) {
-                String bAct = resolve(bz, "Active");
-                String actCond = "";
-                if (bAct != null) actCond = " AND (UPPER(LTRIM(RTRIM(TRY_CONVERT(nvarchar(20),[" + bAct + "])))) IN (N'T',N'TRUE',N'Y',N'YES',N'1') OR TRY_CONVERT(int,[" + bAct + "])=1)";
-                String q = quote(latest);
-                String sql = "SELECT TOP (1) " + (bName == null ? "CAST(NULL AS nvarchar(150))" : "TRY_CONVERT(nvarchar(150),[" + bName + "])") + ", TRY_CONVERT(nvarchar(100),[" + bRdf + "]) FROM dbo.baze WHERE TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),[" + bSta + "]))<=TRY_CONVERT(date," + q + ") AND TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),[" + bEnd + "]))>=TRY_CONVERT(date," + q + ")" + actCond + " ORDER BY TRY_CONVERT(date,TRY_CONVERT(nvarchar(30),[" + bEnd + "])) DESC";
-                try (PreparedStatement ps = c.prepareStatement(sql)) {
-                    try (ResultSet r = ps.executeQuery()) { if (r.next()) { periodName = r.getString(1) == null ? "" : r.getString(1); String bId = r.getString(2); if (bId != null) bazeCond = " AND TRY_CONVERT(nvarchar(100),g.[" + gBaze + "])=" + quote(bId); } }
+        String periodFilter = "";
+        String gBaze = resolveFlexible(g, "baze_rdf", "period_rdf", "periodid");
+        if (gBaze != null) {
+            // A period-aware goal table must never silently sum every historical period.
+            periodFilter = " AND 1=0";
+            if (tableExists(c, "baze")) {
+                Set<String> bz = columns(c, "baze");
+                String bRdf = resolveFlexible(bz, "rdf", "RDF", "id", "ID");
+                String bName = resolveFlexible(bz, "name", "Name");
+                String bSta = resolveFlexible(bz, "sta", "start", "start_date");
+                String bEnd = resolveFlexible(bz, "end_", "end", "end_date");
+                Set<String> sailCols = columns(c, "sailfact");
+                String sDate = resolveFlexible(sailCols, "date", "DATE", "t_date");
+                String latest = sDate == null ? "" : latestDate(c, "sailfact", sDate);
+                if (bRdf != null && bSta != null && bEnd != null && !latest.isEmpty()) {
+                    String startExpr = jalaliColumnDate("b.[" + bSta + "]");
+                    String endExpr = jalaliColumnDate("b.[" + bEnd + "]");
+                    String sql = "SELECT TOP (1) "
+                            + (bName == null ? "CAST(NULL AS nvarchar(150))" : "TRY_CONVERT(nvarchar(150),b.[" + bName + "])")
+                            + ", TRY_CONVERT(nvarchar(100),b.[" + bRdf + "]) FROM dbo.baze b WHERE "
+                            + startExpr + "<=" + quote(latest) + " AND " + endExpr + ">=" + quote(latest)
+                            + activeAnd(bz, "b") + " ORDER BY " + endExpr + " DESC";
+                    try (PreparedStatement ps = c.prepareStatement(sql)) {
+                        try (ResultSet r = ps.executeQuery()) {
+                            if (r.next()) {
+                                periodName = r.getString(1) == null ? "" : r.getString(1);
+                                String bId = r.getString(2);
+                                if (bId != null && !bId.trim().isEmpty()) {
+                                    periodFilter = " AND TRY_CONVERT(nvarchar(100),g.[" + gBaze + "])=" + quote(bId.trim());
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
-        Map<String, double[]> byName = new HashMap<>();
-        if (visKey != null && visName != null) {
-            String gActive = activeAnd(g, "g");
-            String sql = "SELECT COALESCE(TRY_CONVERT(nvarchar(150),v.[" + visName + "]),N'?'), ISNULL(SUM(" + sqlNumberExpr("g", gTarget, "decimal(19,2)") + "),0)" + (gDone == null ? "" : ", ISNULL(SUM(" + sqlNumberExpr("g", gDone, "decimal(19,2)") + "),0)") + " FROM dbo.vis_goals g LEFT JOIN dbo.visitors v ON TRY_CONVERT(nvarchar(100),v.[" + visKey + "])=TRY_CONVERT(nvarchar(100),g.[" + gVis + "]) WHERE 1=1" + gActive + bazeCond + " GROUP BY COALESCE(TRY_CONVERT(nvarchar(150),v.[" + visName + "]),N'?')";
-            try (PreparedStatement ps = c.prepareStatement(sql)) {
-                try (ResultSet r = ps.executeQuery()) { while (r.next()) { double[] v = new double[]{ r.getDouble(2), gDone == null ? 0 : r.getDouble(3) }; byName.put(r.getString(1) == null ? "?" : r.getString(1), v); } }
+
+        String genericGoal = genericVisitorGoalPredicate(g, "g");
+        String goalSql = "SELECT TRY_CONVERT(nvarchar(100),g.[" + gVis + "]), ISNULL(SUM("
+                + sqlNumberExpr("g", gTarget, "decimal(19,2)") + "),0) FROM dbo.vis_goals g WHERE 1=1"
+                + activeAnd(g, "g") + " AND " + genericGoal + periodFilter
+                + " GROUP BY TRY_CONVERT(nvarchar(100),g.[" + gVis + "])";
+        Map<String, Double> byId = new HashMap<>();
+        try (PreparedStatement ps = c.prepareStatement(goalSql)) {
+            try (ResultSet r = ps.executeQuery()) {
+                while (r.next()) {
+                    String id = r.getString(1);
+                    if (id != null && !id.trim().isEmpty()) byId.put(id.trim(), r.getDouble(2));
+                }
             }
         }
         for (int i = 0; i < visitors.length(); i++) {
-            JSONObject o = visitors.optJSONObject(i); if (o == null) continue;
-            double[] gv = byName.get(o.optString("name", ""));
+            JSONObject o = visitors.optJSONObject(i);
+            if (o == null) continue;
+            double goal = byId.containsKey(o.optString("id", "")) ? byId.get(o.optString("id", "")) : 0d;
             o.put("period", periodName);
-            o.put("goal", gv == null ? 0 : gv[0]);
-            o.put("achieved", gv == null ? 0 : (gDone == null ? o.optDouble("sales", 0) : gv[1]));
+            o.put("goal", goal);
+            // Atiran vis_goals has no completion column; achieved value is actual sailfact sales.
+            o.put("achieved", o.optDouble("sales", 0));
         }
         return visitors;
     }

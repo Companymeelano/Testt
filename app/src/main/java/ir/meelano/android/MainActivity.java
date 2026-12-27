@@ -12004,16 +12004,78 @@ public class MainActivity extends Activity {
     private JSONArray queryVisitorGoals(Connection c, Integer vid) {
         JSONArray arr = new JSONArray();
         try {
-            if (c == null || vid == null || vid <= 0 || !tableExists(c, "vis_goals")) return arr;
-            Set<String> cols = columns(c, "vis_goals");
-            String vis = resolveFlexible(cols, "vis_rdf", "VisitorID", "visid", "visitor", "shvis");
-            String title = resolveFlexible(cols, "title", "name", "Name", "goal_name", "شرح", "sharh");
-            String target = resolveFlexible(cols, "target", "amount", "mablagh", "goal", "هدف");
-            String done = resolveFlexible(cols, "done", "achieved", "sale", "forosh", "انجام");
-            String date = resolveFlexible(cols, "date", "tarikh", "DATE");
-            if (vis == null) return arr;
-            String sql = "SELECT TOP (6) " + (date == null ? "CAST(NULL AS nvarchar(30))" : "TRY_CONVERT(nvarchar(30),[" + date + "])") + ", " + (title == null ? "N'هدف فروش'" : "TRY_CONVERT(nvarchar(220),[" + title + "])") + ", " + (target == null ? "CAST(0 AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),[" + target + "])") + ", " + (done == null ? "CAST(0 AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),[" + done + "])") + " FROM dbo.vis_goals WHERE TRY_CONVERT(nvarchar(100),[" + vis + "])=? ORDER BY 1 DESC";
-            try (PreparedStatement ps = c.prepareStatement(sql)) { ps.setString(1, String.valueOf(vid)); try (ResultSet r = ps.executeQuery()) { while (r.next()) { JSONObject o = new JSONObject(); o.put("date", stringOr(r.getString(1), "—")); o.put("title", stringOr(r.getString(2), "هدف فروش")); o.put("target", r.getDouble(3)); o.put("done", r.getDouble(4)); arr.put(o); } } }
+            if (c == null || vid == null || vid <= 0 || !tableExists(c, "vis_goals") || !tableExists(c, "baze")) return arr;
+            Set<String> goals = columns(c, "vis_goals");
+            String goalVisitor = resolveFlexible(goals, "vis_rdf", "VisitorID", "visid", "visitor", "shvis");
+            String goalPeriod = resolveFlexible(goals, "baze_rdf", "period_rdf", "periodid");
+            String goalTarget = resolveFlexible(goals, "mab", "target", "amount", "mablagh", "goal", "هدف");
+            if (goalVisitor == null || goalPeriod == null || goalTarget == null) return arr;
+
+            Set<String> periods = columns(c, "baze");
+            String periodId = resolveFlexible(periods, "rdf", "RDF", "id", "ID");
+            String periodName = resolveFlexible(periods, "name", "Name");
+            String periodStart = resolveFlexible(periods, "sta", "start", "start_date");
+            String periodEnd = resolveFlexible(periods, "end_", "end", "end_date");
+            if (periodId == null || periodStart == null || periodEnd == null) return arr;
+
+            String currentDate = nativeAtiranToday(c);
+            if (currentDate == null || currentDate.trim().isEmpty()) currentDate = jalaliTodayText();
+            currentDate = normalizeDigits(currentDate).trim();
+            int currentDay = MeelanoJalali.parse(currentDate);
+            currentDate = currentDay >= 0 ? MeelanoJalali.format(currentDay) : jalaliTodayText();
+            String startExpr = "LEFT(LTRIM(RTRIM(TRY_CONVERT(nvarchar(30),b.[" + periodStart + "]))),10)";
+            String endExpr = "LEFT(LTRIM(RTRIM(TRY_CONVERT(nvarchar(30),b.[" + periodEnd + "]))),10)";
+            String goalPeriodExpr = "TRY_CONVERT(nvarchar(100),g.[" + goalPeriod + "])";
+            String goalVisitorExpr = "TRY_CONVERT(nvarchar(100),g.[" + goalVisitor + "])";
+            String goalWhere = "WHERE " + goalPeriodExpr + "=TRY_CONVERT(nvarchar(100),b.[" + periodId + "])"
+                    + " AND " + goalVisitorExpr + "=?" + activeAnd(goals, "g")
+                    + " AND " + ManagerAnalytics.genericVisitorGoalPredicate(goals, "g");
+            String goalSum = "(SELECT ISNULL(SUM(" + sqlNumberExpr("g", goalTarget, "decimal(19,2)")
+                    + "),0) FROM dbo.vis_goals g " + goalWhere + ")";
+
+            Set<String> sales = columns(c, "sailfact");
+            String saleVisitor = resolveFlexible(sales, "vis_rdf", "VisitorID", "visid", "visitor", "shvis");
+            String saleDate = resolveFlexible(sales, "date", "DATE", "t_date");
+            String saleAmount = resolveFlexible(sales, "all", "all_fel", "amount", "total", "mablagh");
+            boolean canReadSales = saleVisitor != null && saleDate != null && saleAmount != null;
+            String doneExpr = "CAST(0 AS decimal(19,2))";
+            if (canReadSales) {
+                String saleDateExpr = "LEFT(LTRIM(RTRIM(TRY_CONVERT(nvarchar(30),s.[" + saleDate + "]))),10)";
+                String saleWhere = "WHERE TRY_CONVERT(nvarchar(100),s.[" + saleVisitor + "])=?"
+                        + " AND " + saleDateExpr + ">=" + startExpr
+                        + " AND " + saleDateExpr + "<=" + endExpr
+                        + activeAnd(sales, "s");
+                String soft = softDeleteCondition(sales, "s");
+                if (!soft.isEmpty()) saleWhere += " AND " + soft;
+                doneExpr = "(SELECT ISNULL(SUM(" + sqlNumberExpr("s", saleAmount, "decimal(19,2)")
+                        + "),0) FROM dbo.sailfact s " + saleWhere + ")";
+            }
+
+            String dateLabel = "COALESCE(TRY_CONVERT(nvarchar(10),b.[" + periodStart + "]),N'')+N' تا '+COALESCE(TRY_CONVERT(nvarchar(10),b.[" + periodEnd + "]),N'')";
+            String nameExpr = periodName == null ? "N'هدف فروش'"
+                    : "COALESCE(NULLIF(TRY_CONVERT(nvarchar(220),b.[" + periodName + "]),N''),N'هدف فروش')";
+            String sql = "SELECT TOP (6) " + dateLabel + ", " + nameExpr + ", " + goalSum + ", " + doneExpr
+                    + " FROM dbo.baze b WHERE " + startExpr + "<=? AND " + endExpr + ">=?"
+                    + activeAnd(periods, "b") + " ORDER BY " + endExpr + " DESC";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                int parameter = 1;
+                ps.setString(parameter++, String.valueOf(vid));
+                if (canReadSales) ps.setString(parameter++, String.valueOf(vid));
+                ps.setString(parameter++, currentDate);
+                ps.setString(parameter, currentDate);
+                try (ResultSet r = ps.executeQuery()) {
+                    while (r.next()) {
+                        double target = r.getDouble(3);
+                        if (target <= 0) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("date", stringOr(r.getString(1), "—"));
+                        o.put("title", stringOr(r.getString(2), "هدف فروش"));
+                        o.put("target", target);
+                        o.put("done", r.getDouble(4));
+                        arr.put(o);
+                    }
+                }
+            }
         } catch (Exception ignored) { }
         return arr;
     }

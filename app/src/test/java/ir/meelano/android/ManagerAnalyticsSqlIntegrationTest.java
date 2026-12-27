@@ -114,7 +114,16 @@ public class ManagerAnalyticsSqlIntegrationTest {
         JSONArray trend = ManagerAnalytics.trend(connection, 7);
         JSONArray aging = ManagerAnalytics.collection(connection);
         JSONArray debtorAging = ManagerAnalytics.debtorAging(connection, 60);
+        JSONArray visitorGoals = ManagerAnalytics.visitorGoals(connection, 3);
 
+        assertNotNull(visitorGoals);
+        for (int i = 0; i < visitorGoals.length(); i++) {
+            JSONObject visitor = visitorGoals.optJSONObject(i);
+            assertNotNull("Visitor scorecard rows must carry an ID for vis_goals joins", visitor);
+            assertFalse("Visitor scorecard rows must not join goals by display name", visitor.optString("id", "").isEmpty());
+            assertEquals("Atiran has no vis_goals completion column; attainment must use sailfact sales",
+                    visitor.optDouble("sales", 0), visitor.optDouble("achieved", 0), 0.01d);
+        }
         assertNotNull(todaySales);
         assertNotNull(todayPurchases);
         assertNotNull(salesRange);

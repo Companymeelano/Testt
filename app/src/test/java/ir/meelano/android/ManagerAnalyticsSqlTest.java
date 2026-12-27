@@ -93,6 +93,27 @@ public class ManagerAnalyticsSqlTest {
         assertTrue(dashboard.optLong("syncAt", 0L) > 0L);
     }
 
+    @Test public void atiranVisitorGoalsResolveRealKeysAndExcludeDimensionScopedTargets() {
+        Set<String> visitorColumns = new HashSet<>(Arrays.asList("vis_rdf", "vis_name"));
+        Set<String> goalColumns = new HashSet<>(Arrays.asList("rdf", "baze_rdf", "vis_rdf", "CustomerGroupRdf",
+                "mab", "ted", "Active", "KalaGroupRdf", "InventoryID", "ProvinceID", "CityID", "RegionID",
+                "PathID", "SysID", "QuarterID"));
+
+        assertEquals("vis_rdf", ManagerAnalytics.visitorKeyColumn(visitorColumns));
+        assertEquals("vis_rdf", ManagerAnalytics.resolveFlexible(goalColumns, "vis_rdf", "visitor", "visitor_rdf"));
+        assertEquals("baze_rdf", ManagerAnalytics.resolveFlexible(goalColumns, "baze_rdf"));
+        assertEquals("mab", ManagerAnalytics.resolveFlexible(goalColumns, "mab", "target", "amount"));
+
+        String generic = ManagerAnalytics.genericVisitorGoalPredicate(goalColumns, "g");
+        for (String dimension : Arrays.asList("CustomerGroupRdf", "KalaGroupRdf", "InventoryID", "ProvinceID",
+                "CityID", "RegionID", "PathID", "SysID", "QuarterID")) {
+            assertTrue("Generic goals must ignore nonzero scoped dimension " + dimension,
+                    generic.contains("g.[" + dimension + "] IS NULL")
+                            && generic.contains("TRY_CONVERT(decimal(19,0),g.[" + dimension + "])=0"));
+        }
+        assertBalanced(generic);
+    }
+
     @Test public void softDeleteStatusPredicateHasBalancedParentheses() {
         Set<String> columns = new HashSet<>(Arrays.asList("Status"));
         String condition = ManagerAnalytics.softDeleteCondition(columns, "x");

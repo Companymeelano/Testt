@@ -27,7 +27,7 @@ workflow = (ROOT / '.github/workflows/build-apk.yml').read_text(encoding='utf-8'
 
 need("unified {" in build and "applicationId 'ir.meelano.visitor'" in build,
      'Gradle flavor unified باید شناسهٔ اصلی ir.meelano.visitor را نگه دارد')
-need("versionCode 210" in build and "versionName '7.0.10'" in build,
+need("versionCode 211" in build and "versionName '7.0.11'" in build,
      'کد/نام نسخهٔ انتشار باید پس از نسخهٔ نصب‌شده افزایش یابد')
 need('meelano_unified_edition">false' in base_edition,
      'مقدار پیش‌فرض edition یکپارچه باید برای flavorهای دیگر خاموش بماند')
@@ -291,7 +291,7 @@ need('expectedArtifactPath.equals(download.getPath())' in manifest
      'لینک دریافت باید به همان شاخه و فایل نسخه‌مند APK محدود شود')
 need('raw.githubusercontent.com' in updater and 'current.getUserInfo() != null' in updater,
      'دریافت APK باید میزبان و redirectهای ناامن را رد کند')
-need('"url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.10-release.apk"' in workflow,
+need('"url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.11-release.apk"' in workflow,
      'فید ساخت باید URL دانلود APK را برای به‌روزرسانی داخل برنامه ارائه کند')
 need('MessageDigest.getInstance("SHA-256")' in updater and 'getPackageArchiveInfo' in updater,
      'تمامیت فایل APK و مشخصات بسته پیش از نصب بررسی نمی‌شود')
@@ -309,13 +309,13 @@ need('unzip -p Test.zip Test/signing/meelano-install.p12' in workflow,
      'CI گواهی کلید نصب کاربر را از بستهٔ منبع نمی‌خواند')
 need('MEELANO_INSTALL_PASSWORD' in workflow and 'secrets.MEELANO_INSTALL_PASSWORD' in workflow,
      'گذرواژهٔ کلید فقط از Secret امن Actions خوانده نمی‌شود')
-need("ir.meelano.visitor' versionCode='210' versionName='7.0.10'" in workflow,
+need("ir.meelano.visitor' versionCode='211' versionName='7.0.11'" in workflow,
      'CI هویت package/version فایل نهایی را کنترل نمی‌کند')
 need('apksigner" verify --verbose --print-certs' in workflow,
      'CI امضای APK تحویلی را راستی‌آزمایی نمی‌کند')
 need('1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616' in workflow,
      'CI اثرانگشت گواهی نسخهٔ نصب‌شده را با خروجی جدید تطبیق نمی‌دهد')
-need('MEELANO-v7.0.10-release.apk' in workflow and 'signerSha256' in workflow and 'latest-unified.json' in workflow,
+need('MEELANO-v7.0.11-release.apk' in workflow and 'signerSha256' in workflow and 'latest-unified.json' in workflow,
      'CI فایل APK و فیدِ دارای digest و گواهی امضای آن را منتشر نمی‌کند')
 
 # The uploaded project archive is the authority for the user's original installation key.

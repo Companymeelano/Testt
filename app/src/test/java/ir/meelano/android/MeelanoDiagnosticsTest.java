@@ -51,7 +51,7 @@ public class MeelanoDiagnosticsTest {
         SQLException secretBearing = new SQLException("password=needle-secret; server=private.internal", "42S02", 208);
         results.add(MeelanoDiagnostics.failed("sql.table", "فروش", "dbo.sailfact", MeelanoDiagnostics.FAIL, 82, secretBearing));
 
-        String report = MeelanoDiagnostics.report("2026/12/19 10:20", "7.0.8", 36, "unified", results);
+        String report = MeelanoDiagnostics.report("2026/12/19 10:20", "7.0.9", 36, "unified", results);
         assertTrue(report.contains("[PASS]"));
         assertTrue(report.contains("[FAIL]"));
         assertTrue(report.contains("82 ms"));
@@ -102,16 +102,53 @@ public class MeelanoDiagnosticsTest {
                 MeelanoDiagnostics.missingObjectKind("sql.object.dbo.variety"));
         assertEquals(MeelanoDiagnostics.MissingObjectKind.ATIRAN_SCHEMA_REQUIRED,
                 MeelanoDiagnostics.missingObjectKind("sql.object.produce.formulation"));
+        String[] featureDependencies = {"anbars", "inventory_anbars", "Inventory_Anbars_Variety",
+                "ka_act", "buyfact", "subbuyfact", "overal_setting"};
+        for (String table : featureDependencies) {
+            String id = "sql.object.dbo." + table;
+            assertEquals("wrong feature-dependency category for " + table,
+                    MeelanoDiagnostics.MissingObjectKind.ATIRAN_FEATURE_DEPENDENCY,
+                    MeelanoDiagnostics.missingObjectKind(id));
+            assertTrue("feature probe should remain optional: " + table, find(table).optional);
+            assertTrue("feature category should name the affected module: " + table,
+                    MeelanoDiagnostics.missingObjectCategoryLabel(id).contains("ماژول انبار/تولید"));
+            String guidance = MeelanoDiagnostics.objectMissingGuidance(id);
+            assertTrue("guidance should be conditional on module use: " + table,
+                    guidance.contains("اگر") || guidance.contains("در صورت"));
+            assertTrue("guidance should direct schema checks to an administrator: " + table,
+                    guidance.contains("مدیر پایگاه داده"));
+        }
+        assertEquals(MeelanoDiagnostics.MissingObjectKind.ATIRAN_SCHEMA_REQUIRED,
+                MeelanoDiagnostics.missingObjectKind("sql.object.dbo.Quarter"));
+        assertEquals(MeelanoDiagnostics.MissingObjectKind.LEGACY_OR_OPTIONAL_ATIRAN,
+                MeelanoDiagnostics.missingObjectKind("sql.object.dbo.Visit"));
         assertEquals(MeelanoDiagnostics.MissingObjectKind.DATABASE_ADMIN_REVIEW,
                 MeelanoDiagnostics.missingObjectKind("sql.object.dbo.inventory"));
         assertTrue(MeelanoDiagnostics.objectMissingGuidance("sql.object.dbo.meelano_hr_staff").contains("فقط‌خواندنی"));
         assertTrue(MeelanoDiagnostics.objectMissingGuidance("sql.object.dbo.variety").contains("schema رسمی آتیران"));
         assertTrue(MeelanoDiagnostics.objectMissingGuidance("sql.object.produce.formulation").contains("مدیر پایگاه داده"));
+        assertTrue(MeelanoDiagnostics.objectMissingGuidance("sql.object.dbo.overal_setting").contains("id=67"));
         assertFalse(MeelanoDiagnostics.objectMissingGuidance("sql.object.dbo.variety").contains("private table information"));
 
         SQLException denied = new SQLException("server=private.internal; password=hidden", "42000", 229);
         assertTrue(MeelanoDiagnostics.isSqlObjectPermissionError(denied));
         assertFalse(MeelanoDiagnostics.isMissingSqlObject(denied));
+    }
+
+    @Test public void everyCatalogObjectHasSafeCategoryAndActionableGuidance() {
+        for (MeelanoDiagnostics.TableCheck check : MeelanoDiagnostics.tableChecks()) {
+            String id = check.id();
+            assertFalse("missing category for " + id, MeelanoDiagnostics.missingObjectCategoryLabel(id).isEmpty());
+            assertFalse("missing guidance for " + id, MeelanoDiagnostics.objectMissingGuidance(id).isEmpty());
+            if (check.table.startsWith("meelano_")) {
+                assertEquals(MeelanoDiagnostics.MissingObjectKind.APPLICATION_OWNED_LAZY,
+                        MeelanoDiagnostics.missingObjectKind(id));
+            }
+            if ("produce".equals(check.schema)) {
+                assertEquals(MeelanoDiagnostics.MissingObjectKind.ATIRAN_SCHEMA_REQUIRED,
+                        MeelanoDiagnostics.missingObjectKind(id));
+            }
+        }
     }
 
     @Test public void optionalFailuresCanBeDistinguishedFromRequiredFailures() {

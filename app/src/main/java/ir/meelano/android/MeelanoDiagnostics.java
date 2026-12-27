@@ -40,6 +40,7 @@ final class MeelanoDiagnostics {
     enum MissingObjectKind {
         APPLICATION_OWNED_LAZY,
         LEGACY_OR_OPTIONAL_ATIRAN,
+        ATIRAN_FEATURE_DEPENDENCY,
         ATIRAN_SCHEMA_REQUIRED,
         DATABASE_ADMIN_REVIEW
     }
@@ -225,6 +226,9 @@ final class MeelanoDiagnostics {
         if ("produce".equals(schema) || ("dbo".equals(schema)
                 && oneOf(table, "quarter", "variety", "masir", "regions", "citys", "sys_users")))
             return MissingObjectKind.ATIRAN_SCHEMA_REQUIRED;
+        if ("dbo".equals(schema) && oneOf(table, "anbars", "inventory_anbars", "inventory_anbars_variety",
+                "ka_act", "buyfact", "subbuyfact", "overal_setting"))
+            return MissingObjectKind.ATIRAN_FEATURE_DEPENDENCY;
         if (isOptionalDiagnosticObject(id)) return MissingObjectKind.LEGACY_OR_OPTIONAL_ATIRAN;
         return MissingObjectKind.DATABASE_ADMIN_REVIEW;
     }
@@ -267,6 +271,8 @@ final class MeelanoDiagnostics {
                 return "جدول/نمای اختصاصی MEELANO با آماده‌سازی تنبل در ماژول برنامه";
             case LEGACY_OR_OPTIONAL_ATIRAN:
                 return "شیء اختیاری یا وابسته به ماژول/نسخهٔ آتیران";
+            case ATIRAN_FEATURE_DEPENDENCY:
+                return "وابستگی شرطی آتیران برای ماژول انبار/تولید؛ در صورت استفاده نیازمند بررسی مدیر پایگاه داده";
             case ATIRAN_SCHEMA_REQUIRED:
                 return "وابستگی schema آتیران؛ نیازمند بررسی مدیر پایگاه داده";
             default:
@@ -310,6 +316,12 @@ final class MeelanoDiagnostics {
             return "برای نام‌گذاری نوع چک استفاده می‌شود؛ در نبود آن برنامه می‌تواند کد خام را نشان دهد؛ نصب/مجوز را فقط اگر گردش چک لازم است بررسی کنید.";
         if ("inventory_anbars_variety".equals(table))
             return "برای نمایش موجودی معمولی دفتر کا_act مسیر پشتیبان دارد؛ اما پیش‌پرواز ثبت تولید این شیء را لازم می‌داند. اگر تولید فعال است، مدیر پایگاه داده schema رسمی آتیران را بررسی کند.";
+        if ("overal_setting".equals(table))
+            return "برای تولید، برنامه وجود تنظیم آتیران با id=67 را لازم دارد؛ اگر تولید استفاده می‌شود، مدیر پایگاه داده جدول/ستون‌ها و مجوز SELECT را بررسی کند. مقدار تنظیم در عیب‌یابی خوانده نمی‌شود.";
+        if (oneOf(table, "anbars", "inventory_anbars", "ka_act"))
+            return "وابستگی موجودی/انبار آتیران است؛ در صورت استفاده از ماژول انبار/تولید، مدیر پایگاه داده schema رسمی و مجوزها را بررسی کند؛ ساختار حدسی ساخته نشود.";
+        if ("buyfact".equals(table) || "subbuyfact".equals(table))
+            return "دفتر خرید آتیران برای پیش‌پرواز تولید لازم است؛ اگر ثبت تولید فعال است، مدیر پایگاه داده نسخهٔ schema و مجوزها را بررسی کند.";
         if ("sys_vis".equals(table))
             return "نگاشت اختیاری هویت ویزیتور آتیران است؛ اگر تطبیق ویزیتور لازم است، ساختار واقعی و مجوز SELECT را بررسی کنید.";
         if ("getchk".equals(table) || "putchk".equals(table))
@@ -324,6 +336,8 @@ final class MeelanoDiagnostics {
             return "شیء تسویهٔ فروش وابسته به نصب/نسخهٔ آتیران است؛ اگر گزارش تسویه لازم است، نام واقعی شیء و مجوز SELECT را بررسی کنید.";
         if (missingObjectKind(id) == MissingObjectKind.LEGACY_OR_OPTIONAL_ATIRAN)
             return "این وابستگی اختیاری/گزارشی آتیران است؛ اگر ماژول مرتبط لازم است، نام/schema و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
+        if (missingObjectKind(id) == MissingObjectKind.ATIRAN_FEATURE_DEPENDENCY)
+            return "این شیء فقط برای ماژول خاص آتیران لازم است؛ اگر آن ماژول فعال است، مدیر پایگاه داده schema و مجوز SELECT را بررسی کند.";
         return "این شیء در schema مورد انتظار پیدا نشد؛ نام، schema، دیتابیس و مجوز SELECT را با مدیر پایگاه داده بررسی کنید.";
     }
 

@@ -4900,10 +4900,14 @@ public class MainActivity extends Activity {
         props.setProperty("sendStringParametersAsUnicode", "true");
         preflightTcp(socketHost, port);
         try {
-            return validatedConnection(DriverManager.getConnection(url, props));
+            Connection connection = validatedConnection(DriverManager.getConnection(url, props));
+            return SqlConnectionConfig.withLegacyCompatibility(connection, host, port, hidden(S_DB));
         } catch (Exception first) {
             Thread.sleep(700); // one automatic retry — mobile networks drop first attempts often
-            try { return validatedConnection(DriverManager.getConnection(url, props)); } catch (Exception second) { throw new DbException(diagnoseDbError(second), second); }
+            try {
+                Connection retryConnection = validatedConnection(DriverManager.getConnection(url, props));
+                return SqlConnectionConfig.withLegacyCompatibility(retryConnection, host, port, hidden(S_DB));
+            } catch (Exception second) { throw new DbException(diagnoseDbError(second), second); }
         }
     }
 
@@ -5020,7 +5024,8 @@ public class MainActivity extends Activity {
         props.setProperty("password", hidden(S_PASS));
         props.setProperty("charset", "UTF-8");
         props.setProperty("sendStringParametersAsUnicode", "true");
-        return validatedConnection(DriverManager.getConnection(url, props));
+        Connection connection = validatedConnection(DriverManager.getConnection(url, props));
+        return SqlConnectionConfig.withLegacyCompatibility(connection, host, port, hidden(S_DB));
     }
 
     private synchronized void bindSqlNetworkForVpnIfNeeded() {

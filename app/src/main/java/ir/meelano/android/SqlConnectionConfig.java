@@ -433,42 +433,80 @@ final class SqlConnectionConfig {
     }
 
     static java.sql.Connection connect(Profile profile, String hostOverride) throws Exception {
-        if (profile == null || !profile.complete()) throw new IllegalStateException("تنظیم اتصال SQL کامل نیست.");
+        return connect(profile, hostOverride, "MEELANO-Android", 8, 45);
+    }
+
+    /** Shared verified connection path; caller-selected timeout keeps long-running tax reads intact. */
+    static java.sql.Connection connect(Profile profile, String hostOverride, String appName,
+                                       int loginTimeoutSeconds, int socketTimeoutSeconds) throws Exception {
+        if (profile == null) throw new IllegalStateException("تنظیم اتصال SQL کامل نیست.");
         String host = hostOverride == null || hostOverride.trim().isEmpty() ? profile.host : hostOverride.trim();
         if (!validHost(host)) throw new IllegalArgumentException("نام یا IP سرور معتبر نیست.");
+        if (!validPort(profile.port)) throw new IllegalArgumentException("پورت SQL معتبر نیست.");
+        if (!validDatabase(profile.database)) throw new IllegalArgumentException("نام پایگاه داده SQL معتبر نیست.");
+        if (profile.user == null || profile.user.trim().isEmpty() || profile.password == null || profile.password.isEmpty())
+            throw new IllegalArgumentException("نام کاربری و رمز SQL کامل نیست.");
+        if (appName == null || !appName.matches("[A-Za-z0-9_-]{1,40}")
+                || loginTimeoutSeconds < 1 || loginTimeoutSeconds > 120
+                || socketTimeoutSeconds < 1 || socketTimeoutSeconds > 600)
+            throw new IllegalArgumentException("گزینه‌های اتصال SQL معتبر نیستند.");
         probe(host, profile.port, 3500);
         Class.forName("net.sourceforge.jtds.jdbc.Driver");
         java.sql.Connection connection = java.sql.DriverManager.getConnection(
-                jdbcUrl(host, profile.port, profile.database, "MEELANO-Android"),
+                jdbcUrl(host, profile.port, profile.database, appName, loginTimeoutSeconds, socketTimeoutSeconds),
                 properties(profile.user, profile.password));
-        try (java.sql.Statement st = connection.createStatement()) {
-            st.setQueryTimeout(8);
-            try (java.sql.ResultSet rs = st.executeQuery("SELECT DB_NAME()")) {
-                if (!rs.next()) throw new IllegalStateException("SQL Server نام پایگاه دادهٔ انتخاب‌شده را برنگرداند.");
-                String actual = rs.getString(1);
-                if (actual == null || !actual.trim().equals(profile.database))
-                    throw new IllegalStateException("SQL Server پایگاه دادهٔ انتخاب‌شده را باز نکرد.");
-            }
-        } catch (Exception e) {
-            try { connection.close(); } catch (Exception ignored) { }
-            throw e;
-        }
-        // SQL Server 2008 R2 field servers cannot parse TRY_CONVERT/TRY_CAST; the wrapper
-        // rewrites every statement of this connection into the guarded 2008 dialect.
         try {
-            String endpoint = host + ":" + profile.port;
-            return LegacySql.wrap(connection, LegacySql.probe(connection, endpoint),
-                    LegacySql.probeTrim(connection, endpoint));
+            try (java.sql.Statement st = connection.createStatement()) {
+                st.setQueryTimeout(8);
+                try (java.sql.ResultSet rs = st.executeQuery("SELECT DB_NAME()")) {
+                    if (!rs.next()) throw new IllegalStateException("SQL Server نام پایگاه دادهٔ انتخاب‌شده را برنگرداند.");
+                    String actual = rs.getString(1);
+                    if (actual == null || !actual.trim().equalsIgnoreCase(profile.database.trim()))
+                        throw new IllegalStateException("SQL Server پایگاه دادهٔ انتخاب‌شده را باز نکرد.");
+                }
+            }
+            // Detect the dialect on the actual database: SQL Server compatibility level can
+            // differ between databases on the same host, so the cache key must include its name.
+            return withLegacyCompatibility(connection, host, profile.port, profile.database);
         } catch (Exception e) {
             try { connection.close(); } catch (Exception ignored) { }
             throw e;
         }
     }
 
+    /**
+     * Apply the same SQL Server feature probes to every JDBC connection path, not only saved
+     * profiles. In particular the legacy fallback path must rewrite TRY_* and TRIM queries too.
+     */
+    static java.sql.Connection withLegacyCompatibility(java.sql.Connection connection,
+                                                        String host, int port, String database) {
+        if (connection == null) throw new IllegalArgumentException("اتصال SQL تهی است.");
+        String cacheKey = dialectCacheKey(host, port, database);
+        try {
+            return LegacySql.wrap(connection, LegacySql.probe(connection, cacheKey),
+                    LegacySql.probeTrim(connection, cacheKey));
+        } catch (RuntimeException e) {
+            try { connection.close(); } catch (Exception ignored) { }
+            throw e;
+        }
+    }
+
+    /** SQL feature support is database/compatibility-level specific, not just host specific. */
+    static String dialectCacheKey(String host, int port, String database) {
+        return MeelanoServerEndpoint.socketHost(host).toLowerCase(Locale.ROOT) + ":" + port + "/"
+                + clean(database).toLowerCase(Locale.ROOT);
+    }
+
     private static String jdbcUrl(String host, int port, String database, String appName) {
-        String jdbcHost = host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host;
+        return jdbcUrl(host, port, database, appName, 8, 45);
+    }
+
+    private static String jdbcUrl(String host, int port, String database, String appName,
+                                  int loginTimeoutSeconds, int socketTimeoutSeconds) {
+        String jdbcHost = MeelanoServerEndpoint.jdbcHost(host);
         return "jdbc:jtds:sqlserver://" + jdbcHost + ":" + port + "/" + database
-                + ";loginTimeout=8;socketTimeout=45;appName=" + appName + ";";
+                + ";loginTimeout=" + loginTimeoutSeconds + ";socketTimeout=" + socketTimeoutSeconds
+                + ";appName=" + appName + ";";
     }
 
     private static Properties properties(String user, String pass) {

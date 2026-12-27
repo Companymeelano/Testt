@@ -51,7 +51,7 @@ public class MeelanoDiagnosticsTest {
         SQLException secretBearing = new SQLException("password=needle-secret; server=private.internal", "42S02", 208);
         results.add(MeelanoDiagnostics.failed("sql.table", "فروش", "dbo.sailfact", MeelanoDiagnostics.FAIL, 82, secretBearing));
 
-        String report = MeelanoDiagnostics.report("2026/12/19 10:20", "7.0.9", 36, "unified", results);
+        String report = MeelanoDiagnostics.report("2026/12/19 10:20", "7.0.10", 36, "unified", results);
         assertTrue(report.contains("[PASS]"));
         assertTrue(report.contains("[FAIL]"));
         assertTrue(report.contains("82 ms"));

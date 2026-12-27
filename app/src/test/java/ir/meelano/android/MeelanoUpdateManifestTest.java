@@ -8,12 +8,12 @@ import static org.junit.Assert.fail;
 
 public class MeelanoUpdateManifestTest {
     private static final String APK_URL =
-            "https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.9-release.apk";
+            "https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.10-release.apk";
 
     private JSONObject manifest() throws Exception {
         JSONObject json = new JSONObject();
-        json.put("versionCode", 209);
-        json.put("versionName", "7.0.9");
+        json.put("versionCode", 210);
+        json.put("versionName", "7.0.10");
         json.put("packageName", MeelanoUpdateManifest.PACKAGE_NAME);
         json.put("url", APK_URL);
         json.put("sha256", "a".repeat(64));
@@ -23,16 +23,16 @@ public class MeelanoUpdateManifestTest {
     }
 
     @Test public void acceptsNewerWellFormedRelease() throws Exception {
-        MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 208);
-        assertEquals(209, parsed.versionCode);
-        assertEquals("7.0.9", parsed.versionName);
+        MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 209);
+        assertEquals(210, parsed.versionCode);
+        assertEquals("7.0.10", parsed.versionName);
         assertEquals(2_700_000, parsed.size);
         assertEquals(APK_URL, parsed.url);
     }
 
     @Test public void rejectsSameOrOlderVersion() throws Exception {
-        assertRejected(manifest().toString(), 209);
         assertRejected(manifest().toString(), 210);
+        assertRejected(manifest().toString(), 211);
     }
 
     @Test public void rejectsUnexpectedPackageHostAndSigner() throws Exception {
@@ -55,7 +55,7 @@ public class MeelanoUpdateManifestTest {
         assertRejected(json.toString(), 200);
 
         json = manifest();
-        json.put("url", APK_URL.replace("7.0.9", "7.0.6"));
+        json.put("url", APK_URL.replace("7.0.10", "7.0.6"));
         assertRejected(json.toString(), 200);
 
         json = manifest();

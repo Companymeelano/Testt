@@ -93,7 +93,8 @@ final class MeelanoAccessPolicy {
     /** Roles whose customer and sales data must be bounded by an authenticated visitor assignment. */
     static boolean requiresVisitorScope(String rawRole) {
         String role = canonicalRole(rawRole);
-        return oneOf(role, "visitor", "senior", "sales_employee", "distributor", "driver");
+        return "visitor".equals(role) || "senior".equals(role) || "sales_employee".equals(role)
+                || "distributor".equals(role) || "driver".equals(role);
     }
 
     /** Shared app shell, role-specific landing page; explicit grants still decide if it can open. */

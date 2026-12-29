@@ -94,11 +94,18 @@ jobs:
           MEELANO_RELEASE_CERT_SHA256: ${{ secrets.MEELANO_RELEASE_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          : "${MEELANO_RELEASE_KEYSTORE_BASE64:?Configure the rotated release keystore as an Actions secret}"
-          : "${MEELANO_RELEASE_STORE_PASSWORD:?Configure the release keystore password as an Actions secret}"
-          : "${MEELANO_RELEASE_KEY_ALIAS:?Configure the release key alias as an Actions secret}"
-          : "${MEELANO_RELEASE_KEY_PASSWORD:?Configure the release key password as an Actions secret}"
-          : "${MEELANO_RELEASE_CERT_SHA256:?Configure the rotated signing certificate SHA-256 as an Actions secret}"
+          missing=()
+          [[ -n "${MEELANO_RELEASE_KEYSTORE_BASE64:-}" ]] || missing+=("MEELANO_RELEASE_KEYSTORE_BASE64")
+          [[ -n "${MEELANO_RELEASE_STORE_PASSWORD:-}" ]] || missing+=("MEELANO_RELEASE_STORE_PASSWORD")
+          [[ -n "${MEELANO_RELEASE_KEY_ALIAS:-}" ]] || missing+=("MEELANO_RELEASE_KEY_ALIAS")
+          [[ -n "${MEELANO_RELEASE_KEY_PASSWORD:-}" ]] || missing+=("MEELANO_RELEASE_KEY_PASSWORD")
+          [[ -n "${MEELANO_RELEASE_CERT_SHA256:-}" ]] || missing+=("MEELANO_RELEASE_CERT_SHA256")
+          if ((${#missing[@]})); then
+            for name in "${missing[@]}"; do
+              echo "::error title=Missing release secret::Actions secret ${name} is not available to this job."
+            done
+            exit 1
+          fi
           expected="$(printf '%s' "$MEELANO_RELEASE_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
           if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::The release certificate SHA-256 secret must contain exactly 64 hexadecimal characters."
@@ -109,11 +116,20 @@ jobs:
             exit 1
           fi
           install -d -m 700 "$RUNNER_TEMP/meelano-signing"
-          printf '%s' "$MEELANO_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meelano-signing/release.p12"
-          test -s "$RUNNER_TEMP/meelano-signing/release.p12"
+          if ! printf '%s' "$MEELANO_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meelano-signing/release.p12"; then
+            echo "::error title=Invalid keystore secret::MEELANO_RELEASE_KEYSTORE_BASE64 could not be decoded. Check the Actions secret format; its value is not printed."
+            exit 1
+          fi
+          if [[ ! -s "$RUNNER_TEMP/meelano-signing/release.p12" ]]; then
+            echo "::error title=Empty keystore::The decoded release keystore is empty. Check the Actions secret format."
+            exit 1
+          fi
           chmod 600 "$RUNNER_TEMP/meelano-signing/release.p12"
-          keytool -list -keystore "$RUNNER_TEMP/meelano-signing/release.p12" \
-            -storepass "$MEELANO_RELEASE_STORE_PASSWORD" -alias "$MEELANO_RELEASE_KEY_ALIAS" >/dev/null
+          if ! keytool -list -keystore "$RUNNER_TEMP/meelano-signing/release.p12" \
+            -storepass "$MEELANO_RELEASE_STORE_PASSWORD" -alias "$MEELANO_RELEASE_KEY_ALIAS" >/dev/null 2>"$RUNNER_TEMP/meelano-signing/keytool-error.log"; then
+            echo "::error title=Keystore validation failed::Check the keystore file, store password, and alias in GitHub Actions Secrets. Secret values are not printed."
+            exit 1
+          fi
 
       - name: Run unified unit tests and build the debug APK
         run: |

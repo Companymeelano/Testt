@@ -258,6 +258,8 @@ final class MeelanoAppUpdater {
         URL current = new URL(address);
         for (int redirects = 0; redirects <= 5; redirects++) {
             if (!"https".equalsIgnoreCase(current.getProtocol())
+                    || current.getUserInfo() != null
+                    || current.getRef() != null
                     || (current.getPort() != -1 && current.getPort() != 443)
                     || !allowedDownloadHost(current.getHost()))
                 throw new SecurityException("untrusted redirect host");
@@ -282,9 +284,7 @@ final class MeelanoAppUpdater {
     }
 
     private static boolean allowedDownloadHost(String host) {
-        return "github.com".equalsIgnoreCase(host)
-                || "release-assets.githubusercontent.com".equalsIgnoreCase(host)
-                || "objects.githubusercontent.com".equalsIgnoreCase(host);
+        return "raw.githubusercontent.com".equalsIgnoreCase(host);
     }
 
     private static String readManifest() throws Exception {

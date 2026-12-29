@@ -1,13 +1,10 @@
-name: MEELANO v7 — unified licensed app + edition APKs
+name: MEELANO v7 — verify builds, gated release delivery
 
-# این workflow روی شاخهٔ این سشن اجرا می‌شود و APKهای نهایی را:
-#   ۱) به‌عنوان Artifact و Release در گیت‌هاب می‌گذارد،
-#   ۲) در پوشهٔ dist/ داخل همین شاخه کامیت می‌کند تا از محیط سندباکس هم قابل برداشت باشد.
-# در صورت خطای build، دنبالهٔ کامل لاگ در build-error-tail.txt همان شاخه ذخیره می‌شود.
-
+# Pushes run tests and a debug build only. A release build/delivery is a manual opt-in and
+# requires a rotated signing key supplied through Actions secrets; this workflow never reads a key from the repository.
 on:
   push:
-    branches: ["arena/29e01a09-testt"]
+    branches: ["arena/3a131779-testt"]
     paths:
       - "app/**"
       - "gradle/**"
@@ -17,12 +14,29 @@ on:
       - "tools/**"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
+    inputs:
+      run_sql_onboarding_emulator:
+        description: "Also run the fresh-install SQL wizard and Later-path emulator smoke test"
+        required: true
+        type: boolean
+        default: false
+      build_unified_release:
+        description: "Build and deliver a release APK with a rotated signing key (manual opt-in only)"
+        required: true
+        type: boolean
+        default: false
+      confirm_installation_migration:
+        description: "Confirm that the new signing key blocks in-place updates and may require uninstall/reinstall with local-data loss"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.run_sql_onboarding_emulator || inputs.build_unified_release }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,41 +64,132 @@ jobs:
         with:
           gradle-version: 8.13
 
-      - name: Prepare the original license-app signing key (never commit the extracted key)
-        # Prefer a repository secret if configured. The fallback is the original install-key passphrase
-        # already present in the upstream public signing configuration for this user-supplied p12.
+      - name: Validate release branch and installation-migration acknowledgment
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
         env:
-          MEELANO_INSTALL_PASSWORD: ${{ secrets.MEELANO_INSTALL_PASSWORD || 'derakhshan-install' }}
+          CONFIRM_INSTALLATION_MIGRATION: ${{ inputs.confirm_installation_migration }}
+          RUN_SQL_ONBOARDING_EMULATOR: ${{ inputs.run_sql_onboarding_emulator }}
         run: |
           set -euo pipefail
-          mkdir -p app/signing
-          unzip -p Test.zip Test/signing/meelano-install.p12 > app/signing/meelano-install.p12
-          test -s app/signing/meelano-install.p12
-          cat > keystore.properties <<EOF
-          storeFile=app/signing/meelano-install.p12
-          storePassword=$MEELANO_INSTALL_PASSWORD
-          keyAlias=meelano
-          keyPassword=$MEELANO_INSTALL_PASSWORD
-          EOF
-          openssl pkcs12 -in app/signing/meelano-install.p12 -nokeys -passin env:MEELANO_INSTALL_PASSWORD | openssl x509 -noout -fingerprint -sha256
+          if [[ "$RUN_SQL_ONBOARDING_EMULATOR" == "true" ]]; then
+            echo "::error::Run the SQL onboarding emulator and release delivery in separate workflow dispatches."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" != "refs/heads/arena/3a131779-testt" ]]; then
+            echo "::error::Release delivery is restricted to arena/3a131779-testt."
+            exit 1
+          fi
+          if [[ "$CONFIRM_INSTALLATION_MIGRATION" != "true" ]]; then
+            echo "::error::Signing-key rotation changes Android update compatibility. Confirm an installation/data migration plan before building a deliverable release."
+            exit 1
+          fi
 
-      - name: Build debug editions + release of the original licensed all-in-one app
+      - name: Prepare rotated release signing key
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
+        env:
+          MEELANO_RELEASE_KEYSTORE_BASE64: ${{ secrets.MEELANO_RELEASE_KEYSTORE_BASE64 }}
+          MEELANO_RELEASE_STORE_PASSWORD: ${{ secrets.MEELANO_RELEASE_STORE_PASSWORD }}
+          MEELANO_RELEASE_KEY_ALIAS: ${{ secrets.MEELANO_RELEASE_KEY_ALIAS }}
+          MEELANO_RELEASE_KEY_PASSWORD: ${{ secrets.MEELANO_RELEASE_KEY_PASSWORD }}
+          MEELANO_RELEASE_CERT_SHA256: ${{ secrets.MEELANO_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${MEELANO_RELEASE_KEYSTORE_BASE64:?Configure the rotated release keystore as an Actions secret}"
+          : "${MEELANO_RELEASE_STORE_PASSWORD:?Configure the release keystore password as an Actions secret}"
+          : "${MEELANO_RELEASE_KEY_ALIAS:?Configure the release key alias as an Actions secret}"
+          : "${MEELANO_RELEASE_KEY_PASSWORD:?Configure the release key password as an Actions secret}"
+          : "${MEELANO_RELEASE_CERT_SHA256:?Configure the rotated signing certificate SHA-256 as an Actions secret}"
+          expected="$(printf '%s' "$MEELANO_RELEASE_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The release certificate SHA-256 secret must contain exactly 64 hexadecimal characters."
+            exit 1
+          fi
+          if [[ "$expected" == "1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616" ]]; then
+            echo "::error::The repository-exposed signing certificate is compromised and cannot be used for a new release."
+            exit 1
+          fi
+          install -d -m 700 "$RUNNER_TEMP/meelano-signing"
+          printf '%s' "$MEELANO_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meelano-signing/release.p12"
+          test -s "$RUNNER_TEMP/meelano-signing/release.p12"
+          chmod 600 "$RUNNER_TEMP/meelano-signing/release.p12"
+          keytool -list -keystore "$RUNNER_TEMP/meelano-signing/release.p12" \
+            -storepass "$MEELANO_RELEASE_STORE_PASSWORD" -alias "$MEELANO_RELEASE_KEY_ALIAS" >/dev/null
+
+      - name: Run unified unit tests and build the debug APK
         run: |
           set -o pipefail
-          gradle testUnifiedDebugUnitTest assembleDebug assembleUnifiedRelease --stacktrace --no-daemon 2>&1 | tee build-full.log | tail -80
+          gradle testUnifiedDebugUnitTest assembleUnifiedDebug --stacktrace --no-daemon 2>&1 | tee build-full.log | tail -80
 
-      - name: Collect APKs and verify original installation identity/signature
+      - name: Assemble unified release APK with rotated signing key
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
+        env:
+          MEELANO_SIGNING_STORE_FILE: ${{ runner.temp }}/meelano-signing/release.p12
+          MEELANO_SIGNING_STORE_PASSWORD: ${{ secrets.MEELANO_RELEASE_STORE_PASSWORD }}
+          MEELANO_SIGNING_KEY_ALIAS: ${{ secrets.MEELANO_RELEASE_KEY_ALIAS }}
+          MEELANO_SIGNING_KEY_PASSWORD: ${{ secrets.MEELANO_RELEASE_KEY_PASSWORD }}
+          MEELANO_SIGNING_CERT_SHA256: ${{ secrets.MEELANO_RELEASE_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          mkdir -p dist
-          rm -f dist/app-*-debug.apk dist/MEELANO-v*-release.apk dist/latest-unified.json
-          find app/build/outputs/apk -path '*/debug/*.apk' -type f -print -exec cp -t dist/ {} +
-          cp app/build/outputs/apk/unified/release/app-unified-release.apk dist/MEELANO-v7.0.3-release.apk
-          APK=dist/MEELANO-v7.0.3-release.apk
+          MEELANO_SIGNING_CERT_SHA256="$(printf '%s' "$MEELANO_SIGNING_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          export MEELANO_SIGNING_CERT_SHA256
+          gradle assembleUnifiedRelease --stacktrace --no-daemon 2>&1 | tee -a build-full.log | tail -80
+
+      - name: Annotate unified build test failures
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          reports = sorted(Path("app/build/test-results/testUnifiedDebugUnitTest").glob("TEST-*.xml"))
+          emitted = False
+          for report in reports:
+              try:
+                  root = ET.parse(report).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              for case in root.findall("testcase"):
+                  for failure in case.findall("failure") + case.findall("error"):
+                      name = ".".join(part for part in (case.get("classname"), case.get("name")) if part)
+                      detail = " ".join(part for part in (failure.get("message", ""), failure.text or "") if part).strip()
+                      detail = re.sub(r"(?i)(password|pwd)\s*=\s*[^;\s]+", r"\1=***", detail)
+                      detail = detail[:1800] or "Test failed without an assertion message."
+                      print(f"::error title={name}::{detail}")
+                      emitted = True
+          if not emitted:
+              log = Path("build-full.log")
+              if log.exists():
+                  lines = [line.strip() for line in log.read_text(errors="replace").splitlines()
+                           if any(token in line.lower() for token in ("what went wrong", "failed", "error:", "exception"))]
+                  for line in lines[-6:]:
+                      line = re.sub(r"(?i)(password|pwd)\s*=\s*[^;\s]+", r"\1=***", line)
+                      print(f"::error title=Gradle build failure::{line[:1800]}")
+                      emitted = True
+          if not emitted:
+              print("::error title=Unified build failed::No JUnit XML report or Gradle failure summary was produced.")
+          PY
+
+      - name: Verify package identity, embedded manager module and rotated signing certificate
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
+        env:
+          MEELANO_RELEASE_CERT_SHA256: ${{ secrets.MEELANO_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p build-delivery
+          APK=app/build/outputs/apk/unified/release/app-unified-release.apk
+          test -s "$APK"
+          EXPECTED_SIGNER="$(printf '%s' "$MEELANO_RELEASE_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          [[ "$EXPECTED_SIGNER" =~ ^[0-9a-f]{64}$ ]]
+          if [[ "$EXPECTED_SIGNER" == "1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616" ]]; then
+            echo "::error::The repository-exposed signing certificate is compromised and cannot be used for a new release."
+            exit 1
+          fi
           python3 - <<'PY'
           from zipfile import ZipFile
           from pathlib import Path
-          apk=Path('dist/MEELANO-v7.0.3-release.apk')
+          apk=Path('app/build/outputs/apk/unified/release/app-unified-release.apk')
           descriptor=b'Lir/meelano/android/ProductionActivity;'
           with ZipFile(apk) as archive:
               dex=[name for name in archive.namelist() if name == 'classes.dex' or (name.startswith('classes') and name.endswith('.dex'))]
@@ -93,82 +198,112 @@ jobs:
           print('Manager-only production activity is packaged in the final unified APK.')
           PY
           BT="$ANDROID_HOME/build-tools/36.0.0"
-          "$BT/aapt" dump badging "$APK" | grep -F "package: name='ir.meelano.visitor' versionCode='203' versionName='7.0.3'"
+          "$BT/aapt" dump badging "$APK" | grep -F "package: name='ir.meelano.visitor' versionCode='211' versionName='7.0.11'"
           "$BT/apksigner" verify --verbose --print-certs "$APK" > signing-check.txt
-          grep -F "Signer #1 certificate SHA-256 digest: 1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616" signing-check.txt
-          SHA256=$(sha256sum "$APK" | cut -d' ' -f1)
-          SIZE=$(stat -c %s "$APK")
-          printf '{"versionCode":203,"versionName":"7.0.3","packageName":"ir.meelano.visitor","url":"https://github.com/Companymeelano/Testt/releases/download/apk-v7-0-3/MEELANO-v7.0.3-release.apk","sha256":"%s","signerSha256":"1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616","size":%s}\n' "$SHA256" "$SIZE" > dist/latest-unified.json
-          python3 -m json.tool dist/latest-unified.json >/dev/null
-          ls -la dist/
+          grep -F "Signer #1 certificate SHA-256 digest: $EXPECTED_SIGNER" signing-check.txt
+          cp "$APK" build-delivery/MEELANO-v7.0.11-release.apk
+          SHA256=$(sha256sum build-delivery/MEELANO-v7.0.11-release.apk | cut -d' ' -f1)
+          SIZE=$(stat -c %s build-delivery/MEELANO-v7.0.11-release.apk)
+          printf '{"versionCode":211,"versionName":"7.0.11","packageName":"ir.meelano.visitor","artifactName":"MEELANO-v7.0.11-release.apk","url":"https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.11-release.apk","sha256":"%s","signerSha256":"%s","size":%s}\n' "$SHA256" "$EXPECTED_SIGNER" "$SIZE" > build-delivery/latest-unified.json
+          python3 -m json.tool build-delivery/latest-unified.json >/dev/null
+          ls -la build-delivery/
 
-      - name: Upload artifacts
+      - name: Upload verified APK artifact (no public release)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
         uses: actions/upload-artifact@v4
         with:
-          name: meelano-v7-apks-debug-and-unified-release
-          path: |
-            dist/*.apk
-            dist/latest-unified.json
-          if-no-files-found: warn
+          name: MEELANO-v7.0.11-unified-installable
+          path: build-delivery/*
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Publish rolling release (download link for the phone)
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-v7-0-3
-          prerelease: true
-          name: MEELANO v7.0.3 — برنامهٔ یکپارچهٔ امضاشده + نسخه‌های تخصصی
-          body: |
-            ## نسخهٔ اصلاح‌شدهٔ برنامهٔ اصلیِ یکپارچه و لایسنس‌دار
-            **`MEELANO-v7.0.3-release.apk` — فایل اصلی برای به‌روزرسانی نصب فعلی**
-
-            این APK با همان شناسهٔ بستهٔ نسخهٔ یکپارچهٔ قبلی (`ir.meelano.visitor`) و همان گواهی امضای نصب قبلی ساخته شده است؛ آیکون اصلی حرف طلایی D حفظ می‌شود و نصب روی نسخهٔ قبلی باید بدون حذف برنامه/پاک‌شدن داده‌ها انجام شود. صفحهٔ تولیدِ محدود به مدیر، مدیریت، فروش، انبار و مالی داخل همین APK است.
-
-            `app-manager-debug.apk` یک برنامهٔ مدیرِ جداگانه با شناسه و آیکون متفاوت است؛ **برای ارتقای نصب اصلی از آن استفاده نکنید**. نسخه‌های پرسنل/فروشگاه/مودیان هم همچنان جداگانه‌اند.
-          files: |
-            dist/*.apk
-            dist/latest-unified.json
-
-      - name: Commit APKs + build info to dist/ (delivery into the session branch)
-        if: success()
+      - name: Deliver verified APK into dist on this branch only
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
+        env:
+          MEELANO_RELEASE_CERT_SHA256: ${{ secrets.MEELANO_RELEASE_CERT_SHA256 }}
         run: |
-          git config user.name "arena-ci"
-          git config user.email "arena-ci@local"
+          set -euo pipefail
+          mkdir -p dist
+          cp build-delivery/MEELANO-v7.0.11-release.apk dist/MEELANO-v7.0.11-release.apk
+          cp build-delivery/latest-unified.json dist/latest-unified.json
           {
-            echo "نسخهٔ برنامهٔ یکپارچه: 7.0.3 (versionCode 203; package ir.meelano.visitor)"
-            echo "گواهی امضا: نسخهٔ نصب فعلی / Pakhsh Derakhshan (fingerprint را CI بررسی می‌کند)"
-            echo "APK اصلی: MEELANO-v7.0.3-release.apk"
-            echo "کامیت: $(git rev-parse --short HEAD)"
-            echo "تاریخ build: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "Gradle: $(gradle --version | grep Gradle | head -1)"
-            echo "فایل‌ها:"
-            ls -la dist/ | tail -n +2
-            echo "--- sha256 ---"
-            (cd dist && sha256sum *.apk)
+            echo "Version: 7.0.11 (versionCode 211; package ir.meelano.visitor)"
+            echo "Source commit: $(git rev-parse --short HEAD)"
+            echo "Workflow run: ${GITHUB_RUN_ID}"
+            echo "Built at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "SHA-256: $(sha256sum dist/MEELANO-v7.0.11-release.apk | cut -d' ' -f1)"
+            echo "Signer SHA-256: $(printf '%s' "$MEELANO_RELEASE_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
           } > dist/BUILD-INFO.txt
-          git rm -q --cached build-error-tail.txt 2>/dev/null || true
-          rm -f build-error-tail.txt
-          git add -A -f dist/
-          git commit -m "dist: publish verified unified APKs from CI"
-          for attempt in 1 2 3 4 5; do
-            git fetch origin arena/29e01a09-testt
-            git rebase origin/arena/29e01a09-testt
-            if git push origin HEAD:arena/29e01a09-testt; then
-              exit 0
-            fi
-            echo "Push attempt ${attempt} failed; retrying after syncing with the session branch."
-            sleep $((attempt * 2))
-          done
-          echo "Could not publish verified APKs to the session branch after five attempts." >&2
-          exit 1
-
-      - name: Save diagnostics on failure (so the agent can read the real error)
-        if: failure()
-        run: |
-          { echo "=== commit: $(git rev-parse --short HEAD) ==="; tail -c 300000 build-full.log; } > build-error-tail.txt || echo "no log" > build-error-tail.txt
           git config user.name "arena-ci"
           git config user.email "arena-ci@local"
-          git add -f build-error-tail.txt
-          git commit -m "CI diagnostics: build failure tail (temporary)" || true
-          git pull --rebase --strategy-option=ours origin arena/29e01a09-testt || true
-          git push origin HEAD:arena/29e01a09-testt || true
+          git add -f dist/MEELANO-v7.0.11-release.apk dist/latest-unified.json dist/BUILD-INFO.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "dist: deliver verified unified APK"
+            git push origin HEAD:refs/heads/arena/3a131779-testt
+          else
+            echo "Verified APK already matches the current delivery files; nothing to commit."
+          fi
+
+  sql-onboarding-emulator:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_sql_onboarding_emulator && !inputs.build_unified_release }}
+    name: Verify first-run SQL wizard and Later recovery path
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Install Android SDK 36
+        run: |
+          SDKMAN="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMAN" --licenses > /dev/null || true
+          "$SDKMAN" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+
+      - name: Build the unified debug APK
+        run: gradle assembleUnifiedDebug --stacktrace --no-daemon
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm
+          fi
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+
+      - name: Launch emulator and verify onboarding flow
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          disable-spellchecker: true
+          script: bash .github/scripts/check-sql-onboarding-emulator.sh
+
+      - name: Upload SQL emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sql-onboarding-emulator-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/sql-onboarding-emulator.log
+          if-no-files-found: ignore
+          retention-days: 7

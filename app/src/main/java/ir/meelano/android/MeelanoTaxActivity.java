@@ -44,7 +44,6 @@ import java.security.KeyPair;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
@@ -57,7 +56,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
@@ -265,6 +263,24 @@ public class MeelanoTaxActivity extends Activity {
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             if (cm == null) return;
+            Network processBound = cm.getBoundNetworkForProcess();
+            NetworkCapabilities boundCaps = processBound == null ? null : cm.getNetworkCapabilities(processBound);
+            if (boundCaps != null && !boundCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                boolean vpnStillAvailable = false;
+                for (Network network : cm.getAllNetworks()) {
+                    NetworkCapabilities networkCaps = cm.getNetworkCapabilities(network);
+                    if (networkCaps != null && networkCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                        vpnStillAvailable = true;
+                        break;
+                    }
+                }
+                if (vpnStillAvailable) {
+                    // getActiveNetwork() may return the direct network we already bound the
+                    // process to. Keep that route instead of unbinding back to the VPN.
+                    networkNote = "VPN فعال است؛ مسیر مستقیم انتخاب‌شده برای اتصال SQL حفظ شد.";
+                    return;
+                }
+            }
             Network active = cm.getActiveNetwork();
             NetworkCapabilities caps = active == null ? null : cm.getNetworkCapabilities(active);
             boolean vpn = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
@@ -283,6 +299,15 @@ public class MeelanoTaxActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    /** Restore Android's default route when VPN bypass is turned off; process binding is global. */
+    private void bindDefaultNetwork() {
+        networkNote = "";
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm != null) cm.bindProcessToNetwork(null);
+        } catch (Exception ignored) { }
+    }
+
     private String[] dbConfig() {
         String[] d = MainActivity.defaultDbConfig();
         String host = prefs.getString("db_host", "").trim();
@@ -296,21 +321,42 @@ public class MeelanoTaxActivity extends Activity {
     }
 
     private Connection openDb() throws Exception {
-        if (!"0".equals(prefs.getString("vpn_bypass", "1"))) bindDirectNetwork();
-        Class.forName("net.sourceforge.jtds.jdbc.Driver");
+        if ("0".equals(prefs.getString("vpn_bypass", "1"))) bindDefaultNetwork();
+        else bindDirectNetwork();
+        boolean unifiedProfile = false;
+        try {
+            unifiedProfile = getResources().getBoolean(R.bool.meelano_unified_edition)
+                    && SqlConnectionConfig.hasSavedProfile(this);
+        } catch (Exception ignored) { }
+        if (unifiedProfile) {
+            // The one-time setup in the unified launcher is the source of truth for both
+            // the main workspace and the tax module, including LAN/WAN failover.
+            return ensureTaxSchema(MainActivity.backgroundConnection(getApplicationContext()));
+        }
+
         String[] d = dbConfig();
-        String url = "jdbc:jtds:sqlserver://" + d[0] + ":" + d[1] + "/" + d[2] + ";loginTimeout=12;socketTimeout=120;appName=MEELANOTax;";
-        Properties p = new Properties();
-        p.setProperty("user", d[3]);
-        p.setProperty("password", d[4]);
-        p.setProperty("charset", "UTF-8");
-        p.setProperty("sendStringParametersAsUnicode", "true");
-        Connection c = DriverManager.getConnection(url, p);
-        if (!schemaReady) {
+        String host = MeelanoServerEndpoint.cleanHost(d[0]);
+        String portText = MeelanoServerEndpoint.normalizeDigits(d[1]);
+        if (!SqlConnectionConfig.validPortInput(portText))
+            throw new IllegalArgumentException("پورت SQL باید عددی بین ۱ تا ۶۵۵۳۵ باشد.");
+        int port = SqlConnectionConfig.parsePort(portText);
+        SqlConnectionConfig.Profile profile = new SqlConnectionConfig.Profile(
+                "tax", host, port, d[2], d[3], d[4]);
+        // Share database verification, IPv6 formatting, timeouts and SQL Server legacy-dialect
+        // detection with the main app while preserving the tax module's longer query timeout.
+        return ensureTaxSchema(SqlConnectionConfig.connect(profile, null, "MEELANOTax", 12, 120));
+    }
+
+    private Connection ensureTaxSchema(Connection c) throws Exception {
+        if (schemaReady) return c;
+        try {
             MeelanoTaxDb.ensureSchema(c);
             schemaReady = true;
+            return c;
+        } catch (Exception e) {
+            try { c.close(); } catch (Exception ignored) { }
+            throw e;
         }
-        return c;
     }
 
     // ------------------------------------------------------------------ configuration

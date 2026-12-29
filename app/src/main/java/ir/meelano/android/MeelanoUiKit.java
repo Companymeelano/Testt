@@ -212,9 +212,11 @@ final class MeelanoUiKit {
         b.setAllCaps(false);
         b.setTextSize(10.6f);
         b.setTypeface(h.font(true));
-        b.setTextColor(primary ? p.onColorFor(accent) : accent);
+        int quietAccent = p.mix(accent, p.accent2, 0.12f);
+        b.setTextColor(primary ? p.onColorFor(accent) : quietAccent);
         b.setPadding(h.dp(12), h.dp(6), h.dp(12), h.dp(6));
-        b.setBackground(primary ? solid(accent, h.dp(14)) : stroke(p.alpha(accent, p.light ? 26 : 44), h.dp(14), p.alpha(accent, 110)));
+        b.setBackground(primary ? solid(accent, h.dp(14))
+                : stroke(p.alpha(p.mix(accent, p.accent2, p.light ? 0.06f : 0.10f), p.light ? 26 : 44), h.dp(14), p.alpha(p.mix(accent, p.accent2, 0.36f), 112)));
         b.setMinHeight(0);
         b.setMinimumHeight(0);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) b.setStateListAnimator(null);

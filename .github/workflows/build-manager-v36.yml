@@ -2,7 +2,7 @@ name: MEELANO Manager v36.43.0 debug APK
 
 on:
   push:
-    branches: ["arena/29e01a09-testt"]
+    branches: ["arena/3a131779-testt"]
     paths:
       - "manager/app/**"
       - "manager/admin/**"
@@ -17,6 +17,12 @@ on:
       - "tools/probe_atiran_backup.py"
       - ".github/workflows/build-manager-v36.yml"
   workflow_dispatch:
+    inputs:
+      run_buy_formula_check:
+        description: "Also run the unrelated sample purchase-formula check"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -209,8 +215,8 @@ jobs:
           # build does exactly that). Start from the newest head of the branch, so the delivery
           # commit is a fast-forward and never loses that race.
           SOURCE_COMMIT=$(git rev-parse --short HEAD)
-          git fetch origin arena/29e01a09-testt
-          git reset --hard origin/arena/29e01a09-testt
+          git fetch origin arena/3a131779-testt
+          git reset --hard origin/arena/3a131779-testt
           mkdir -p dist
           cp manager/app/build/outputs/apk/debug/app-debug.apk dist/meelano-manager-v36-debug-25.apk
           cp manager/admin/build/outputs/apk/debug/admin-debug.apk dist/meelano-admin-v1.9.1-debug.apk
@@ -237,10 +243,10 @@ jobs:
           else
             git commit -m "dist: MEELANO Manager v36.43.0 debug APK"
           fi
-          git push origin HEAD:arena/29e01a09-testt
+          git push origin HEAD:arena/3a131779-testt
 
   buy-formula-counts:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[buy-check]')
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[buy-check]')) || (github.event_name == 'workflow_dispatch' && inputs.run_buy_formula_check)
     name: Restore sample and count formula matches (no business rows printed)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -312,7 +318,7 @@ jobs:
           git add -f dist/buy-formula-counts.json dist/money-structure-counts.json 2>/dev/null || git add -f dist/buy-formula-counts.json
           git commit -m "dist: purchase formula counts (counts only, no rows)"
           for i in 1 2 3 4 5; do
-            git pull -q --rebase origin arena/29e01a09-testt && git push -q origin HEAD:arena/29e01a09-testt && break
+            git pull -q --rebase origin arena/3a131779-testt && git push -q origin HEAD:arena/3a131779-testt && break
             sleep 5
           done
 

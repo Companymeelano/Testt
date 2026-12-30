@@ -85,6 +85,10 @@ public final class ReportCatalog {
     /** Report visibility is role-based as well as screen-based; a hidden row cannot be opened by search. */
     public static boolean availableToRole(Spec spec, String role) {
         if (spec == null) return false;
+        // This report carries invoice amounts and delivery confirmation details; keep it
+        // to the company manager and accounting roles, not the narrower sales dashboard.
+        if ("exit_permit_daily".equals(spec.id))
+            return RoleStore.ADMIN.equals(role) || RoleStore.ACCOUNTANT.equals(role);
         return !RoleStore.SALES_MANAGER.equals(role) || SALES_MANAGER_REPORTS.contains(spec.id);
     }
 
@@ -103,6 +107,17 @@ public final class ReportCatalog {
             s("cheques_today", "سررسیدهای امروز و فردا", "ویژه مدیر", "چک‌های دریافتی با سررسید امروز یا فردا — اقدام فوری", false,
                     new Col[]{c("num", "شماره", T_TEXT), c("customer", "مشتری", T_TEXT), c("bank", "بانک", T_TEXT),
                             c("amount", "مبلغ", T_MONEY), c("sardate", "سررسید", T_DATE)},
+                    C_NONE, "", ""),
+            s("exit_permit_daily", "مجوزهای خروج امروز", "ویژه مدیر",
+                    "تعداد مجوزهای taraz با تاریخ شمسی امروز؛ فاکتور جاری یکتا و دو ستون all / all_fel برای تطبیق، نه مبلغ قطعی حسابداری",
+                    false,
+                    new Col[]{c("permitId", "شماره مجوز", T_NUM), c("permitDate", "تاریخ مجوز", T_DATE),
+                            c("vehicle", "خودرو", T_TEXT), c("driver", "رانندهٔ مجوز", T_TEXT),
+                            c("plannedDistributor", "موزع برنامه‌ریزی‌شده", T_TEXT),
+                            c("invoiceCount", "فاکتور جاری یکتا", T_NUM), c("invoiceNumbers", "شماره فاکتورها", T_TEXT),
+                            c("allTotal", "جمع all • کنترل نمای بومی", T_MONEY),
+                            c("allFelTotal", "جمع all_fel • تطبیق", T_MONEY),
+                            c("amountReviewCount", "اختلاف/مبلغ ناقص", T_NUM)},
                     C_NONE, "", ""),
             s("dying_stock", "اتمام موجودی فوری", "ویژه مدیر", "کالاهایی که تا ۷ روز آینده تمام می‌شوند — سفارش بدهید", false,
                     new Col[]{c("label", "کالا", T_TEXT), c("vah", "موجودی", T_NUM), c("daily", "فروش روزانه", T_NUM),
@@ -558,6 +573,7 @@ public final class ReportCatalog {
         Filter ff = f.copy();
         ff.page = 0;
         if ("today_top".equals(id)) { ff.from = Jalali.todayStr(); ff.to = ff.from; ff.top = 20; return Queries.factorTopProducts(m, true, ff, 20); }
+        if ("exit_permit_daily".equals(id)) return ExitPermitQueries.permitsOn(m, Jalali.todayStr());
         if ("cheques_today".equals(id)) return MoneyQueries.chequeDue(m, true, 1);
         if ("dying_stock".equals(id)) return MasterQueries.stockForecast(m, ff);
         if ("fresh_debtors".equals(id)) { ff.status = "debt"; ff.sort = "debt"; ff.top = 200; return MasterQueries.customersList(m, ff); }

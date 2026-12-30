@@ -1,6 +1,8 @@
 package ir.meelano.manager.data;
 
 import ir.meelano.manager.core.Diag;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.LinkedHashMap;
 
 /** One database row: column name → value, with forgiving typed getters. */
@@ -36,6 +38,39 @@ public final class Row extends LinkedHashMap<String, Object> {
     public long l(String key) { return Math.round(d(key)); }
 
     public int i(String key) { return (int) Math.round(d(key)); }
+
+    /** Exact financial/numeric accessor. SQL DECIMAL values arrive as BigDecimal; malformed or absent values stay null. */
+    public BigDecimal bd(String key) {
+        Object value = get(key);
+        if (value == null) return null;
+        try {
+            if (value instanceof BigDecimal) return (BigDecimal) value;
+            if (value instanceof BigInteger) return new BigDecimal((BigInteger) value);
+            if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)
+                return BigDecimal.valueOf(((Number) value).longValue());
+            String text = String.valueOf(value).trim()
+                    .replace("٬", "").replace(",", "").replace("ریال", "").replace("تومان", "").trim();
+            StringBuilder normalized = new StringBuilder(text.length());
+            for (int i = 0; i < text.length(); i++) {
+                char ch = text.charAt(i);
+                if (ch >= '۰' && ch <= '۹') normalized.append((char) ('0' + ch - '۰'));
+                else if (ch >= '٠' && ch <= '٩') normalized.append((char) ('0' + ch - '٠'));
+                else if (ch == '٫') normalized.append('.');
+                else normalized.append(ch);
+            }
+            return new BigDecimal(normalized.toString());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** Return an exact integer only when the source value is mathematically integral and in range. */
+    public Long exactLong(String key) {
+        BigDecimal value = bd(key);
+        if (value == null) return null;
+        try { return value.longValueExact(); }
+        catch (ArithmeticException ignored) { return null; }
+    }
 
     public boolean has(String key) { return containsKey(key) && get(key) != null; }
 

@@ -15,6 +15,7 @@ import ir.meelano.manager.data.Row;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -73,6 +74,7 @@ public final class TableShot {
         t2.setTextAlign(Paint.Align.RIGHT);
         String sub = safe(subtitle);
         if (!sub.isEmpty()) sub += "  •  ";
+        if (hasMoneyColumn(cols)) sub += "مبالغ دقیق با واحد " + Money.unitName() + " (ذخیرهٔ آتیران: ریال) • ";
         g.drawText(sub + brand + " • " + Money.fa(Jalali.todayStr()), W - margin, margin + 118, t2);
         // Header.
         float y = margin + 90 + 52 + 24;
@@ -104,7 +106,9 @@ public final class TableShot {
         num.setTypeface(Theme.face(false));
         num.setColor(0xFF5A6478);
         num.setTextAlign(Paint.Align.CENTER);
-        double[] sums = new double[cols.length];
+        BigDecimal[] sums = new BigDecimal[cols.length];
+        boolean[] hasSum = new boolean[cols.length];
+        for (int j = 0; j < sums.length; j++) sums[j] = BigDecimal.ZERO;
         for (int i = 0; i < n; i++) {
             if (i % 2 == 1) g.drawRect(margin, y, W - margin, y + rowH, zebra);
             Row r = rows.get(i);
@@ -114,7 +118,10 @@ public final class TableShot {
             for (int j = 0; j < cols.length; j++) {
                 x -= w[j + 1];
                 boolean isMoney = cols[j].type == ReportCatalog.T_MONEY;
-                if (isMoney) sums[j] += r.d(cols[j].key);
+                if (isMoney) {
+                    BigDecimal amount = r.bd(cols[j].key);
+                    if (amount != null) { sums[j] = sums[j].add(amount); hasSum[j] = true; }
+                }
                 Paint p = isMoney ? moneyP : cell;
                 p.setColor(isMoney ? 0xFF101828 : 0xFF333C4E);
                 g.drawText(fit(fmt(cols[j], r), w[j + 1] - 20, p), x + w[j + 1] / 2f, y + 39, p);
@@ -131,7 +138,8 @@ public final class TableShot {
         for (int j = 0; j < cols.length; j++) {
             x -= w[j + 1];
             moneyP.setColor(0xFF101828);
-            String t = cols[j].type == ReportCatalog.T_MONEY ? Money.rial(sums[j]) : "";
+            String t = cols[j].type == ReportCatalog.T_MONEY
+                    ? (hasSum[j] ? "جمع ثبت‌شده: " + Money.rialExact(sums[j]) : "مقدار ثبت‌شده‌ای نیست") : "";
             g.drawText(fit(t, w[j + 1] - 20, moneyP), x + w[j + 1] / 2f, y + 39, moneyP);
         }
         y += rowH;
@@ -160,8 +168,14 @@ public final class TableShot {
         return out;
     }
 
+    private static boolean hasMoneyColumn(ReportCatalog.Col[] cols) {
+        if (cols == null) return false;
+        for (ReportCatalog.Col col : cols) if (col.type == ReportCatalog.T_MONEY) return true;
+        return false;
+    }
+
     private static String fmt(ReportCatalog.Col col, Row r) {
-        if (col.type == ReportCatalog.T_MONEY) return Money.rial(r.d(col.key));
+        if (col.type == ReportCatalog.T_MONEY) return Money.rialExact(r.bd(col.key));
         if (col.type == ReportCatalog.T_NUM) {
             double v = r.d(col.key);
             if (Math.abs(v - Math.round(v)) < 0.001) return Money.num(Math.round(v));

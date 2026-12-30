@@ -1,5 +1,7 @@
 package ir.meelano.manager.core;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
@@ -26,6 +28,38 @@ public final class Money {
 
     /** Rial amount → amount in the selected display unit. */
     public static double toUnit(double rial) { return unit == UNIT_TOMAN ? rial / 10.0 : rial; }
+
+    /** Exact Rial → selected display unit; never routes a decimal through double. */
+    public static BigDecimal toUnitExact(BigDecimal rial) {
+        if (rial == null) return null;
+        return unit == UNIT_TOMAN ? rial.movePointLeft(1) : rial;
+    }
+
+    /**
+     * Exact report money with visible unit and up to the source precision: four decimal places
+     * in Rials, or five in Tomans after the exact divide-by-ten conversion. A missing database
+     * value remains visibly missing; it is never formatted as a zero.
+     */
+    public static String rialExact(BigDecimal rial) {
+        if (rial == null) return "ثبت نشده";
+        int maxScale = unit == UNIT_TOMAN ? 5 : 4;
+        BigDecimal display = toUnitExact(rial).setScale(maxScale, RoundingMode.HALF_UP).stripTrailingZeros();
+        if (display.scale() < 0) display = display.setScale(0);
+        String raw = display.toPlainString();
+        boolean negative = raw.startsWith("-");
+        if (negative) raw = raw.substring(1);
+        int dot = raw.indexOf('.');
+        String integer = dot < 0 ? raw : raw.substring(0, dot);
+        String fraction = dot < 0 ? "" : raw.substring(dot + 1);
+        StringBuilder grouped = new StringBuilder(integer.length() + integer.length() / 3);
+        for (int i = 0; i < integer.length(); i++) {
+            if (i > 0 && (integer.length() - i) % 3 == 0) grouped.append('٬');
+            grouped.append(integer.charAt(i));
+        }
+        String number = (negative ? "−" : "") + grouped
+                + (fraction.isEmpty() ? "" : "٫" + fraction);
+        return ltrIsolate(fa(number)) + " " + unitName();
+    }
 
     /** «تومان» or «ریال». */
     public static String unitName() { return unit == UNIT_TOMAN ? "تومان" : "ریال"; }

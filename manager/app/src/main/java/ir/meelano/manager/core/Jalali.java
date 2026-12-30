@@ -175,6 +175,12 @@ public final class Jalali {
         return d.isEmpty() ? "—" : Money.fa(d);
     }
 
+    /** Table-safe Jalali date; keeps the stable YYYY/MM/DD layout in RTL tables. */
+    public static String dispTableFa(String raw) {
+        String d = disp(raw);
+        return d.isEmpty() ? "—" : "\u2066" + Money.fa(d) + "\u2069";
+    }
+
     /** Days in a Jalali month (leap Esfand handled via day arithmetic, no leap tables). */
     public static int daysInMonth(int jy, int jm) {
         if (jm <= 0) return 30;

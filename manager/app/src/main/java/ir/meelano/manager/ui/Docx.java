@@ -5,11 +5,13 @@ import android.content.Context;
 import ir.meelano.manager.ShareProvider;
 import ir.meelano.manager.core.Jalali;
 import ir.meelano.manager.core.LicenseStore;
+import ir.meelano.manager.core.Money;
 import ir.meelano.manager.core.ReportCatalog;
 import ir.meelano.manager.data.Row;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
@@ -36,7 +38,9 @@ public final class Docx {
         para(doc, safe(title), 32, true, "101828");
         String sub = safe(subtitle);
         if (!sub.isEmpty()) sub += "  •  ";
-        para(doc, sub + brand + " • " + Jalali.todayStr(), 20, false, "5A6478");
+        String moneyNote = hasMoneyColumn(cols) ? " • مبالغ با واحد " + Money.unitName()
+                + "؛ منبع ذخیرهٔ آتیران ریال؛ مقدارهای دقیق" : "";
+        para(doc, sub + brand + " • " + Jalali.todayStr() + moneyNote, 20, false, "5A6478");
         // Table.
         doc.append("<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w=\"5000\" w:type=\"pct\"/>")
                 .append("<w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:color=\"D9D2C0\"/>")
@@ -52,10 +56,16 @@ public final class Docx {
         // Header row.
         rowOpen(doc);
         cell(doc, "ردیف", 700, "101828", "F1D493", true);
-        for (ReportCatalog.Col col : cols) cell(doc, safe(col.title), widthOf(col), "101828", "F1D493", true);
+        for (ReportCatalog.Col col : cols) {
+            String header = safe(col.title);
+            if (col.type == ReportCatalog.T_MONEY) header += " (" + Money.unitName() + ")";
+            cell(doc, header, widthOf(col), "101828", "F1D493", true);
+        }
         doc.append("</w:tr>");
-        // Data.
-        double[] sums = new double[cols.length];
+        // Exact decimal accumulation; missing amounts are not coerced to zero.
+        BigDecimal[] sums = new BigDecimal[cols.length];
+        boolean[] hasSum = new boolean[cols.length];
+        for (int j = 0; j < sums.length; j++) sums[j] = BigDecimal.ZERO;
         for (int i = 0; i < n; i++) {
             Row r = rows.get(i);
             String shd = (i % 2 == 1) ? "F4F1E8" : "FFFFFF";
@@ -64,9 +74,13 @@ public final class Docx {
             for (int j = 0; j < cols.length; j++) {
                 String t;
                 if (cols[j].type == ReportCatalog.T_MONEY) {
-                    double v = r.d(cols[j].key);
-                    sums[j] += v;
-                    t = num(v);
+                    BigDecimal amount = r.bd(cols[j].key);
+                    if (amount == null) t = "ثبت نشده";
+                    else {
+                        sums[j] = sums[j].add(amount);
+                        hasSum[j] = true;
+                        t = Money.rialExact(amount);
+                    }
                 } else if (cols[j].type == ReportCatalog.T_NUM) {
                     t = num(r.d(cols[j].key));
                 } else if (cols[j].type == ReportCatalog.T_DATE) {
@@ -84,9 +98,12 @@ public final class Docx {
         // Totals.
         rowOpen(doc);
         cell(doc, "جمع", 700, "F6E7C6", "101828", true);
-        for (int j = 0; j < cols.length; j++)
-            cell(doc, cols[j].type == ReportCatalog.T_MONEY ? num(sums[j]) : "",
-                    widthOf(cols[j]), "F6E7C6", "101828", true);
+        for (int j = 0; j < cols.length; j++) {
+            String total = "";
+            if (cols[j].type == ReportCatalog.T_MONEY)
+                total = hasSum[j] ? "جمع ثبت‌شده: " + Money.rialExact(sums[j]) : "مقدار ثبت‌شده‌ای نیست";
+            cell(doc, total, widthOf(cols[j]), "F6E7C6", "101828", true);
+        }
         doc.append("</w:tr>");
         doc.append("</w:tbl>");
         para(doc, brand + " • " + Jalali.todayStr(), 16, false, "9AA3B5");
@@ -104,6 +121,12 @@ public final class Docx {
             put(z, "word/styles.xml", styles());
         }
         return out;
+    }
+
+    private static boolean hasMoneyColumn(ReportCatalog.Col[] cols) {
+        if (cols == null) return false;
+        for (ReportCatalog.Col col : cols) if (col.type == ReportCatalog.T_MONEY) return true;
+        return false;
     }
 
     private static int widthOf(ReportCatalog.Col col) {

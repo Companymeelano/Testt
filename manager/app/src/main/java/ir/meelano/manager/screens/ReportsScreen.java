@@ -13,6 +13,8 @@ import ir.meelano.manager.MainActivity;
 import ir.meelano.manager.R;
 import ir.meelano.manager.core.Filter;
 import ir.meelano.manager.core.ExitPermitQueries;
+import ir.meelano.manager.core.ExitPermitEvidence;
+import ir.meelano.manager.core.HomeNumberFormatter;
 import ir.meelano.manager.core.Jalali;
 import ir.meelano.manager.core.Money;
 import ir.meelano.manager.core.Queries;
@@ -28,6 +30,7 @@ import ir.meelano.manager.ui.FilterSheet;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -41,6 +44,28 @@ public class ReportsScreen extends Screen {
     /** Browse search is separate from the report's date/status filter. */
     private String browseQuery = "";
     private LinearLayout contentRef;
+    private long exitPermitReadAtMillis;
+    private String exitPermitBusinessDate = Jalali.todayStr();
+    private String exitPermitQueueFilter = ExitPermitEvidence.FILTER_ALL;
+
+    private static final ReportCatalog.Col[] EXIT_PERMIT_INVOICE_COLS = {
+            new ReportCatalog.Col("invoiceNo", "شماره فاکتور", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("invoiceDate", "تاریخ فاکتور", ReportCatalog.T_DATE),
+            new ReportCatalog.Col("visitor", "ویزیتور • sailfact.vis_rdf", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("allAmount", "sailfact.all", ReportCatalog.T_MONEY),
+            new ReportCatalog.Col("allFelAmount", "sailfact.all_fel", ReportCatalog.T_MONEY),
+            new ReportCatalog.Col("allDelta", "اختلاف all−all_fel", ReportCatalog.T_MONEY),
+            new ReportCatalog.Col("plannedDistributor", "موزع مجوز • taraz.mamorp_name", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("plannedDistributorId", "شناسهٔ موزع مجوز", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("confirmedDistributor", "موزع ثبت‌شده • TaeediehErsalFactor", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("confirmedDistributorId", "شناسهٔ موزع ثبت‌شده", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("deliveryStatus", "وضعیت ثبت تأیید تحویل", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("deliveryReason", "دلیل/منبع وضعیت", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("distributorComparison", "مقایسهٔ موزع", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("invoiceStatusRaw", "مقدار خام sailfact.Status • بدون تفسیر", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("invoiceStatusAvailable", "دسترس‌پذیری ستون Status", ReportCatalog.T_TEXT),
+            new ReportCatalog.Col("permitDataConflict", "تعارض دادهٔ taraz (۱=بله)", ReportCatalog.T_NUM)
+    };
 
     public ReportsScreen(MainActivity a) {
         super(a);
@@ -551,8 +576,13 @@ public class ReportsScreen extends Screen {
 
     /** Subtitle/export period for reports whose date is fixed by their data source. */
     private String reportSubtitle(ReportCatalog.Spec spec) {
-        if (isExitPermitDaily(spec.id))
-            return "تاریخ کاری شمسی آتیران: " + Jalali.todayStr() + " • مبنا: taraz.date__";
+        if (isExitPermitDaily(spec.id)) {
+            String readAt = exitPermitReadAtMillis > 0
+                    ? HomeNumberFormatter.dateTime(exitPermitReadAtMillis) : "هنوز خوانش زنده انجام نشده";
+            return "روز کاری " + Money.fa(exitPermitBusinessDate) + " از taraz.date__"
+                    + " • دریافت روی دستگاه: " + readAt
+                    + " • مبالغ: sailfact.all / all_fel؛ ذخیرهٔ ریال؛ نمایش " + Money.unitName();
+        }
         return spec.needsRange ? filter.rangeFa() : spec.desc;
     }
 
@@ -581,11 +611,17 @@ public class ReportsScreen extends Screen {
         content.addView(a.kit.gap(12));
         content.addView(a.kit.loading("در حال تهیه گزارش…"), a.kit.lp(-1, -2));
         final Filter f = filter.copy();
+        final String permitBusinessDate = isExitPermitDaily(spec.id) ? Jalali.todayStr() : "";
+        if (isExitPermitDaily(spec.id)) {
+            exitPermitBusinessDate = permitBusinessDate;
+            exitPermitReadAtMillis = 0L;
+        }
         // Offline copy is keyed by the range and search, so a cached report never shows another period.
         final String cacheKey = cacheKey(spec.id, f);
         final Repo.Cb<List<Row>> cb = new Repo.Cb<List<Row>>() {
             @Override
             public void ok(List<Row> rows) {
+                if (isExitPermitDaily(spec.id)) exitPermitReadAtMillis = System.currentTimeMillis();
                 if (!isExitPermitDaily(spec.id)) {
                     java.util.Map<String, Object> sm = new java.util.LinkedHashMap<>();
                     sm.put("rows", rows);
@@ -596,6 +632,7 @@ public class ReportsScreen extends Screen {
 
             @Override
             public void fail(String faError) {
+                if (isExitPermitDaily(spec.id)) exitPermitReadAtMillis = 0L;
                 if (!isExitPermitDaily(spec.id)) {
                     String[] lab = {""};
                     java.util.Map<String, Object> cm = CacheStore.loadData(a, cacheKey, lab);
@@ -624,7 +661,10 @@ public class ReportsScreen extends Screen {
         if (a.settings.offlineMode()) cb.fail(OFFLINE_MISS);
         else a.repo.run(c -> {
             Meta m = new Meta(c);
-            return applyMaps(m, spec.id, Repo.exec(c, ReportCatalog.query(m, spec.id, f)), f);
+            Queries.Q query = isExitPermitDaily(spec.id)
+                    ? ExitPermitQueries.permitsOn(m, permitBusinessDate)
+                    : ReportCatalog.query(m, spec.id, f);
+            return applyMaps(m, spec.id, Repo.exec(c, query), f);
         }, cb);
     }
 
@@ -785,35 +825,80 @@ public class ReportsScreen extends Screen {
         long allMissing = 0;
         long allFelMissing = 0;
         long reviewCount = 0;
-        double allTotal = 0;
-        double allFelTotal = 0;
+        long exceptionCount = 0;
+        long confirmed = 0;
+        long unregistered = 0;
+        long unknown = 0;
+        long conflict = 0;
+        long distributorMatch = 0;
+        long distributorMismatch = 0;
+        long distributorUnknown = 0;
+        long visitorMissing = 0;
+        long statusMissing = 0;
+        long permitDataConflict = 0;
+        long permitRowConflict = 0;
         if (rows != null) {
             for (Row row : rows) {
                 invoiceCount += row.l("invoiceCount");
                 allMissing += row.l("allMissingCount");
                 allFelMissing += row.l("allFelMissingCount");
                 reviewCount += row.l("amountReviewCount");
-                allTotal += row.d("allTotal");
-                allFelTotal += row.d("allFelTotal");
+                exceptionCount += row.l("exceptionInvoiceCount");
+                confirmed += row.l("deliveryConfirmedCount");
+                unregistered += row.l("deliveryUnregisteredCount");
+                unknown += row.l("deliveryUnknownCount");
+                conflict += row.l("deliveryConflictCount");
+                distributorMatch += row.l("distributorMatchCount");
+                distributorMismatch += row.l("distributorMismatchCount");
+                distributorUnknown += row.l("distributorUnknownCount");
+                visitorMissing += row.l("visitorMissingCount");
+                statusMissing += row.l("statusMissingCount");
+                permitDataConflict += row.l("permitDataConflictCount");
+                if (row.l("permitDataConflict") > 0) permitRowConflict++;
             }
         }
-        int permitCount = rows == null ? 0 : rows.size();
+        int permitCount = rows == null ? 0 : rows.size(); // query groups by unique taraz.sh_taraz
+        BigDecimal allTotal = ExitPermitEvidence.sumPresent(rows, "allTotal");
+        BigDecimal allFelTotal = ExitPermitEvidence.sumPresent(rows, "allFelTotal");
+        String allTotalLabel = invoiceCount == 0 ? "بدون فاکتور" : Money.rialExact(allTotal);
+        String allFelTotalLabel = invoiceCount == 0 ? "بدون فاکتور" : Money.rialExact(allFelTotal);
+
         List<Kit.Kpi> kpis = new ArrayList<>();
-        kpis.add(new Kit.Kpi("مجوز صادرشدهٔ امروز", Money.num(permitCount),
-                "بر پایهٔ taraz؛ بدون taraz_pish", Theme.GOLD));
+        kpis.add(new Kit.Kpi("مجوز یکتا", Money.num(permitCount),
+                "منبع: taraz؛ فقط مجوز صادرشده", Theme.GOLD));
         kpis.add(new Kit.Kpi("فاکتور جاری یکتا", Money.num(invoiceCount),
-                "بیشترین rdf__؛ سپس active و Deleted", Theme.INFO));
-        kpis.add(new Kit.Kpi("سرجمع all • کنترل نمای بومی", Money.rial(allTotal),
-                "کنترل اولیه؛ نه مبلغ قطعی حسابداری", Theme.WARNING));
-        kpis.add(new Kit.Kpi("سرجمع all_fel ثبت‌شده", Money.rial(allFelTotal),
+                "رتبه‌بندی rdf__؛ سپس active و Deleted", Theme.INFO));
+        kpis.add(new Kit.Kpi("فاکتور نیازمند بررسی", Money.num(exceptionCount),
+                "فاکتور یکتا با دست‌کم یک نشانهٔ نقص/تعارض", Theme.DANGER));
+        kpis.add(new Kit.Kpi("جمع مقادیر ثبت‌شدهٔ all", allTotalLabel,
+                Money.num(allMissing) + " فاکتور فاقد all", Theme.WARNING));
+        kpis.add(new Kit.Kpi("جمع مقادیر ثبت‌شدهٔ all_fel", allFelTotalLabel,
                 Money.num(allFelMissing) + " فاکتور فاقد all_fel", Theme.VIOLET));
-        kpis.add(new Kit.Kpi("اختلاف یا مبلغ ناقص", Money.num(reviewCount),
-                Money.num(allMissing) + " all و " + Money.num(allFelMissing) + " all_fel ناموجود", Theme.DANGER));
+        kpis.add(new Kit.Kpi("اختلاف یا نقص all/all_fel", Money.num(reviewCount),
+                "سطرهای صفر از مقدار ناموجود جدا هستند", Theme.ROSE));
 
         LinearLayout card = a.kit.card(Theme.GOLD);
         card.addView(a.kit.kpiGrid(kpis, 2), a.kit.lp(-1, -2));
         card.addView(a.kit.gap(8));
-        card.addView(a.kit.hint("all و all_fel جدا نگه داشته می‌شوند؛ تا تطبیق حسابداری هیچ‌کدام مبلغ قطعی نیست. لمس هر مجوز، مبلغ و ویزیتور فاکتورها و وضعیت تأیید تحویل و موزع ثبت‌شده در آن را نشان می‌دهد."), a.kit.lp(-1, -2));
+        List<Kit.Kpi> delivery = new ArrayList<>();
+        delivery.add(new Kit.Kpi("ثبت تأیید: تأییدشده", Money.num(confirmed), "TaeediehErsalFactor", Theme.SUCCESS));
+        delivery.add(new Kit.Kpi("ثبت تأیید: ثبت‌نشده", Money.num(unregistered), "در جدول برای فاکتور ردیف نیافتیم", Theme.WARNING));
+        delivery.add(new Kit.Kpi("ثبت تأیید: نامشخص", Money.num(unknown), "منبع/شناسه ناقص است", Theme.INFO));
+        delivery.add(new Kit.Kpi("ثبت تأیید: متعارض", Money.num(conflict), "تکرار یا اختلاف موزع/منبع", Theme.DANGER));
+        delivery.add(new Kit.Kpi("موزع مجوز و ثبت‌شده: مطابق", Money.num(distributorMatch), "taraz.mamorp_rdf در برابر RdfMamorPakhsh", Theme.SUCCESS));
+        delivery.add(new Kit.Kpi("موزع: متفاوت", Money.num(distributorMismatch), "مقایسهٔ شناسه‌ها؛ نه نام نمایشی", Theme.DANGER));
+        delivery.add(new Kit.Kpi("مقایسهٔ موزع: نامشخص", Money.num(distributorUnknown), "یک یا هر دو شناسه موجود نیست", Theme.WARNING));
+        card.addView(a.kit.kpiGrid(delivery, 2), a.kit.lp(-1, -2));
+        card.addView(a.kit.gap(8));
+        card.addView(a.kit.hint("مبنای تاریخ مجوز: " + Money.fa(exitPermitBusinessDate) + " • "
+                + "منابع: taraz.date__/mamorp_name، sailfact.shfacfo/rdf__/all/all_fel/vis_rdf/Status خام، "
+                + "TaeediehErsalFactor.Shfacfo/RdfMamorPakhsh. زمان خوانش دستگاه در زیرعنوان گزارش ثبت شده است. "
+                + "مبالغ آتیران ریال‌اند؛ واحد نمایشی فعلی «" + Money.unitName() + "» است. صفرِ ثبت‌شده صفر می‌ماند و خانهٔ NULL جداگانه شمرده می‌شود."), a.kit.lp(-1, -2));
+        card.addView(a.kit.hint("Status فقط مقدار خام منبع است و تأیید حسابداری تلقی نمی‌شود. وصول واقعی، ماندهٔ مطالبات، تخصیص چک/قبض و مغایرت اقلام در این گزارش محاسبه نمی‌شوند؛ قواعد و پیوندهای زنده برای اثبات آن‌ها کافی نیست."), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("فیلدهای ناقص در زیرمجموعهٔ فاکتورها",
+                Money.num(visitorMissing) + " ویزیتور ناموجود • " + Money.num(statusMissing)
+                        + " Status خام ناموجود • " + Money.num(permitDataConflict) + " فاکتور با دادهٔ متعارض مجوز • "
+                        + Money.num(permitRowConflict) + " مجوز با ردیف‌های متعارض taraz", Theme.WARNING), a.kit.lp(-1, -2));
         a.kit.addCard(content, card);
     }
 
@@ -887,11 +972,16 @@ public class ReportsScreen extends Screen {
         }
 
         if (permitDaily) {
-            int show = Math.min(rows.size(), 300);
-            for (int i = 0; i < show; i++) a.kit.addCard(content, exitPermitCard(rows.get(i)));
-            if (rows.size() > show)
-                content.addView(a.kit.hint("+" + Money.fa(String.valueOf(rows.size() - show)) + " مجوز دیگر در خروجی…"), a.kit.lp(-1, -2));
-            content.addView(a.exportBar(spec.title, reportSubtitle(spec), spec.cols, rows), a.kit.lp(-1, -2));
+            addExitPermitQueueFilters(content, spec, rows);
+            List<Row> visiblePermits = filteredExitPermitRows(rows, exitPermitQueueFilter);
+            if (visiblePermits.isEmpty()) {
+                content.addView(a.kit.empty("در این فیلتر مجوزی برای نمایش نیست", "فیلتر دیگری را انتخاب کنید؛ خروجی بالای صفحه همچنان همهٔ مجوزها را دارد"), a.kit.lp(-1, -2));
+                return;
+            }
+            int show = Math.min(visiblePermits.size(), 300);
+            for (int i = 0; i < show; i++) a.kit.addCard(content, exitPermitCard(visiblePermits.get(i)));
+            if (visiblePermits.size() > show)
+                content.addView(a.kit.hint("+" + Money.fa(String.valueOf(visiblePermits.size() - show)) + " مجوز دیگر در خروجی…"), a.kit.lp(-1, -2));
             return;
         }
 
@@ -899,9 +989,14 @@ public class ReportsScreen extends Screen {
         c.addView(a.kit.kv("تعداد ردیف", Money.fa(String.valueOf(rows.size())), Theme.TEXT), a.kit.lp(-1, -2));
         for (ReportCatalog.Col col : spec.cols) {
             if (col.type != ReportCatalog.T_MONEY) continue;
-            double sum = 0;
-            for (Row r : rows) sum += r.d(col.key);
-            c.addView(a.kit.kv("جمع " + col.title, Money.rial(sum), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+            BigDecimal sum = BigDecimal.ZERO;
+            boolean hasRecordedValue = false;
+            for (Row r : rows) {
+                BigDecimal amount = r.bd(col.key);
+                if (amount != null) { sum = sum.add(amount); hasRecordedValue = true; }
+            }
+            c.addView(a.kit.kv("جمع مقادیر ثبت‌شدهٔ " + col.title,
+                    hasRecordedValue ? Money.rialExact(sum) : "ثبت نشده", Theme.GOLD_SOFT), a.kit.lp(-1, -2));
         }
         int show = Math.min(rows.size(), 300);
         final boolean callable = "fleeing_customers".equals(spec.id) || "cheque_reliability".equals(spec.id);
@@ -913,6 +1008,71 @@ public class ReportsScreen extends Screen {
         fp.setMargins(0, Theme.dp(10), 0, 0);
         c.addView(a.exportBar(spec.title, reportSubtitle(spec), spec.cols, rows), fp);
         a.kit.addCard(content, c);
+    }
+
+    private void addExitPermitQueueFilters(LinearLayout content, final ReportCatalog.Spec spec,
+                                           final List<Row> allRows) {
+        List<Row> visible = filteredExitPermitRows(allRows, exitPermitQueueFilter);
+        content.addView(a.kit.hint("صف استثناها • دلیل هر مورد همراه منبع فیلد؛ انتخاب فیلتر، ردیف‌های زیرین مجوزها را محدود می‌کند. خروجی بالا شامل همهٔ مجوزهاست."), a.kit.lp(-1, -2));
+        String[] ids = {ExitPermitEvidence.FILTER_ALL, ExitPermitEvidence.FILTER_AMOUNT,
+                ExitPermitEvidence.FILTER_UNREGISTERED, ExitPermitEvidence.FILTER_DISTRIBUTOR,
+                ExitPermitEvidence.FILTER_UNKNOWN, ExitPermitEvidence.FILTER_FIELDS};
+        String[] labels = {"همه", "مبلغ", "ثبت‌نشده", "موزع متعارض", "نامشخص", "فیلد ناقص"};
+        for (int start = 0; start < ids.length; start += 3) {
+            LinearLayout row = a.kit.h();
+            for (int i = start; i < Math.min(start + 3, ids.length); i++) {
+                final String id = ids[i];
+                boolean selected = id.equals(exitPermitQueueFilter);
+                android.widget.Button button = a.kit.btnGhost(labels[i], selected ? Theme.GOLD : Theme.MUTED, v -> {
+                    exitPermitQueueFilter = id;
+                    buildReport(contentRef, spec, allRows);
+                });
+                button.setTextSize(11f);
+                button.setAlpha(selected ? 1f : 0.82f);
+                row.addView(button, a.kit.wlp(1f));
+                if (i < Math.min(start + 3, ids.length) - 1) row.addView(a.kit.space(5));
+            }
+            content.addView(row, a.kit.lp(-1, -2));
+            content.addView(a.kit.gap(4));
+        }
+        content.addView(a.kit.hint("نمایش " + Money.num(visible.size()) + " از " + Money.num(allRows.size())
+                + " مجوز • لمس هر مجوز برای ریزفاکتور و شواهد منبع"), a.kit.lp(-1, -2));
+    }
+
+    private static List<Row> filteredExitPermitRows(List<Row> rows, String filter) {
+        List<Row> out = new ArrayList<>();
+        if (rows == null) return out;
+        for (Row row : rows) if (ExitPermitEvidence.matchesFilter(row, filter)) out.add(row);
+        return out;
+    }
+
+    private static String permitExceptionSummary(Row permit) {
+        List<String> reasons = new ArrayList<>();
+        if (permit.l("amountReviewCount") > 0)
+            reasons.add(Money.num(permit.l("amountReviewCount")) + " مبلغ ناقص/متفاوت (sailfact.all/all_fel)");
+        if (permit.l("deliveryUnregisteredCount") > 0)
+            reasons.add(Money.num(permit.l("deliveryUnregisteredCount")) + " بدون ردیف تأیید (TaeediehErsalFactor.Shfacfo)");
+        if (permit.l("deliveryUnknownCount") > 0)
+            reasons.add(Money.num(permit.l("deliveryUnknownCount")) + " وضعیت/شناسهٔ نامشخص (TaeediehErsalFactor.RdfMamorPakhsh / taraz.mamorp_rdf)");
+        if (permit.l("deliveryConflictCount") > 0)
+            reasons.add(Money.num(permit.l("deliveryConflictCount")) + " ثبت/موزع متعارض (TaeediehErsalFactor.Shfacfo/RdfMamorPakhsh / taraz.mamorp_rdf)");
+        if (permit.l("distributorMismatchCount") > 0)
+            reasons.add(Money.num(permit.l("distributorMismatchCount")) + " شناسهٔ موزع متفاوت (taraz در برابر TaeediehErsalFactor)");
+        if (permit.l("distributorUnknownCount") > 0)
+            reasons.add(Money.num(permit.l("distributorUnknownCount")) + " مقایسهٔ موزع نامشخص (taraz.mamorp_rdf / TaeediehErsalFactor.RdfMamorPakhsh)");
+        if (permit.l("visitorMissingCount") > 0)
+            reasons.add(Money.num(permit.l("visitorMissingCount")) + " ویزیتور ناموجود (sailfact.vis_rdf)");
+        if (permit.l("statusMissingCount") > 0)
+            reasons.add(Money.num(permit.l("statusMissingCount")) + " Status خام ناموجود (sailfact.Status)؛ بدون تفسیر حسابداری");
+        if (permit.l("permitDataConflictCount") > 0 || permit.l("permitDataConflict") > 0)
+            reasons.add("اطلاعات taraz بین ردیف‌ها متعارض است");
+        if (reasons.isEmpty()) return "در این خوانش، استثنای قابل مشاهده‌ای نیست";
+        StringBuilder out = new StringBuilder();
+        for (String reason : reasons) {
+            if (out.length() > 0) out.append(" • ");
+            out.append(reason);
+        }
+        return out.toString();
     }
 
     /** Mobile-friendly one-card summary per permit; tapping drills into invoice-level evidence. */
@@ -935,16 +1095,35 @@ public class ReportsScreen extends Screen {
         card.addView(a.kit.kv("فاکتورهای جاری یکتا",
                 Money.fa(String.valueOf(permit.l("invoiceCount")))), a.kit.lp(-1, -2));
         card.addView(a.kit.kv("شمارهٔ فاکتورهای جاری", permit.s("invoiceNumbers", "بدون فاکتور")), a.kit.lp(-1, -2));
-        String allLabel = "جمع all • کنترل نمای بومی";
+        String allLabel = "جمع مقادیر ثبت‌شدهٔ sailfact.all";
         long missingAll = permit.l("allMissingCount");
         if (missingAll > 0) allLabel += " • " + Money.num(missingAll) + " فاقد مقدار";
-        card.addView(a.kit.kv(allLabel, Money.rial(permit.d("allTotal")), Theme.INFO), a.kit.lp(-1, -2));
-        String felLabel = "جمع all_fel ثبت‌شده • تطبیق";
+        card.addView(a.kit.kv(allLabel, permit.l("invoiceCount") == 0 ? "بدون فاکتور" : Money.rialExact(permit.bd("allTotal")), Theme.INFO), a.kit.lp(-1, -2));
+        String felLabel = "جمع مقادیر ثبت‌شدهٔ sailfact.all_fel";
         long missingFel = permit.l("allFelMissingCount");
         if (missingFel > 0) felLabel += " • " + Money.num(missingFel) + " فاقد مقدار";
-        card.addView(a.kit.kv(felLabel, Money.rial(permit.d("allFelTotal")), Theme.WARNING), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv(felLabel, permit.l("invoiceCount") == 0 ? "بدون فاکتور" : Money.rialExact(permit.bd("allFelTotal")), Theme.WARNING), a.kit.lp(-1, -2));
         card.addView(a.kit.kv("اختلاف / مبلغ ناقص",
                 Money.fa(String.valueOf(permit.l("amountReviewCount"))), Theme.DANGER), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("ثبت تأیید تحویل • تأییدشده",
+                Money.num(permit.l("deliveryConfirmedCount")), Theme.SUCCESS), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("ثبت تأیید تحویل • ثبت‌نشده",
+                Money.num(permit.l("deliveryUnregisteredCount")), Theme.WARNING), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("ثبت تأیید تحویل • نامشخص",
+                Money.num(permit.l("deliveryUnknownCount")), Theme.INFO), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("ثبت تأیید تحویل • متعارض",
+                Money.num(permit.l("deliveryConflictCount")), Theme.DANGER), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("مقایسهٔ شناسهٔ موزع • متفاوت / نامشخص",
+                Money.num(permit.l("distributorMismatchCount")) + " / " + Money.num(permit.l("distributorUnknownCount")), Theme.WARNING), a.kit.lp(-1, -2));
+        String queueReasons = permitExceptionSummary(permit);
+        boolean hasPermitIssue = permit.l("exceptionInvoiceCount") > 0
+                || permit.l("permitDataConflict") > 0 || permit.l("permitDataConflictCount") > 0;
+        card.addView(a.kit.kv("دلیل رسیدگی • با منبع فیلد",
+                queueReasons, hasPermitIssue ? Theme.DANGER : Theme.SUCCESS), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("فاکتورهای با فیلد ناقص/تعارض",
+                Money.num(permit.l("visitorMissingCount")) + " ویزیتور • "
+                        + Money.num(permit.l("statusMissingCount")) + " Status خام • "
+                        + Money.num(permit.l("permitDataConflictCount")) + " دادهٔ مجوز", Theme.WARNING), a.kit.lp(-1, -2));
         TextView action = a.kit.text("نمایش ریز فاکتور، ویزیتور و وضعیت/موزع ثبت‌شده در تأیید تحویل", 11.5f, Theme.GOLD_SOFT, true);
         action.setGravity(Gravity.RIGHT);
         card.addView(action, a.kit.lp(-1, -2));
@@ -954,7 +1133,7 @@ public class ReportsScreen extends Screen {
         return card;
     }
 
-    /** Drill from one permit into current invoice amounts, assigned visitors and delivery approvals. */
+    /** Drill from a permit into its current invoices and the evidence behind every exception. */
     private void showExitPermitInvoices(Row permit) {
         final long permitId = permit.l("permitId");
         if (permitId <= 0) {
@@ -966,53 +1145,140 @@ public class ReportsScreen extends Screen {
             return Repo.exec(c, ExitPermitQueries.invoicesForPermit(m, permitId));
         }, new Repo.Cb<List<Row>>() {
             @Override public void ok(List<Row> invoices) {
-                StringBuilder text = new StringBuilder();
-                text.append("تاریخ مجوز: ").append(Jalali.dispFa(permit.s("permitDate")))
-                        .append("\nخودرو: ").append(permit.s("vehicle", "—"))
-                        .append("\nرانندهٔ ثبت‌شده در مجوز: ").append(permit.s("driver", "—"))
-                        .append("\nموزع برنامه‌ریزی‌شدهٔ مجوز: ").append(permit.s("plannedDistributor", "—"))
-                        .append("\nفاکتورهای جاری یکتا: ").append(Money.fa(String.valueOf(permit.l("invoiceCount"))))
-                        .append("\nفاکتورهای دارای اختلاف/مبلغ ناقص: ").append(Money.fa(String.valueOf(permit.l("amountReviewCount"))))
-                        .append("\nجمع all (کنترل نمای بومی): ").append(Money.rial(permit.d("allTotal")))
-                        .append("\nفاکتورهای فاقد all: ").append(Money.fa(String.valueOf(permit.l("allMissingCount"))))
-                        .append("\nجمع all_fel ثبت‌شده: ").append(Money.rial(permit.d("allFelTotal")))
-                        .append("\nفاکتورهای فاقد all_fel: ").append(Money.fa(String.valueOf(permit.l("allFelMissingCount"))))
-                        .append("\n\nویزیتور از sailfact.vis_rdf است؛ موزع ثبت‌شده در تأیید تحویل از TaeediehErsalFactor.RdfMamorPakhsh خوانده می‌شود. موزع مجوز با موزع تحویل یکی فرض نشده است.");
-                if (invoices == null || invoices.isEmpty()) {
-                    text.append("\n\nفاکتور جاریِ فعال و حذف‌نشده‌ای به این مجوز متصل نیست.");
-                } else {
-                    for (Row invoice : invoices) {
-                        text.append("\n\n────────────────────")
-                                .append("\nفاکتور شمارهٔ ").append(Money.fa(invoice.s("invoiceNo", "—")))
-                                .append(" • تاریخ ").append(Jalali.dispFa(invoice.s("invoiceDate")));
-                        text.append("\nall (کنترل نمای بومی): ")
-                                .append(invoice.has("allAmount") ? Money.rial(invoice.d("allAmount")) : "ثبت نشده")
-                                .append("\nall_fel (تطبیق): ")
-                                .append(invoice.has("allFelAmount") ? Money.rial(invoice.d("allFelAmount")) : "ثبت نشده");
-                        if (invoice.has("allDelta"))
-                            text.append("\nاختلاف all − all_fel: ").append(Money.rial(invoice.d("allDelta")));
-                        text.append("\nویزیتور منتسب به فاکتور: ").append(invoice.s("visitor", "بدون نام/شناسه"));
-                        String confirmedDistributor = invoice.s("confirmedDistributor", "—");
-                        long confirmedDistributorId = invoice.l("confirmedDistributorId");
-                        if (confirmedDistributorId > 0)
-                            confirmedDistributor += " • شناسه " + Money.fa(String.valueOf(confirmedDistributorId));
-                        text.append("\nموزع ثبت‌شده در تأیید تحویل: ").append(confirmedDistributor);
-                        text.append("\nوضعیت تحویل: ").append(invoice.s("deliveryStatus", "نامشخص"));
-                        text.append("\nوضعیت فاکتور: ").append(invoice.s("invoiceStatus", "نامشخص"));
-                    }
-                }
-                text.append("\n\nStatus فاکتور، در صورت وجود، جایگزین تأیید حسابداریِ مبنای مبلغ نیست؛ این گزارش all و all_fel را جدا نگه می‌دارد.");
-                new android.app.AlertDialog.Builder(a)
-                        .setTitle("ریز فاکتورهای مجوز " + Money.fa(String.valueOf(permitId)))
-                        .setMessage(text.toString())
-                        .setPositiveButton("بستن", null)
-                        .show();
+                showExitPermitInvoiceDialog(permit, invoices == null ? new ArrayList<>() : invoices);
             }
 
             @Override public void fail(String error) {
                 a.kit.toast("ریز فاکتورهای مجوز بارگذاری نشد: " + error);
             }
         });
+    }
+
+    private void showExitPermitInvoiceDialog(final Row permit, final List<Row> invoices) {
+        android.widget.ScrollView scroll = new android.widget.ScrollView(a);
+        scroll.setFillViewport(true);
+        final LinearLayout body = a.kit.v();
+        body.setPadding(Theme.dp(12), Theme.dp(8), Theme.dp(12), Theme.dp(12));
+        scroll.addView(body, new android.widget.ScrollView.LayoutParams(-1, -2));
+        renderExitPermitInvoiceDialog(body, permit, invoices, ExitPermitEvidence.FILTER_ALL);
+        new android.app.AlertDialog.Builder(a)
+                .setTitle("ریز فاکتورهای مجوز " + Money.fa(permit.s("permitId")))
+                .setView(scroll)
+                .setPositiveButton("بستن", null)
+                .show();
+    }
+
+    private void renderExitPermitInvoiceDialog(final LinearLayout body, final Row permit,
+                                               final List<Row> invoices, String selectedFilter) {
+        body.removeAllViews();
+        LinearLayout summary = a.kit.card(Theme.GOLD);
+        summary.addView(a.kit.kv("تاریخ مبنای مجوز • taraz.date__",
+                Jalali.dispFa(permit.s("permitDate")), Theme.TEXT), a.kit.lp(-1, -2));
+        summary.addView(a.kit.kv("خودرو / رانندهٔ ثبت‌شده در taraz",
+                permit.s("vehicle", "—") + " • " + permit.s("driver", "—"), Theme.TEXT), a.kit.lp(-1, -2));
+        summary.addView(a.kit.kv("موزع برنامه‌ریزی‌شده • taraz.mamorp_name / mamorp_rdf",
+                permit.s("plannedDistributor", "—") + " • "
+                        + (permit.has("plannedDistributorId") ? "شناسه " + Money.fa(permit.s("plannedDistributorId")) : "شناسه ناموجود"), Theme.INFO), a.kit.lp(-1, -2));
+        summary.addView(a.kit.kv("فاکتور جاری یکتا / فاکتورهای نیازمند بررسی",
+                Money.num(permit.l("invoiceCount")) + " / " + Money.num(permit.l("exceptionInvoiceCount")), Theme.WARNING), a.kit.lp(-1, -2));
+        summary.addView(a.kit.kv("جمع مقادیر ثبت‌شدهٔ sailfact.all",
+                permit.l("invoiceCount") == 0 ? "بدون فاکتور" : Money.rialExact(permit.bd("allTotal")), Theme.INFO), a.kit.lp(-1, -2));
+        summary.addView(a.kit.kv("جمع مقادیر ثبت‌شدهٔ sailfact.all_fel",
+                permit.l("invoiceCount") == 0 ? "بدون فاکتور" : Money.rialExact(permit.bd("allFelTotal")), Theme.WARNING), a.kit.lp(-1, -2));
+        summary.addView(a.kit.hint(permitExceptionSummary(permit)), a.kit.lp(-1, -2));
+        a.kit.addCard(body, summary);
+        body.addView(a.kit.hint("شواهد: sailfact.vis_rdf / Status خام / all / all_fel؛ موزع مجوز از taraz؛ ثبت تأیید تحویل و RdfMamorPakhsh از TaeediehErsalFactor. نبود ردیف، نبودِ ثبت در این جدول است و وقوع/عدم وقوع فیزیکی تحویل را ثابت نمی‌کند."), a.kit.lp(-1, -2));
+        body.addView(a.kit.hint("Status فقط مقدار خام منبع است و به تأیید حسابداری ترجمه نمی‌شود. دریافت واقعی، مانده، تخصیص چک/قبض و مغایرت اقلام محاسبه نشده‌اند."), a.kit.lp(-1, -2));
+
+        String[] ids = {ExitPermitEvidence.FILTER_ALL, ExitPermitEvidence.FILTER_AMOUNT,
+                ExitPermitEvidence.FILTER_UNREGISTERED, ExitPermitEvidence.FILTER_DISTRIBUTOR,
+                ExitPermitEvidence.FILTER_UNKNOWN, ExitPermitEvidence.FILTER_FIELDS};
+        String[] labels = {"همه", "مبلغ", "ثبت‌نشده", "موزع متعارض", "نامشخص", "فیلد ناقص"};
+        for (int start = 0; start < ids.length; start += 3) {
+            LinearLayout row = a.kit.h();
+            for (int i = start; i < Math.min(start + 3, ids.length); i++) {
+                final String id = ids[i];
+                boolean selected = id.equals(selectedFilter);
+                android.widget.Button button = a.kit.btnGhost(labels[i], selected ? Theme.GOLD : Theme.MUTED,
+                        v -> renderExitPermitInvoiceDialog(body, permit, invoices, id));
+                button.setTextSize(11f);
+                button.setAlpha(selected ? 1f : 0.82f);
+                row.addView(button, a.kit.wlp(1f));
+                if (i < Math.min(start + 3, ids.length) - 1) row.addView(a.kit.space(5));
+            }
+            body.addView(row, a.kit.lp(-1, -2));
+            body.addView(a.kit.gap(4));
+        }
+
+        List<Row> visible = new ArrayList<>();
+        for (Row invoice : invoices) if (ExitPermitEvidence.matchesFilter(invoice, selectedFilter)) visible.add(invoice);
+        body.addView(a.kit.hint("نمایش " + Money.num(visible.size()) + " از " + Money.num(invoices.size())
+                + " فاکتور جاری یکتا"), a.kit.lp(-1, -2));
+        if (visible.isEmpty()) {
+            body.addView(a.kit.empty(invoices.isEmpty() ? "فاکتور جاری فعال و حذف‌نشده‌ای پیدا نشد" : "فاکتوری در این فیلتر نیست", null), a.kit.lp(-1, -2));
+            return;
+        }
+
+        ReportCatalog.Spec summarySpec = ReportCatalog.byId("exit_permit_daily");
+        String subtitle = (summarySpec == null ? "" : reportSubtitle(summarySpec))
+                + " • ریز فاکتورهای مجوز " + Money.fa(permit.s("permitId"));
+        body.addView(a.exportBar("شواهد فاکتورهای مجوز " + Money.fa(permit.s("permitId")),
+                subtitle, EXIT_PERMIT_INVOICE_COLS, visible), a.kit.lp(-1, -2));
+        body.addView(a.kit.gap(8));
+        int show = Math.min(visible.size(), 150);
+        for (int i = 0; i < show; i++) a.kit.addCard(body, exitPermitInvoiceCard(visible.get(i)));
+        if (visible.size() > show)
+            body.addView(a.kit.hint("+" + Money.num(visible.size() - show) + " فاکتور دیگر در PDF/Excel/Word خروجی می‌شود"), a.kit.lp(-1, -2));
+    }
+
+    private View exitPermitInvoiceCard(Row invoice) {
+        int deliveryState = invoice.i("deliveryStateCode");
+        int accent = deliveryState == ExitPermitEvidence.DELIVERY_CONFLICT ? Theme.DANGER
+                : (deliveryState == ExitPermitEvidence.DELIVERY_CONFIRMED ? Theme.SUCCESS : Theme.WARNING);
+        LinearLayout card = a.kit.card(accent);
+        card.addView(a.kit.text("فاکتور " + Money.fa(invoice.s("invoiceNo", "—"))
+                + " • " + Jalali.dispFa(invoice.s("invoiceDate")), 14f, Theme.TEXT, true), a.kit.lp(-1, -2));
+        String visitorId = invoice.has("visitorId") ? " • شناسه " + Money.fa(invoice.s("visitorId")) : " • شناسه ناموجود";
+        card.addView(a.kit.kv("ویزیتور فاکتور • sailfact.vis_rdf",
+                invoice.s("visitor", "بدون ویزیتور") + visitorId, Theme.INFO), a.kit.lp(-1, -2));
+        String plannedId = invoice.has("plannedDistributorId")
+                ? " • شناسه " + Money.fa(invoice.s("plannedDistributorId")) : " • شناسه ناموجود/متعارض";
+        card.addView(a.kit.kv("موزع مجوز / برنامه‌ریزی‌شده • taraz.mamorp_name / mamorp_rdf",
+                invoice.s("plannedDistributor", "نام ثبت‌نشده") + plannedId, Theme.INFO), a.kit.lp(-1, -2));
+        String confirmedId = invoice.has("confirmedDistributorId")
+                ? " • شناسه " + Money.fa(invoice.s("confirmedDistributorId")) : " • شناسه ناموجود";
+        card.addView(a.kit.kv("موزع ثبت‌شده در ردیف تأیید • TaeediehErsalFactor.RdfMamorPakhsh",
+                invoice.s("confirmedDistributor", "ثبت نشده/نامشخص") + confirmedId, Theme.WARNING), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("وضعیت ثبت تأیید تحویل",
+                invoice.s("deliveryStatus", ExitPermitEvidence.deliveryLabel(deliveryState)), accent), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("مقایسهٔ شناسهٔ موزع مجوز با موزع ثبت‌شده",
+                invoice.s("distributorComparison", "نامشخص"),
+                invoice.i("distributorComparisonCode") == ExitPermitEvidence.DISTRIBUTOR_MISMATCH
+                        || invoice.i("distributorComparisonCode") == ExitPermitEvidence.DISTRIBUTOR_CONFLICT ? Theme.DANGER : Theme.INFO), a.kit.lp(-1, -2));
+        card.addView(a.kit.hint("دلیل / منبع: " + invoice.s("deliveryReason", "وضعیت منبع موجود نیست")), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("all • sailfact.all",
+                Money.rialExact(invoice.bd("allAmount")), Theme.INFO), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("all_fel • sailfact.all_fel",
+                Money.rialExact(invoice.bd("allFelAmount")), Theme.WARNING), a.kit.lp(-1, -2));
+        card.addView(a.kit.kv("اختلاف all − all_fel • فقط اگر هر دو مقدار موجود باشند",
+                Money.rialExact(invoice.bd("allDelta")), Theme.TEXT), a.kit.lp(-1, -2));
+        String statusAvailability = "در schema موجود است".equals(invoice.s("invoiceStatusAvailable"))
+                ? "مقدار خام: " + (invoice.has("invoiceStatusRaw") ? Money.fa(invoice.s("invoiceStatusRaw")) : "NULL/ثبت‌نشده")
+                : invoice.s("invoiceStatusAvailable", "وضعیت schema نامشخص");
+        card.addView(a.kit.kv("sailfact.Status • مقدار خام، بدون تفسیر",
+                statusAvailability, Theme.MUTED), a.kit.lp(-1, -2));
+        List<String> reasons = ExitPermitEvidence.exceptionReasons(invoice);
+        if (!reasons.isEmpty()) {
+            StringBuilder lines = new StringBuilder();
+            for (String reason : reasons) {
+                if (lines.length() > 0) lines.append("\n");
+                lines.append("• ").append(reason);
+            }
+            card.addView(a.kit.hint("نیازمند بررسی:\n" + lines), a.kit.lp(-1, -2));
+        } else {
+            card.addView(a.kit.hint("در فیلدهای قابل مشاهده، استثنایی برای این فاکتور یافت نشد؛ این گزارش تأیید حسابداری یا وصول را نتیجه‌گیری نمی‌کند."), a.kit.lp(-1, -2));
+        }
+        return card;
     }
 
     /** Tap-to-call: phone + SMS actions for customer rows that carry a mobile number. */

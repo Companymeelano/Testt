@@ -1,5 +1,5 @@
 MEELANO Manager v36.43.0 (versionCode 76)
 Package: ir.meelano.manager.debug
-Build run: 52766401296
-Commit: 44fd9ae
-SHA-256: c24cf39904e8eb2c003cbc1152cde98b929b3ff506152dc7776108c0aff4b30f
+Build run: 52810901840
+Commit: 65c3142
+SHA-256: 4ba3f690ce20fdf4c64a6f36f0579a2774e582886fb6614e786c8aff3a77c30c

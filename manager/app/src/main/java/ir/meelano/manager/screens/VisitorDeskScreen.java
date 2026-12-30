@@ -24,6 +24,7 @@ import ir.meelano.manager.core.VisitorVoiceOrderParser;
 import ir.meelano.manager.data.Meta;
 import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
+import ir.meelano.manager.ui.HeroArtwork;
 import ir.meelano.manager.ui.Theme;
 
 import java.math.BigDecimal;
@@ -118,6 +119,45 @@ public final class VisitorDeskScreen extends Screen {
     @Override public String glyph(){return "🧾";}
     @Override public int accent(){return Theme.GOLD;}
 
+    @Override public String heroArtworkId(){
+        switch(page){
+            case CUSTOMERS:return "visitor_work_customers";
+            case PRODUCTS:return "visitor_work_products";
+            case ROUTE:return "visitor_work_route";
+            case ORDER:return "visitor_work_order";
+            case MY_ORDERS:return "visitor_work_my_orders";
+            case RECEIPT:return "visitor_work_receipt";
+            case REPORTS:return "visitor_work_reports";
+            default:return "visitor_work_home";
+        }
+    }
+
+    private String heroTitle(){
+        switch(page){
+            case CUSTOMERS:return "مشتریان من";
+            case PRODUCTS:return "کالاهای مسیر";
+            case ROUTE:return "ثبت ویزیت";
+            case ORDER:return "پیش‌فاکتور مشتری";
+            case MY_ORDERS:return "سفارش‌های من";
+            case RECEIPT:return "دریافت وجه";
+            case REPORTS:return "گزارش عملکرد";
+            default:return "فروش میدانی";
+        }
+    }
+
+    private String heroSubtitle(){
+        switch(page){
+            case CUSTOMERS:return "مشتریان و ماندهٔ مسیر شما";
+            case PRODUCTS:return "جست‌وجوی کالا و نرخ فروش";
+            case ROUTE:return "بازدید، موقعیت و یادداشت روزانه";
+            case ORDER:return "ثبت و ویرایش اقلام سفارش";
+            case MY_ORDERS:return "وضعیت پیش‌فاکتورهای ارسالی";
+            case RECEIPT:return "پیش‌دریافت و رسیدهای ثبت‌شده";
+            case REPORTS:return "بازدیدها و سفارش‌های روزانه";
+            default:return "کارهای روزانهٔ ویزیت و سفارش";
+        }
+    }
+
     @Override public boolean onBack(){
         if(page!=HOME){page=HOME;render(contentRef);return true;}
         return false;
@@ -150,13 +190,17 @@ public final class VisitorDeskScreen extends Screen {
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setBackground(Theme.hero(Theme.GOLD));
         hero.setPadding(Theme.dp(13),Theme.dp(9),Theme.dp(13),Theme.dp(9));
-        ImageView heroArt=new ImageView(a);heroArt.setImageResource(Theme.chrome3d(R.drawable.mi_shopping_cart));
-        heroArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        hero.addView(heroArt,new LinearLayout.LayoutParams(Theme.dp(46),Theme.dp(46)));
+        ImageView heroArt=HeroArtwork.forScreen(a,heroArtworkId());
+        if(heroArt==null){
+            heroArt=new ImageView(a);
+            heroArt.setImageResource(Theme.chrome3d(R.drawable.mi_shopping_cart));
+            heroArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        }
+        hero.addView(heroArt,new LinearLayout.LayoutParams(Theme.dp(56),Theme.dp(56)));
         hero.addView(a.kit.space(9));
         LinearLayout heroCopy=a.kit.v();
-        heroCopy.addView(a.kit.text("فروش میدانی",18,Theme.TEXT,true),a.kit.lp(-1,-2));
-        heroCopy.addView(a.kit.text("کارهای روزانهٔ ویزیت و سفارش",11.5f,Theme.MUTED,false),a.kit.lp(-1,-2));
+        heroCopy.addView(a.kit.text(heroTitle(),18,Theme.TEXT,true),a.kit.lp(-1,-2));
+        heroCopy.addView(a.kit.text(heroSubtitle(),11.5f,Theme.MUTED,false),a.kit.lp(-1,-2));
         hero.addView(heroCopy,a.kit.wlp(1f));
         content.addView(hero,a.kit.lp(-1,-2));
         content.addView(a.kit.gap(7));

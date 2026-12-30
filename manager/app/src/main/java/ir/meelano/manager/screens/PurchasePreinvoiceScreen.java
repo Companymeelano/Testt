@@ -64,11 +64,10 @@ public class PurchasePreinvoiceScreen extends Screen {
         totalRefs.clear();
         live = content;
 
+        content.addView(a.kit.hero(glyph(), title(),
+                "ثبت اقلام خرید، تخفیف‌ها و جمع نهایی سند محلی", accent(), heroArtworkId()), a.kit.lp(-1, -2));
+        content.addView(a.kit.gap(10));
         LinearLayout head = a.kit.card(Theme.INFO);
-        head.addView(a.kit.text("▤ پیش‌فاکتور خرید", 15f, Theme.TEXT, true), a.kit.lp(-1, -2));
-        head.addView(a.kit.hint("کالاهایی که هنوز فاکتور خریدشان ثبت نشده؛ قیمت، اختلاف، تخفیف پله‌ای، مالیات و عوارض در یک سند."),
-                a.kit.lp(-1, -2));
-        head.addView(a.kit.gap(8));
         head.addView(draftPicker(), a.kit.lp(-1, -2));
         content.addView(head, a.kit.lp(-1, -2));
         content.addView(a.kit.gap(10));

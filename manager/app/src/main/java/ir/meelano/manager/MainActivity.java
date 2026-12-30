@@ -752,7 +752,7 @@ public class MainActivity extends Activity {
         if (RoleStore.allowed(this, "settings"))
             tools.addView(toolCell(toolIcon(R.drawable.mi_settings), "تنظیمات", "تنظیمات", () -> nav("settings")), toolLp());
 
-        // toolIcon() shows the 3D icon in both skins (and tints only flat vectors).
+        // Tool icons stay in one vector family; 3D brand art is used only at larger focal points.
         android.widget.ImageView account = toolIcon(R.drawable.mi_person);
         compactUserAction = account;
         tools.addView(toolCell(account, "حساب", "حساب کاربری؛ خروج یا تغییر کاربر", () -> userMenu()), toolLp());
@@ -794,10 +794,8 @@ public class MainActivity extends Activity {
         bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        // Keep the nut-theme dock tactile, but reclaim about 14dp of dashboard height on phones.
-        int dockVPad = Theme.isNuts() ? 4 : 8;
-        bottomBar.setPadding(Theme.dp(6), Theme.dp(dockVPad), Theme.dp(6),
-                Theme.dp(Theme.isNuts() ? 4 : 10));
+        // Share the same compact rhythm in every skin; only the nut dock's outer margin floats.
+        bottomBar.setPadding(Theme.dp(6), Theme.dp(8), Theme.dp(6), Theme.dp(10));
         bottomHost = new android.widget.FrameLayout(this);
         bottomHost.setBackground(Theme.isNuts() ? Theme.navDock() : Theme.bottomBar());
         navCapsule = new View(this);
@@ -871,33 +869,43 @@ public class MainActivity extends Activity {
         watchLink();
     }
 
-    /** One toolbar cell: icon above a small Persian label, equal width via {@link #toolLp()}. */
-    /** Gold vector icon for the header toolbar (replaces text glyphs, which rendered unevenly). */
+    /** Shared theme-tinted vector for the compact, repeated toolbar controls. */
     private android.widget.ImageView toolIcon(int res) {
         android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
         try {
-            // Tint only flat vectors: decide on the base icon, since emerald twins are not in isIcon3d().
-            int base3 = Theme.icon3d(res);
-            iv.setImageResource(Theme.chrome3d(res));
-            if (!Theme.isIcon3d(base3)) iv.setColorFilter(Theme.GOLD_SOFT);
-        } catch (Exception ignored) { Diag.ignored("MainActivity:694", ignored); }
+            android.graphics.drawable.Drawable d = getDrawable(res);
+            if (d != null) {
+                d = d.mutate();
+                d.setTint(Theme.GOLD_SOFT);
+                iv.setImageDrawable(d);
+            } else {
+                iv.setImageResource(res);
+                iv.setColorFilter(Theme.GOLD_SOFT);
+            }
+        } catch (Exception ignored) {
+            Diag.ignored("MainActivity:694", ignored);
+            try { iv.setImageResource(res); iv.setColorFilter(Theme.GOLD_SOFT); }
+            catch (Exception failure) { Diag.ignored("MainActivity:toolIcon", failure); }
+        }
         return iv;
     }
 
+    /** One toolbar cell: vector icon, readable label, and a generous hit area. */
     private LinearLayout toolCell(View icon, String label, String desc, Runnable onTap) {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER);
         cell.setContentDescription(desc);
-        cell.setMinimumHeight(Theme.dp(Theme.isNuts() ? 64 : 54));
+        cell.setMinimumHeight(Theme.dp(56));
         Theme.pressable(cell);
         cell.setOnClickListener(v -> onTap.run());
         icon.setClickable(false);
-        int ic = Theme.isNuts() ? 38 : 24;
+        int ic = 24;
         cell.addView(icon, new LinearLayout.LayoutParams(Theme.dp(ic), Theme.dp(ic)));
         TextView t = new TextView(this);
         t.setText(label);
-        t.setTextSize((Theme.isNuts() ? 10.5f : 10f) * Theme.fontScale());
+        t.setTextSize(10.5f * Theme.fontScale());
         t.setTextColor(Theme.TEXT);
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(2);
@@ -912,7 +920,7 @@ public class MainActivity extends Activity {
     /** Hairline divider between header tool buttons. */
     private View vdiv() {
         View d = new View(this);
-        d.setBackgroundColor(Theme.alpha(Theme.GOLD, 70));
+        d.setBackgroundColor(Theme.alpha(Theme.MUTED, 52));
         return d;
     }
 
@@ -955,38 +963,29 @@ public class MainActivity extends Activity {
             LinearLayout b = kit.v();
             b.setGravity(Gravity.CENTER);
             b.setMinimumHeight(Theme.dp(64)); // Preserve a comfortable tap target in every skin.
-            b.setPadding(Theme.dp(2), Theme.dp(Theme.isNuts() ? 2 : 4),
-                    Theme.dp(2), Theme.dp(2));
+            b.setPadding(Theme.dp(2), Theme.dp(4), Theme.dp(2), Theme.dp(2));
             LinearLayout badge = new LinearLayout(this);
             badge.setGravity(Gravity.CENTER);
             int iconRes = MeelanoIcons.iconFor(s.glyph());
-            // A 3D bitmap must not be tinted; remember that on the symbol.
-            boolean is3d = iconRes != 0 && Theme.isIcon3d(Theme.icon3d(iconRes));
             if (iconRes != 0) {
-                android.widget.ImageView symbol = kit.icon(iconRes, Theme.MUTED, Theme.isNuts() ? 46 : 22);
-                if (Theme.isNuts() && is3d) symbol.setImageResource(Theme.chrome3d(iconRes));
-                symbol.setTag(is3d ? Boolean.TRUE : Boolean.FALSE);
-                int sz = Theme.isNuts() ? 40 : 24;
-                badge.addView(symbol, new LinearLayout.LayoutParams(Theme.dp(sz), Theme.dp(sz)));
+                // Navigation uses one crisp vector family in every skin; branded 3D art stays
+                // reserved for prominent illustrations rather than tiny, repeated controls.
+                android.widget.ImageView symbol = kit.icon(iconRes, Theme.MUTED, 20);
+                badge.addView(symbol, new LinearLayout.LayoutParams(Theme.dp(24), Theme.dp(24)));
             } else {
                 TextView symbol = kit.text(s.glyph(), 20, Theme.MUTED, true);
                 symbol.setGravity(Gravity.CENTER);
                 badge.addView(symbol, kit.lp(-2, -2));
             }
-            b.addView(badge, new LinearLayout.LayoutParams(Theme.dp(46), Theme.dp(Theme.isNuts() ? 44 : 36)));
+            b.addView(badge, new LinearLayout.LayoutParams(Theme.dp(40),
+                    Theme.dp(Theme.TOUCH_TARGET_DP - 12)));
             String tl = RoleStore.tabLabel(id);
             if ("more".equals(id) && RoleStore.VISITOR.equals(effRole())) tl = "بیشتر";
-            TextView l = kit.text(tl != null ? tl : s.title(), Theme.isNuts() ? 11f : 10.5f, Theme.MUTED, true);
+            TextView l = kit.text(tl != null ? tl : s.title(), 10.5f, Theme.MUTED, true);
             l.setGravity(Gravity.CENTER);
             l.setSingleLine(true);
             l.setEllipsize(android.text.TextUtils.TruncateAt.END);
             b.addView(l, kit.lp(-1, -2));
-            View marker = new View(this);
-            marker.setVisibility(View.INVISIBLE);
-            marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(Theme.dp(18), Theme.dp(2));
-            mp.setMargins(0, Theme.dp(Theme.isNuts() ? 2 : 3), 0, 0);
-            b.addView(marker, mp);
             b.setTag(id);
             b.setContentDescription((tl != null ? tl : s.title()) + "، رفتن به بخش");
             if (!RoleStore.allowed(this, id)) b.setAlpha(0.35f);
@@ -1000,19 +999,15 @@ public class MainActivity extends Activity {
         back.setGravity(Gravity.CENTER);
         back.setTag(BACK_CELL_TAG);
         back.setContentDescription("بازگشت به صفحه قبلی");
-        final int backInk = Theme.onAccent(Theme.GOLD);
-        android.graphics.drawable.GradientDrawable backDisc = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{Theme.GOLD_SOFT, Theme.GOLD});
+        android.graphics.drawable.GradientDrawable backDisc = Theme.ghostButton(Theme.GOLD);
         backDisc.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        backDisc.setStroke(Theme.dp(1), Theme.alpha(backInk, 60));
-        TextView backArrow = kit.text("\u2192", 19f, backInk, true);
+        TextView backArrow = kit.text("\u2192", 19f, Theme.GOLD, true);
         backArrow.setGravity(Gravity.CENTER);
         backArrow.setBackground(backDisc);
         backArrow.setContentDescription("بازگشت به صفحه قبلی");
         Theme.pressable(backArrow);
         backArrow.setOnClickListener(v -> goBack());
-        back.addView(backArrow, kit.lp(Theme.dp(44), Theme.dp(44)));
+        back.addView(backArrow, kit.lp(Theme.dp(Theme.TOUCH_TARGET_DP), Theme.dp(Theme.TOUCH_TARGET_DP)));
         bottomBar.addView(back, 0, kit.lp(Theme.dp(50), -2));
         backCell = back;
         paintBottom();
@@ -1063,37 +1058,22 @@ public class MainActivity extends Activity {
             boolean on = tabIndex < tabs.length && (tabs[tabIndex].equals(currentId)
                     || ("more".equals(tabs[tabIndex]) && !isTab(currentId)));
             LinearLayout badge = (LinearLayout) b.getChildAt(0);
-            badge.setBackground(on ? Theme.bottomNavIconSelected() : null);
-            // Gold underline under the selected tab (the marker was never shown before).
-            View under = b.getChildCount() > 2 ? b.getChildAt(2) : null;
-            if (under != null) {
-                under.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-                under.setBackground(Theme.pill(Theme.GOLD));
-            }
-            // Gold halo under the selected capsule (API 28+ coloured shadow; older devices keep the rim).
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                badge.setElevation(on ? Theme.dp(6) : 0f);
-                badge.setOutlineSpotShadowColor(Theme.GOLD);
-                badge.setOutlineAmbientShadowColor(Theme.GOLD);
-            }
+            // One moving capsule is the sole selected background; color and label carry the state.
+            badge.setBackground(null);
+            badge.setElevation(0f);
             View symbol = badge.getChildAt(0);
             if (symbol instanceof android.widget.ImageView) {
-                if (!Boolean.TRUE.equals(symbol.getTag()))
-                    ((android.widget.ImageView) symbol).setColorFilter(on ? Theme.selectedNavInk() : Theme.MUTED);
+                ((android.widget.ImageView) symbol).setColorFilter(on ? Theme.selectedNavInk() : Theme.MUTED);
             } else if (symbol instanceof TextView) {
                 ((TextView) symbol).setTextColor(on ? Theme.selectedNavInk() : Theme.MUTED);
             }
             TextView label = (TextView) b.getChildAt(1);
             label.setTextColor(on ? Theme.TEXT : Theme.MUTED);
             label.setTextSize((on ? 11f : 10.5f) * Theme.fontScale());
-            b.getChildAt(2).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-            b.getChildAt(2).setBackground(on ? Theme.bottomNavMarker() : null);
-            b.setBackground(null); // the sliding capsule marks the selected tab instead
             if (on) selectedNavIndex = i;
             b.setSelected(on);
-            b.setElevation(on ? Theme.dp(2) : 0f);
+            b.setElevation(0f);
             b.setContentDescription(label.getText() + (on ? "، بخش فعال" : "، رفتن به بخش"));
-            Theme.pressable(b); // Re-wrap the selected-state background with touch feedback.
             tabIndex++;
         }
         moveCapsule(true);

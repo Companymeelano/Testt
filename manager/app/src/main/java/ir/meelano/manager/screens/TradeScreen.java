@@ -47,6 +47,24 @@ public class TradeScreen extends Screen {
     public String id() { return sales ? "sales" : "buy"; }
 
     @Override
+    public String heroArtworkId() {
+        if (tab == 0) return id();
+        if (sales) {
+            switch (tab) {
+                case 1: return "sales_overdue";
+                case 2: return "sales_visitors";
+                case 3: return "sales_customers";
+                case 4: return "sales_routes";
+                case 5: return "sales_groups";
+                case 6: return "sales_products";
+                case 7: return "sales_forecast";
+                default: return id();
+            }
+        }
+        return tab == 1 ? "buy_parties" : tab == 2 ? "buy_products" : id();
+    }
+
+    @Override
     public String title() { return sales ? "فروش" : "خرید"; }
 
     @Override

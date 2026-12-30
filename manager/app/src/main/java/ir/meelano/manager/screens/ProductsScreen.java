@@ -95,13 +95,24 @@ public class ProductsScreen extends Screen {
         return c;
     }
 
+    @Override
+    public String heroArtworkId() {
+        switch (tab) {
+            case 1: return "products_low_stock";
+            case 2: return "products_group_value";
+            case 3: return "products_top_sellers";
+            case 4: return "products_stale";
+            default: return id();
+        }
+    }
+
     /** Product-specific summary avoids repeating the date, connection and status line. */
     @Override
     protected View heroCard() {
         LinearLayout w = a.kit.v();
         String sub = tab == 3 ? "گردش فروش کالا" : tab == 2 ? "ارزش موجودی به تفکیک گروه"
                 : tab == 4 ? "بدون فروش در ۹۰ روز" : "فهرست، جست‌وجو و وضعیت موجودی";
-        w.addView(a.kit.hero(glyph(), title(), sub, accent()), a.kit.lp(-1, -2));
+        w.addView(a.kit.hero(glyph(), title(), sub, accent(), heroArtworkId()), a.kit.lp(-1, -2));
         if (filterConfig() != null) {
             w.addView(a.kit.gap(8));
             w.addView(a.kit.filterBar(productFilterSummary(), productFiltersActive(),

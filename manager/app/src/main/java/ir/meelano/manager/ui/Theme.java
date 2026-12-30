@@ -62,13 +62,10 @@ public final class Theme {
     public static boolean DARK = true;
     private static float fontScale = 1f;
     private static float density = 3f;
-    /**
-     * Type grows slightly with the screen so labels are not lost on the large, dense
-     * displays of high-end phones - a 13sp line that reads fine on a 5" screen looks lost on
-     * a 6.8" one. Only type is scaled; layout metrics stay in plain dp so nothing can
-     * overflow horizontally.
-     */
+    /** Screen width is not a reliable proxy for viewing distance; avoid a second width-based type multiplier. */
     private static float typeScale = 1f;
+    /** Shared minimum control height for comfortable, forgiving touch targets. */
+    public static final int TOUCH_TARGET_DP = 48;
     private static Typeface regular;
     private static Typeface bold;
 
@@ -78,10 +75,7 @@ public final class Theme {
 
     public static boolean isLight() { return light; }
 
-    /**
-     * Rendered 3D gold icons replace the flat vector glyphs in both skins. Returns the drawable to
-     * show for a vector glyph id.
-     */
+    /** Map selected prominent concepts to branded 3D artwork; compact controls keep the shared vectors. */
     /**
      * Nut theme icons: false = the gold 3D set from the approved reference (plain gold on the
      * ivory and emerald surfaces). true = the emerald medallion set. One flag switches back.
@@ -279,7 +273,7 @@ public final class Theme {
     /** 1.0 normal, 1.3 large-text mode (applied in Kit.text). */
     public static float fontScale() { return fontScale; }
 
-    /** Screen-aware type multiplier (1.00 on small phones, up to 1.18 on large ones). */
+    /** Width-independent legacy multiplier; retained for callers without adding screen-width enlargement. */
     public static float typeScale() { return typeScale; }
 
     /** Legacy compatibility hook: seasonal themes are gone; the three permanent looks remain. */
@@ -288,8 +282,9 @@ public final class Theme {
     public static void init(Context c) {
         android.util.DisplayMetrics dm0 = c.getResources().getDisplayMetrics();
         density = dm0.density;
-        float wDp = density > 0 ? dm0.widthPixels / density : 360f;
-        typeScale = wDp < 380f ? 1.00f : wDp < 440f ? 1.06f : wDp < 520f ? 1.12f : 1.18f;
+        // Do not inflate type just because a phone has a wider screen: long Persian labels
+        // can overflow when width-based growth stacks on top of accessibility/in-app zoom.
+        typeScale = 1f;
         try {
             regular = Typeface.createFromAsset(c.getAssets(), "fonts/Vazirmatn-Regular.ttf");
             bold = Typeface.createFromAsset(c.getAssets(), "fonts/Vazirmatn-Bold.ttf");
@@ -382,9 +377,9 @@ public final class Theme {
         return Color.luminance(background) >= 0.195f;
     }
 
-    /** Foreground for the selected navigation capsule (neutral in light mode). */
+    /** Active tab glyph uses the skin's accessible accent on a quiet translucent selection capsule. */
     public static int selectedNavInk() {
-        return light ? GOLD : onAccent(GOLD);
+        return GOLD;
     }
 
     public static int dp(float v) {
@@ -428,12 +423,12 @@ public final class Theme {
     }
 
     public static int statusBar() {
-        return light ? 0xFFFFFFFF : 0xFF0F172A;
+        return light ? BG : 0xFF0B1016;
     }
 
-    /** Navigation-bar color: champagne in light mode so the dark system keys stay visible. */
+    /** Match system navigation chrome to the active neutral surface. */
     public static int navBar() {
-        return light ? 0xFFE4EEE9 : 0xFF07090E;
+        return light ? 0xFFF2EFE7 : 0xFF07090E;
     }
 
     // ---------------- drawable factories ----------------
@@ -445,36 +440,30 @@ public final class Theme {
         return d;
     }
 
-    /** Elevation for cards: deeper in dark mode, where the gold glow carries the depth. */
+    /** Quiet elevation: separation should come from spacing and surface tone, not stacked shadows. */
     public static float cardElevation() {
-        return dp(light ? 4 : 10);
+        return dp(light ? 2 : 3);
     }
 
-    /**
-     * Applies elevation and, on Android 9+, a tinted shadow: a soft black ambient shadow plus a
-     * faint gold spot-glow on dark, so raised cards read as lit objects rather than grey boxes.
-     */
+    /** Applies one restrained ambient shadow; the brand accent is reserved for content, not shadows. */
     public static void lift(android.view.View v, float elevationPx) {
         v.setElevation(elevationPx);
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             try {
-                v.setOutlineAmbientShadowColor(light ? 0x2A3A2A10 : 0xCC000000);
-                v.setOutlineSpotShadowColor(light ? 0x40103A30 : alpha(GOLD, 120));
+                v.setOutlineAmbientShadowColor(light ? 0x22000000 : 0x70000000);
+                v.setOutlineSpotShadowColor(light ? 0x18000000 : 0x30000000);
             } catch (Exception ignored) { Diag.ignored("Theme:lift", ignored); }
         }
     }
 
-    /**
-     * Glass surface: a translucent body with a bright top sheen fading out and a fine gold
-     * edge. Used by every card, so the whole app shares one material.
-     */
+    /** Decorative glass surface for focused onboarding panels; data cards use the quiet shared card material. */
     public static android.graphics.drawable.Drawable glass(int top, int bottom, float radiusDp, int edgeAlpha) {
         GradientDrawable body = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{top, bottom});
         body.setCornerRadius(dp(radiusDp));
         body.setStroke(dp(1), alpha(GOLD, edgeAlpha));
         GradientDrawable sheen = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{alpha(0xFFFFFFFF, light ? 150 : 22), 0x00FFFFFF});
+                new int[]{alpha(0xFFFFFFFF, light ? 44 : 14), 0x00FFFFFF});
         sheen.setCornerRadius(dp(radiusDp));
         return new android.graphics.drawable.LayerDrawable(
                 new android.graphics.drawable.Drawable[]{body, sheen});
@@ -509,7 +498,7 @@ public final class Theme {
             try {
                 GradientDrawable glow = new GradientDrawable();
                 glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-                glow.setColors(new int[]{alpha(GOLD, 34), alpha(GOLD, 0)});
+                glow.setColors(new int[]{alpha(GOLD, 18), alpha(GOLD, 0)});
                 glow.setGradientCenter(0.06f, 0.02f);
                 glow.setGradientRadius(dp(460));
                 return new android.graphics.drawable.LayerDrawable(
@@ -541,86 +530,85 @@ public final class Theme {
         }
     }
 
+    private static int surfaceOutline() {
+        if (nuts) return 0xFFDCCFAF;
+        return light ? 0xFFE2DED5 : 0xFF2A313B;
+    }
+
+    /** Standard data card: one neutral surface, a fine border, and no competing gold frame. */
     public static android.graphics.drawable.Drawable card() {
+        int top;
+        int bottom;
         if (nuts) {
-            // Nut theme: near-solid cards so the nut artwork stays behind the content, not through it.
-            return glass(0xFFFFFFFF, 0xFFF9F3E0, 22, 230);
+            top = 0xFFFFFEFB;
+            bottom = 0xFFF8F2E3;
+        } else if (light) {
+            top = 0xFFFFFFFF;
+            bottom = 0xFFFCFAF5;
+        } else {
+            top = SURFACE;
+            bottom = shade(SURFACE, -0.035f);
         }
-        if (light) {
-            // Reference light cards: white panels with a clearer metallic gold edge.
-            return glass(0xFFFFFFFF, 0xFFFBF5E6, 22, 130);
-        }
-        return glass(alpha(SURFACE, 242), alpha(SURFACE, 214), 22, 92);
-    }
-
-    /** Card with an accent glow edge. */
-    public static GradientDrawable cardAccent(int accent) {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{alpha(accent, light ? 30 : 46), alpha(accent, light ? 10 : 14), SURFACE});
-        d.setCornerRadius(dp(20));
-        d.setStroke(dp(1), alpha(accent, light ? 70 : 90));
-        return d;
-    }
-
-    /** Hero header background. */
-    public static GradientDrawable hero(int accent) {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TR_BL,
-                new int[]{alpha(accent, light ? 44 : 70), alpha(accent, light ? 16 : 22), alpha(SURFACE, 255)});
-        d.setCornerRadius(dp(24));
-        d.setStroke(dp(1), alpha(accent, light ? 90 : 110));
-        return d;
-    }
-
-    /** Executive dashboard hero: layered midnight/champagne glass with a quiet metallic edge. */
-    public static android.graphics.drawable.Drawable executiveHero() {
-        int accent = GOLD;
-        if (light) {
-            // Champagne-gold hero: a clearly golden sheen fading into ivory, with a brighter bronze rim.
-            // Reference header: ivory card with a bright gold frame, fading to champagne.
-            return glass(0xFFFFFFFF, 0xFFF4E7C8, 28, 220);
-        }
-        // Obsidian hero with a soft gold light falling from the top-left corner.
-        return glass(alpha(accent, 44), alpha(SURFACE, 250), 28, 150);
-    }
-
-    /** Selected destination on the premium bottom navigation rail. */
-    public static GradientDrawable bottomNavSelected() {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{alpha(GOLD, light ? 70 : 28), alpha(GOLD, light ? 40 : 12)});
-        d.setCornerRadius(dp(20));
-        d.setStroke(dp(1), alpha(GOLD, light ? 170 : 90));
-        return d;
-    }
-
-    /** Active icon capsule in the bottom navigation. */
-    public static GradientDrawable bottomNavIconSelected() {
-        // Ivory Royal uses a neutral champagne capsule with the accent itself as
-        // the foreground; Midnight Gold uses a luminous accent capsule and ink.
-        // Three-stop gold: champagne highlight → accent → deep shade, with a bright rim.
-        int[] colors = light
-                ? new int[]{shade(SURFACE2, 0.05f), SURFACE2, shade(SURFACE2, -0.03f)}
-                : new int[]{shade(GOLD, 0.22f), GOLD, shade(GOLD, -0.2f)};
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
-        d.setCornerRadius(dp(22));
-        d.setStroke(dp(1), alpha(0xFFFFFFFF, light ? 110 : 120));
-        return d;
-    }
-
-    /** Small active marker under each bottom-nav label. */
-    public static GradientDrawable bottomNavMarker() {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{shade(GOLD, -0.08f), GOLD, shade(GOLD, 0.20f)});
-        d.setCornerRadius(dp(99));
-        return d;
-    }
-
-    /** KPI tile background. */
-    public static GradientDrawable kpi(int accent) {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                light ? new int[]{alpha(accent, 34), alpha(SURFACE, 255)}
-                        : new int[]{alpha(accent, 44), alpha(SURFACE, 255), shade(SURFACE, -0.06f)});
-        d.setCornerRadius(dp(20));
-        d.setStroke(dp(1), alpha(accent, light ? 70 : 84));
+                new int[]{top, bottom});
+        d.setCornerRadius(dp(18));
+        d.setStroke(dp(1), surfaceOutline());
+        return d;
+    }
+
+    /** Semantic card: a very light tint plus one quiet outline; text remains on the shared surface. */
+    public static GradientDrawable cardAccent(int accent) {
+        int fill = DesignTokens.mix(SURFACE, accent, light ? 0.045f : 0.075f);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{fill, SURFACE});
+        d.setCornerRadius(dp(18));
+        d.setStroke(dp(1), alpha(accent, light ? 58 : 64));
+        return d;
+    }
+
+    /** Compact page hero: the brand hue is a wash, never a large saturated block. */
+    public static GradientDrawable hero(int accent) {
+        int fill = DesignTokens.mix(SURFACE, accent, light ? 0.035f : 0.10f);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{fill, SURFACE});
+        d.setCornerRadius(dp(18));
+        d.setStroke(dp(1), DesignTokens.mix(surfaceOutline(), accent, light ? 0.20f : 0.22f));
+        return d;
+    }
+
+    /** Executive dashboard hero: a restrained brand wash with a fine accent-blended edge. */
+    public static android.graphics.drawable.Drawable executiveHero() {
+        if (nuts) {
+            GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xFFFFFEFB, 0xFFF6EED8});
+            d.setCornerRadius(dp(22));
+            d.setStroke(dp(1), surfaceOutline());
+            return d;
+        }
+        int fill = DesignTokens.mix(SURFACE, GOLD, light ? 0.08f : 0.13f);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{fill, SURFACE});
+        d.setCornerRadius(dp(22));
+        d.setStroke(dp(1), DesignTokens.mix(surfaceOutline(), GOLD, 0.20f));
+        return d;
+    }
+
+    /** Selected destination on the bottom dock: one soft capsule, without a second badge/underline. */
+    public static GradientDrawable bottomNavSelected() {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{alpha(GOLD, 24), alpha(GOLD, 12)});
+        d.setCornerRadius(dp(18));
+        d.setStroke(dp(1), alpha(GOLD, 44));
+        return d;
+    }
+
+    /** KPI tile background: color is a cue, not a full-strength colored card. */
+    public static GradientDrawable kpi(int accent) {
+        int tint = DesignTokens.mix(SURFACE, accent, light ? 0.035f : 0.055f);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{tint, SURFACE});
+        d.setCornerRadius(dp(16));
+        d.setStroke(dp(1), surfaceOutline());
         return d;
     }
 
@@ -662,8 +650,8 @@ public final class Theme {
 
     /** Luxury field background with a real focus ring (v34). */
     public static android.graphics.drawable.StateListDrawable fieldBg() {
-        GradientDrawable normal = base(SURFACE2, 16, dp(1), alpha(GOLD, light ? 70 : 46));
-        GradientDrawable focused = base(SURFACE2, 16, dp(2), GOLD);
+        GradientDrawable normal = base(SURFACE2, 14, dp(1), surfaceOutline());
+        GradientDrawable focused = base(SURFACE2, 14, dp(2), GOLD);
         android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, focused);
         s.addState(new int[]{}, normal);
@@ -672,7 +660,7 @@ public final class Theme {
 
     /** Field background in the error state (v34). */
     public static GradientDrawable fieldBgError() {
-        return base(SURFACE2, 16, dp(2), DANGER);
+        return base(SURFACE2, 14, dp(2), DANGER);
     }
 
     /** The one back button used on every screen: accent-gradient capsule with a light rim. */
@@ -703,35 +691,38 @@ public final class Theme {
     }
 
     public static GradientDrawable ghostButton(int accent) {
-        return base(alpha(accent, light ? 18 : 26), 16, dp(1), alpha(accent, light ? 130 : 110));
+        return base(alpha(accent, light ? 12 : 18), 14, dp(1), alpha(accent, light ? 76 : 64));
     }
 
     public static GradientDrawable chip(boolean selected, int accent) {
         if (selected) {
-            float relief = darkAccentInk(accent) ? 0.08f : -0.08f;
+            float relief = darkAccentInk(accent) ? 0.05f : -0.05f;
             GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{accent, shade(accent, relief)});
+                    new int[]{shade(accent, relief), accent});
             d.setCornerRadius(dp(999));
-            d.setStroke(dp(1), alpha(onAccent(accent), 86));
+            d.setStroke(dp(1), alpha(onAccent(accent), 72));
             return d;
         }
-        return base(alpha(SURFACE2, 255), 999, dp(1), alpha(accent, 70));
+        return base(SURFACE2, 999, dp(1), surfaceOutline());
     }
 
     public static GradientDrawable pill(int color) {
-        return base(alpha(color, light ? 22 : 30), 999, dp(1), alpha(color, 120));
+        return base(alpha(color, light ? 16 : 22), 999, dp(1), alpha(color, 76));
     }
 
     public static GradientDrawable searchBar() {
-        return base(SURFACE2, 16, dp(1), alpha(GOLD, light ? 70 : 46));
+        return base(light ? 0xFFFFFFFF : SURFACE2, 14, dp(1), surfaceOutline());
     }
 
     /** Semi-transparent glyph capsule for secondary icons. */
     public static GradientDrawable avatar(int color) {
+        int sourceAlpha = Color.alpha(color);
+        int endAlpha = Math.round(sourceAlpha * 0.72f);
+        int edgeAlpha = Math.min(light ? 110 : 90, sourceAlpha + 48);
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{color, alpha(color, 140)});
+                new int[]{color, alpha(color, endAlpha)});
         d.setCornerRadius(dp(999));
-        d.setStroke(dp(1), alpha(color, light ? 110 : 90));
+        d.setStroke(dp(1), alpha(color, edgeAlpha));
         return d;
     }
 
@@ -745,58 +736,57 @@ public final class Theme {
         return d;
     }
 
-    /** Header tool row: solid ivory panel in light mode so labels read over the artwork. */
+    /** Header tools share a quiet surface; active color belongs to the selected control only. */
     public static android.graphics.drawable.Drawable toolbarPanel() {
-        if (!light) return ghostButton(GOLD);
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(dp(18));
-        d.setColor(0xF2FFFFFF);
-        d.setStroke(dp(1), alpha(GOLD, 110));
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                light ? new int[]{0xFFFFFFFF, 0xFFFCFAF6}
+                        : new int[]{SURFACE, shade(SURFACE, -0.025f)});
+        d.setCornerRadius(dp(16));
+        d.setStroke(dp(1), surfaceOutline());
         return d;
     }
 
-    /** Nut theme: a floating ivory dock with a gold hairline, like the reference bottom bar. */
+    /** Nut theme: a warm, floating dock with a neutral hairline instead of a gold frame. */
     public static GradientDrawable navDock() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFFFFFFF, 0xFFF4ECD6});
-        d.setCornerRadius(dp(28));
-        d.setStroke(dp(1), 0xFFC9A24A);
+                new int[]{0xFFFFFEFB, 0xFFF7F1E2});
+        d.setCornerRadius(dp(22));
+        d.setStroke(dp(1), 0xFFDCCFAF);
         return d;
     }
 
     public static GradientDrawable bottomBar() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                light ? new int[]{0xFFFFFFFF, 0xFFF4ECD6} : new int[]{0xFF0E121A, 0xFF07090E});
-        // Rounded top edge with a gold hairline: the bar reads as a floating luxury dock.
-        float r = dp(22);
+                new int[]{light ? 0xFFFFFFFF : SURFACE, light ? 0xFFFAF8F2 : shade(SURFACE, -0.04f)});
+        float r = dp(18);
         d.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        d.setStroke(dp(1), alpha(GOLD, light ? 140 : 120));
+        d.setStroke(dp(1), surfaceOutline());
         return d;
     }
 
     public static GradientDrawable dialogBg() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{shade(SURFACE, light ? 0.02f : 0.08f), SURFACE});
-        d.setCornerRadius(dp(26));
-        d.setStroke(dp(1), alpha(GOLD, 90));
+                new int[]{shade(SURFACE, light ? 0.015f : 0.04f), SURFACE});
+        d.setCornerRadius(dp(22));
+        d.setStroke(dp(1), surfaceOutline());
         return d;
     }
 
-    /** Nut theme: ivory panel framed in gold, the frame of every data table. */
+    /** Warm neutral panel used by nut-theme tables; strong emerald is reserved for the header. */
     public static GradientDrawable nutPanel() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFFFFFFFF, 0xFFF7F0DC});
-        d.setCornerRadius(dp(20));
-        d.setStroke(dp(1), 0xFFC9A24A);
+        d.setCornerRadius(dp(18));
+        d.setStroke(dp(1), 0xFFDCCFAF);
         return d;
     }
 
-    /** Nut theme: deep emerald header band with a gold hairline, like the dashboard banner. */
+    /** Deep emerald table header with a fine, low-contrast metallic hairline. */
     public static GradientDrawable nutTableHeader() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0xFF0A3B2E, 0xFF17684F, 0xFF0A3B2E});
-        d.setCornerRadius(dp(14));
-        d.setStroke(dp(1), alpha(0xFFC9A24A, 170));
+        d.setCornerRadius(dp(12));
+        d.setStroke(dp(1), alpha(0xFFC9A24A, 100));
         return d;
     }
 
@@ -819,6 +809,8 @@ public final class Theme {
     public static void pressable(View v) {
         v.setClickable(true);
         v.setFocusable(true);
+        int minTapHeight = dp(TOUCH_TARGET_DP);
+        if (v.getMinimumHeight() < minTapHeight) v.setMinimumHeight(minTapHeight);
         // Micro-interaction: a soft press-in, a spring back, and a light haptic tick on release.
         // Returns false so clicks and scrolling behave exactly as before.
         try {

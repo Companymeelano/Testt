@@ -25,6 +25,7 @@ import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.FilterSheet;
 import ir.meelano.manager.ui.FisPrint;
+import ir.meelano.manager.ui.HeroArtwork;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
@@ -113,11 +114,16 @@ public class CustomersScreen extends Screen {
         hero.setGravity(android.view.Gravity.CENTER_VERTICAL);
         hero.setBackground(Theme.hero(Theme.GOLD));
         hero.setPadding(Theme.dp(14), Theme.dp(14), Theme.dp(14), Theme.dp(14));
-        android.widget.TextView medal = a.kit.text("👥", 24, Theme.onAccent(Theme.GOLD), true);
-        medal.setGravity(android.view.Gravity.CENTER);
-        medal.setBackground(Theme.accentAvatar(Theme.GOLD));
-        hero.addView(medal, new LinearLayout.LayoutParams(Theme.dp(60), Theme.dp(60)));
-        hero.addView(a.kit.space(12));
+        android.widget.ImageView artwork = HeroArtwork.forScreen(a, id());
+        if (artwork != null) {
+            hero.addView(artwork, new LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)));
+        } else {
+            android.widget.TextView medal = a.kit.text("👥", 24, Theme.onAccent(Theme.GOLD), true);
+            medal.setGravity(android.view.Gravity.CENTER);
+            medal.setBackground(Theme.accentAvatar(Theme.GOLD));
+            hero.addView(medal, new LinearLayout.LayoutParams(Theme.dp(60), Theme.dp(60)));
+        }
+        hero.addView(a.kit.space(8));
         LinearLayout copy = a.kit.v();
         copy.addView(a.kit.text(title(), 21f, Theme.TEXT, true), a.kit.lp(-1, -2));
         String sub = subtitle();

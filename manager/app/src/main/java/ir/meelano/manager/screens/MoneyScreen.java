@@ -45,6 +45,9 @@ public class MoneyScreen extends Screen {
     public String id() { return p == 0 ? "dar_in" : "dar_out"; }
 
     @Override
+    public String heroArtworkId() { return tab == 0 ? id() : id() + "_banks"; }
+
+    @Override
     public String title() { return p == 0 ? "دریافت‌ها" : "پرداخت‌ها"; }
 
     @Override

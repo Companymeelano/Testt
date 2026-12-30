@@ -37,6 +37,7 @@ import ir.meelano.manager.data.Company;
 import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Charts;
+import ir.meelano.manager.ui.HeroArtwork;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.MeelanoIcons;
 import ir.meelano.manager.ui.Theme;
@@ -847,6 +848,11 @@ public class HomeScreen extends Screen {
         description.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(description, a.kit.lp(-1, -2));
         top.addView(copy, a.kit.wlp(1f));
+        ImageView homeArt = HeroArtwork.forScreen(a, id());
+        if (homeArt != null) {
+            top.addView(a.kit.space(8));
+            top.addView(homeArt, new LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)));
+        }
 
         hero.addView(top, a.kit.lp(-1, -2));
         hero.addView(a.kit.gap(9));

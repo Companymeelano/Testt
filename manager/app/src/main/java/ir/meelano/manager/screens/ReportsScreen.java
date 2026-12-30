@@ -3,6 +3,7 @@ package ir.meelano.manager.screens;
 import ir.meelano.manager.core.Diag;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -82,6 +83,20 @@ public class ReportsScreen extends Screen {
 
     @Override
     public int accent() { return Theme.GOLD; }
+
+    @Override
+    public String heroArtworkId() {
+        if (sel != null) return "report_" + sel.id;
+        if (selCat == null) return id();
+        if (ReportCatalog.TREASURY.equals(selCat)) return "report_group_treasury";
+        for (ReportCatalog.Spec spec : ReportCatalog.ALL)
+            if (selCat.equals(spec.section)) return "report_group_" + spec.id;
+        return id();
+    }
+
+    private View reportHero(String glyph, String title, String subtitle, int accent) {
+        return a.kit.hero(glyph, title, subtitle, accent, heroArtworkId());
+    }
 
     @Override
     public Filter filter() { return filter; }
@@ -243,7 +258,7 @@ public class ReportsScreen extends Screen {
 
     private void renderList(final LinearLayout content) {
         content.removeAllViews();
-        content.addView(a.kit.hero(glyph(), title(),
+        content.addView(reportHero(glyph(), title(),
                 Money.fa(String.valueOf(visibleReports().size())) + " گزارش در دسترس این نقش • جست‌وجوی سریع و دسته‌بندی‌شده",
                 accent()), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(10));
@@ -328,7 +343,7 @@ public class ReportsScreen extends Screen {
             int treasuryTotal = 0;
             for (ReportCatalog.Spec spec : visibleReports())
                 if (ReportCatalog.isTreasurySection(spec.section)) treasuryTotal++;
-            content.addView(a.kit.hero("▤", ReportCatalog.TREASURY,
+            content.addView(reportHero("▤", ReportCatalog.TREASURY,
                     "بخش‌های مالی و بانکی • " + Money.fa(String.valueOf(treasuryTotal)) + " گزارش",
                     sectionAccent(selCat)), a.kit.lp(-1, -2));
             content.addView(a.kit.gap(12));
@@ -353,7 +368,7 @@ public class ReportsScreen extends Screen {
             render(contentRef);
         }), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(10));
-        content.addView(a.kit.hero("▤", selCat,
+        content.addView(reportHero("▤", selCat,
                 "گزارش‌های این دسته • " + Money.fa(String.valueOf(countInSection(selCat))) + " مورد",
                 sectionAccent(selCat)), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(12));
@@ -428,19 +443,14 @@ public class ReportsScreen extends Screen {
         c.setPadding(Theme.dp(12), Theme.dp(11), Theme.dp(12), Theme.dp(11));
         Theme.lift(c, Theme.cardElevation());
 
-        ImageView icon = new ImageView(a);
         int reportVector = reportIcon(spec);
-        int reportArt = Theme.icon3d(reportVector);
-        if (!Theme.isIcon3d(reportArt)) {
-            int categoryArt = Theme.icon3d(sectionIcon(spec.section));
-            if (Theme.isIcon3d(categoryArt)) reportArt = categoryArt;
-        }
-        icon.setImageResource(reportArt);
-        if (Theme.isIcon3d(reportArt)) icon.clearColorFilter();
-        else icon.setColorFilter(color);
-        icon.setBackground(Theme.avatar(Theme.alpha(color, 48)));
-        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        c.addView(icon, new LinearLayout.LayoutParams(Theme.dp(48), Theme.dp(48)));
+        FrameLayout iconBadge = new FrameLayout(a);
+        iconBadge.setBackground(Theme.avatar(Theme.alpha(color, Theme.isLight() ? 22 : 28)));
+        ImageView icon = a.kit.icon(reportVector, color, 22);
+        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(
+                Theme.dp(24), Theme.dp(24), Gravity.CENTER);
+        iconBadge.addView(icon, iconLp);
+        c.addView(iconBadge, new LinearLayout.LayoutParams(Theme.dp(40), Theme.dp(40)));
         c.addView(a.kit.space(10));
 
         LinearLayout copy = a.kit.v();
@@ -605,7 +615,7 @@ public class ReportsScreen extends Screen {
         content.removeAllViews();
         content.addView(a.kit.btnGhost("‹ بازگشت به فهرست", Theme.GOLD, v -> onBack()), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(10));
-        content.addView(a.kit.hero("▤", spec.title, reportSubtitle(spec), sectionAccent(spec.section)), a.kit.lp(-1, -2));
+        content.addView(reportHero("▤", spec.title, reportSubtitle(spec), sectionAccent(spec.section)), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(8));
         filterBarInto(content, spec);
         content.addView(a.kit.gap(12));
@@ -645,7 +655,7 @@ public class ReportsScreen extends Screen {
                 content.removeAllViews();
                 content.addView(a.kit.btnGhost("‹ بازگشت به فهرست", Theme.GOLD, v -> onBack()), a.kit.lp(-1, -2));
                 content.addView(a.kit.gap(10));
-                content.addView(a.kit.hero("▤", spec.title, reportSubtitle(spec), sectionAccent(spec.section)), a.kit.lp(-1, -2));
+                content.addView(reportHero("▤", spec.title, reportSubtitle(spec), sectionAccent(spec.section)), a.kit.lp(-1, -2));
                 content.addView(a.kit.gap(8));
                 filterBarInto(content, spec);
                 content.addView(a.kit.gap(12));
@@ -906,7 +916,7 @@ public class ReportsScreen extends Screen {
         content.removeAllViews();
         content.addView(a.kit.btnGhost("‹ بازگشت به فهرست", Theme.GOLD, v -> onBack()), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(10));
-        content.addView(a.kit.hero("▤", spec.title, reportSubtitle(spec), sectionAccent(spec.section)), a.kit.lp(-1, -2));
+        content.addView(reportHero("▤", spec.title, reportSubtitle(spec), sectionAccent(spec.section)), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(8));
         filterBarInto(content, spec);
         content.addView(a.kit.gap(12));

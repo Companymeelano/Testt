@@ -28,6 +28,11 @@ public abstract class Screen {
 
     public abstract int accent();
 
+    /** Resource suffix used by the shared hero; nested screens may override it. */
+    public String heroArtworkId() {
+        return id();
+    }
+
     public String subtitle() {
         Filter f = filter();
         if (f == null) return "";
@@ -141,7 +146,7 @@ public abstract class Screen {
 
     protected View heroCard() {
         LinearLayout w = a.kit.v();
-        w.addView(a.kit.hero(glyph(), title(), subtitle(), accent()), a.kit.lp(-1, -2));
+        w.addView(a.kit.hero(glyph(), title(), subtitle(), accent(), heroArtworkId()), a.kit.lp(-1, -2));
         if (filterConfig() != null && filter() != null) {
             w.addView(a.kit.gap(8));
             Filter f = filter();

@@ -16,6 +16,7 @@ import android.view.animation.DecelerateInterpolator;
 
 import ir.meelano.manager.core.Money;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,7 +26,10 @@ public final class Charts {
 
     public static final class Point {
         public final String label;
+        /** Approximate value used only for Canvas geometry. */
         public final double value;
+        /** Exact source value used for display, sorting and ratios when available. */
+        public final BigDecimal exactValue;
         public final int color;
 
         public Point(String label, double value) {
@@ -33,27 +37,83 @@ public final class Charts {
         }
 
         public Point(String label, double value, int color) {
+            this(label, value, color, Double.isFinite(value) ? BigDecimal.valueOf(value) : null);
+        }
+
+        public Point(String label, BigDecimal value) {
+            this(label, value, 0);
+        }
+
+        public Point(String label, BigDecimal value, int color) {
+            this(label, value == null ? Double.NaN : value.doubleValue(), color, value);
+        }
+
+        private Point(String label, double value, int color, BigDecimal exactValue) {
             this.label = label == null ? "" : label;
             this.value = value;
+            this.exactValue = exactValue;
             this.color = color;
         }
     }
 
     public interface Formatter {
         String format(double v);
+        default String format(BigDecimal value) {
+            return value == null ? "—" : format(value.doubleValue());
+        }
     }
 
     public interface PickListener {
         void onPick(int idx, Point p);
     }
 
-    public static final Formatter COMPACT = Money::compact;
-    public static final Formatter FULL = Money::rial;
+    public static final Formatter COMPACT = new Formatter() {
+        @Override public String format(double value) { return Money.compact(value); }
+        @Override public String format(BigDecimal value) { return Money.compact(value); }
+    };
+    public static final Formatter FULL = new Formatter() {
+        @Override public String format(double value) { return Money.rial(value); }
+        @Override public String format(BigDecimal value) { return Money.rial(value); }
+    };
     /**
      * Money axis in the DISPLAY unit (Toman by default): the rest of the app shows
      * Toman, so an axis of raw Rial magnitudes used to read ten times too large.
      */
-    public static final Formatter MONEY = v -> Money.compact(Money.toUnit(v));
+    public static final Formatter MONEY = new Formatter() {
+        @Override public String format(double value) {
+            return Double.isFinite(value)
+                    ? Money.compact(Money.toUnitExact(BigDecimal.valueOf(value))) : "—";
+        }
+        @Override public String format(BigDecimal value) {
+            return value == null ? "—" : Money.compact(Money.toUnitExact(value));
+        }
+    };
+
+    private static String formatPoint(Formatter formatter, Point point) {
+        return point.exactValue == null ? formatter.format(point.value) : formatter.format(point.exactValue);
+    }
+
+    private static BigDecimal exactPositiveValue(Point point) {
+        if (point.exactValue != null) return point.exactValue.max(BigDecimal.ZERO);
+        return Double.isFinite(point.value)
+                ? BigDecimal.valueOf(Math.max(0d, point.value)) : BigDecimal.ZERO;
+    }
+
+    private static double geometryPositiveValue(Point point) {
+        return Double.isFinite(point.value) ? Math.max(0d, point.value) : 0d;
+    }
+
+    private static int compareDescending(Point left, Point right) {
+        if (left.exactValue != null && right.exactValue != null)
+            return right.exactValue.compareTo(left.exactValue);
+        return Double.compare(right.value, left.value);
+    }
+
+    private static BigDecimal percentage(BigDecimal part, BigDecimal total) {
+        if (part == null || total == null || total.signum() <= 0) return BigDecimal.ZERO;
+        return part.multiply(BigDecimal.valueOf(100))
+                .divide(total, 6, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
+    }
 
     /** 1 / 2 / 2.5 / 5 × 10ⁿ — the friendliest step that covers the raw span. */
     private static double niceStep(double raw) {
@@ -365,7 +425,7 @@ public final class Charts {
                 paint.setColor(accent);
                 g.drawCircle(xs[selected], ys[selected], Theme.dp(2.6f), paint);
                 Point sp = data.get(selected);
-                bubble(g, paint, text, Money.fa(sp.label + "  •  " + fmt.format(sp.value)),
+                bubble(g, paint, text, Money.fa(sp.label + "  •  " + formatPoint(fmt, sp)),
                         xs[selected], ys[selected] - Theme.dp(26), w, chartTextPx(10.5f));
             }
         }
@@ -491,7 +551,7 @@ public final class Charts {
                 Point sp = data.get(selected);
                 float cx = plot.right - slot * selected - slot / 2f;
                 float yv = (float) (plot.bottom - plot.height() * ((sp.value - mn) / (mx - mn)) * progress);
-                bubble(g, paint, text, Money.fa(sp.label + "  •  " + fmt.format(sp.value)),
+                bubble(g, paint, text, Money.fa(sp.label + "  •  " + formatPoint(fmt, sp)),
                         cx, Math.min(yv, zeroY) - Theme.dp(12), w, chartTextPx(10.5f));
             }
         }
@@ -547,15 +607,18 @@ public final class Charts {
         public void setData(List<Point> pts, String top, String bottom) {
             data.clear();
             if (pts != null) {
-                // Top 7 + سایر.
-                List<Point> sorted = new ArrayList<>(pts);
-                java.util.Collections.sort(sorted, (x, y) -> Double.compare(y.value, x.value));
-                double rest = 0;
+                // Top 7 + سایر; non-positive slices have no visible share.
+                List<Point> sorted = new ArrayList<>();
+                for (Point point : pts)
+                    if (exactPositiveValue(point).signum() > 0) sorted.add(point);
+                java.util.Collections.sort(sorted, Charts::compareDescending);
+                BigDecimal rest = BigDecimal.ZERO;
                 for (int i = 0; i < sorted.size(); i++) {
                     if (i < 7) data.add(sorted.get(i));
-                    else rest += sorted.get(i).value;
+                    else rest = rest.add(exactPositiveValue(sorted.get(i)));
                 }
-                if (rest > 0.5) data.add(new Point("سایر", rest, Theme.alpha(Theme.MUTED, 200)));
+                if (rest.compareTo(new BigDecimal("0.5")) > 0)
+                    data.add(new Point("سایر", rest, Theme.alpha(Theme.MUTED, 200)));
             }
             centerTop = top == null ? "" : top;
             centerBottom = bottom == null ? "" : bottom;
@@ -589,7 +652,11 @@ public final class Charts {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
             double sum = 0;
-            for (Point p : data) sum += Math.max(0, p.value);
+            BigDecimal exactSum = BigDecimal.ZERO;
+            for (Point p : data) {
+                sum += geometryPositiveValue(p);
+                exactSum = exactSum.add(exactPositiveValue(p));
+            }
             float cx = w / 2f;
             float radius = ringRadius(w);
             float cy = radius + Theme.dp(10);
@@ -610,22 +677,22 @@ public final class Charts {
             float start = -90f;
             for (int i = 0; i < data.size(); i++) {
                 Point p = data.get(i);
-                float sweep = (float) (360.0 * Math.max(0, p.value) / sum * progress);
+                float sweep = (float) (360.0 * geometryPositiveValue(p) / sum * progress);
                 int col = p.color != 0 ? p.color : palette(i);
                 if (sweep > 1f) {
                     paint.setColor(Theme.shade(col, -0.4f));
                     g.drawArc(od, start + 1.2f, sweep - 2.4f, false, paint);
                 }
-                start += (float) (360.0 * Math.max(0, p.value) / sum);
+                start += (float) (360.0 * geometryPositiveValue(p) / sum);
             }
             start = -90f;
             for (int i = 0; i < data.size(); i++) {
                 Point p = data.get(i);
-                float sweep = (float) (360.0 * Math.max(0, p.value) / sum * progress);
+                float sweep = (float) (360.0 * geometryPositiveValue(p) / sum * progress);
                 int col = p.color != 0 ? p.color : palette(i);
                 paint.setColor(col);
                 if (sweep > 1f) g.drawArc(o, start + 1.2f, sweep - 2.4f, false, paint);
-                start += (float) (360.0 * Math.max(0, p.value) / sum);
+                start += (float) (360.0 * geometryPositiveValue(p) / sum);
             }
             // center text follows large/system fonts without overlapping in the ring's hole.
             paint.setStyle(Paint.Style.FILL);
@@ -667,7 +734,8 @@ public final class Charts {
                 g.drawCircle(lx - Theme.dp(5), row - paint.getTextSize() * 0.35f, Theme.dp(4), paint);
                 paint.setColor(Theme.TEXT);
                 paint.setTextAlign(Paint.Align.RIGHT);
-                String percentage = Money.pct(sum > 0 ? Math.max(0, p.value) * 100.0 / sum : 0);
+                String percentage = Money.pct(exactSum.signum() > 0
+                        ? percentage(exactPositiveValue(p), exactSum) : BigDecimal.ZERO);
                 float labelWidth = Math.max(Theme.dp(24), columnWidth - paint.measureText(percentage) - Theme.dp(8));
                 String label = fitText(p.label, paint, labelWidth);
                 g.drawText(Money.fa(label + "  " + percentage), lx - Theme.dp(13), row, paint);
@@ -760,7 +828,7 @@ public final class Charts {
                 g.drawText(Money.fa(String.valueOf(i + 1)), mCx, mCy + chartTextPx(10) * 0.34f, text);
                 // line 1: label (right of medal) + value (left), both fitted to the available width
                 text.setTextSize(chartTextPx(11));
-                String valueLabel = Money.fa(fmt.format(p.value));
+                String valueLabel = Money.fa(formatPoint(fmt, p));
                 valueLabel = fitText(valueLabel, text, Math.max(Theme.dp(28), w * 0.34f));
                 float valueWidth = text.measureText(valueLabel);
                 float labelRight = mCx - mr - Theme.dp(6);

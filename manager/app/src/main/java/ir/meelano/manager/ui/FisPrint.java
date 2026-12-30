@@ -21,6 +21,7 @@ import ir.meelano.manager.data.Company;
 import ir.meelano.manager.data.Row;
 
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -195,23 +196,34 @@ public final class FisPrint {
         if (lines != null) {
             for (Row r : lines) {
                 blocks.add(new Block(lay(r.s("naka"), 28, true, Layout.Alignment.ALIGN_NORMAL), 0));
-                double q = Math.abs(r.d("qtyVah")) < 0.0005 && Math.abs(r.d("qtyJoz")) > 0.0005
-                        ? r.d("qtyJoz") : r.d("qtyVah");
-                double pr = Math.abs(r.d("vahPrice")) < 0.005 && Math.abs(r.d("jozPrice")) > 0.005
-                        ? r.d("jozPrice") : r.d("vahPrice");
-                String l2 = Money.fa(trimNum(q)) + " × " + Money.rial(pr) + " = " + Money.rial(r.d("lineSum"));
+                BigDecimal qtyVah = r.bd("qtyVah");
+                BigDecimal qtyJoz = r.bd("qtyJoz");
+                if (qtyVah == null) qtyVah = BigDecimal.ZERO;
+                if (qtyJoz == null) qtyJoz = BigDecimal.ZERO;
+                BigDecimal q = qtyVah.abs().compareTo(new BigDecimal("0.0005")) < 0
+                        && qtyJoz.abs().compareTo(new BigDecimal("0.0005")) > 0 ? qtyJoz : qtyVah;
+                BigDecimal vahPrice = r.bd("vahPrice");
+                BigDecimal jozPrice = r.bd("jozPrice");
+                if (vahPrice == null) vahPrice = BigDecimal.ZERO;
+                if (jozPrice == null) jozPrice = BigDecimal.ZERO;
+                BigDecimal price = vahPrice.abs().compareTo(new BigDecimal("0.005")) < 0
+                        && jozPrice.abs().compareTo(new BigDecimal("0.005")) > 0 ? jozPrice : vahPrice;
+                String l2 = Money.number(q) + " × " + Money.rial(price) + " = " + Money.rial(r.bd("lineSum"));
                 blocks.add(new Block(lay(l2, 26, false, Layout.Alignment.ALIGN_NORMAL), 6));
             }
         }
         blocks.add(new Block(lay(dash(), 24, false, Layout.Alignment.ALIGN_CENTER), 6));
-        if (head.has("tafif") && head.d("tafif") > 0)
-            blocks.add(new Block(lay("تخفیف: " + Money.rial(head.d("tafif")), 26, false, Layout.Alignment.ALIGN_NORMAL), 2));
-        if (head.has("tax") && head.d("tax") > 0)
-            blocks.add(new Block(lay("مالیات: " + Money.rial(head.d("tax")), 26, false, Layout.Alignment.ALIGN_NORMAL), 2));
-        blocks.add(new Block(lay("جمع: " + Money.rial(head.d("total")), 38, true, Layout.Alignment.ALIGN_CENTER), 4));
-        blocks.add(new Block(lay((sales ? "دریافتی: " : "پرداختی: ") + Money.rial(head.d("paid")), 26, false, Layout.Alignment.ALIGN_NORMAL), 2));
-        double remain = head.d("total") - head.d("paid");
-        if (Math.abs(remain) > 0.5)
+        BigDecimal discount = head.bd("tafif");
+        if (discount != null && discount.signum() > 0)
+            blocks.add(new Block(lay("تخفیف: " + Money.rial(discount), 26, false, Layout.Alignment.ALIGN_NORMAL), 2));
+        BigDecimal tax = head.bd("tax");
+        if (tax != null && tax.signum() > 0)
+            blocks.add(new Block(lay("مالیات: " + Money.rial(tax), 26, false, Layout.Alignment.ALIGN_NORMAL), 2));
+        blocks.add(new Block(lay("جمع: " + Money.rial(head.bd("total")), 38, true, Layout.Alignment.ALIGN_CENTER), 4));
+        blocks.add(new Block(lay((sales ? "دریافتی: " : "پرداختی: ") + Money.rial(head.bd("paid")), 26, false, Layout.Alignment.ALIGN_NORMAL), 2));
+        BigDecimal remain = head.bd("total") == null ? BigDecimal.ZERO : head.bd("total");
+        remain = remain.subtract(head.bd("paid") == null ? BigDecimal.ZERO : head.bd("paid"));
+        if (remain.signum() != 0)
             blocks.add(new Block(lay("مانده: " + Money.rial(remain), 28, true, Layout.Alignment.ALIGN_NORMAL), 2));
         blocks.add(new Block(lay("سپاس از خرید شما", 28, true, Layout.Alignment.ALIGN_CENTER), 2));
         blocks.add(new Block(lay(Jalali.todayStr() + " • میلانو", 22, false, Layout.Alignment.ALIGN_CENTER), 0));
@@ -230,11 +242,6 @@ public final class FisPrint {
             y += b.lay.getHeight() + b.gapAfter;
         }
         return raster(bmp);
-    }
-
-    private static String trimNum(double v) {
-        if (Math.abs(v - Math.round(v)) < 0.0005) return String.valueOf(Math.round(v));
-        return String.valueOf(Math.round(v * 100) / 100.0);
     }
 
     /** Bitmap → ESC/POS raster (GS v 0) + init + feed + cut. */

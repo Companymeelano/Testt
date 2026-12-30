@@ -174,13 +174,13 @@ public final class ProfitReports {
         Src s = build(m, f, false);
         String label = productLabel(s);
         String sql = "SELECT TOP (" + Queries.clampTop(top) + ") t.label AS label, t.qty AS qty"
-                + ", CAST(t.sales/NULLIF(t.qty,0) AS decimal(19,2)) AS avgSell"
+                + ", CAST(t.sales/NULLIF(t.qty,0) AS decimal(38,12)) AS avgSell"
                 + ", t.buy AS buy"
                 + ", CAST(CASE WHEN t.buy>0 THEN 100.0*(t.sales/NULLIF(t.qty,0))/t.buy END AS decimal(9,1)) AS realization"
                 + " FROM (SELECT " + label + " AS label"
                 + ", ISNULL(SUM(TRY_CONVERT(decimal(19,3),d.[" + s.qty + "])),0) AS qty"
                 + ", " + salesExpr(s) + " AS sales"
-                + ", MAX(COALESCE(TRY_CONVERT(decimal(19,2),i.[" + s.buy + "]),0)) AS buy"
+                + ", MAX(COALESCE(TRY_CONVERT(decimal(38,12),i.[" + s.buy + "]),0)) AS buy"
                 + " FROM " + s.head + s.lineJoin
                 + " GROUP BY " + label + ") t"
                 + " WHERE t.qty > 0 ORDER BY realization DESC";

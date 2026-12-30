@@ -1,7 +1,5 @@
 package ir.meelano.manager.core;
 
-import java.util.Locale;
-
 /**
  * تجزیهٔ عدد فارسی/عربی با حفظ متن خام کاربر.
  * - ارقام فارسی ۰-۹ و عربی ٠-٩ به لاتین نگاشت می‌شوند.
@@ -69,8 +67,8 @@ public final class PersianNumber {
         return r.value != null ? r.value : 0;
     }
 
+    /** Display a parsed value without integer rounding or a fixed two-place cutoff. */
     public static String formatFa(double v) {
-        if (v == Math.rint(v)) return Money.fa(String.valueOf((long) v));
-        return Money.fa(String.format(Locale.US, "%.2f", v));
+        return Money.number(v);
     }
 }

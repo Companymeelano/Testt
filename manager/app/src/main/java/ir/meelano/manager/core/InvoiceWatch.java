@@ -267,7 +267,7 @@ public final class InvoiceWatch {
         StringBuilder b = new StringBuilder("🧾 ").append(Money.fa(r.s("no")));
         String cust = r.s("customer");
         if (cust != null && !cust.isEmpty() && !"—".equals(cust)) b.append(" • مشتری «").append(cust).append("»");
-        b.append(" • ").append(Money.compactRial(r.d("total")));
+        b.append(" • ").append(Money.compactRial(r.bd("total")));
         String reg = r.s("registrant");
         if (reg != null && !reg.trim().isEmpty()) b.append(" • ثبت: ").append(reg.trim());
         return b.toString();

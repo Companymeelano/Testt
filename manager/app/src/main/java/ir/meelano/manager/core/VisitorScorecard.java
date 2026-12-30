@@ -60,7 +60,7 @@ public final class VisitorScorecard {
             previousApply = "OUTER APPLY (SELECT ISNULL(SUM(" + Sql.num("p", saleAmount) + "),0) AS previousSales"
                     + " FROM " + Sql.dedupe("sailfact", saleNo, "p", "WHERE " + prevWhere) + ") ps";
         } else {
-            previousApply = "OUTER APPLY (SELECT CAST(NULL AS decimal(19,2)) AS previousSales) ps";
+            previousApply = "OUTER APPLY (SELECT CAST(NULL AS decimal(38,12)) AS previousSales) ps";
         }
 
         String customerVisitor = m.col("CUSTOMERS", "vis_rdf", "VisitorID");
@@ -104,7 +104,7 @@ public final class VisitorScorecard {
 
     private static String goalApply(Meta m, String visitorId, Filter f, List<Object> binds) throws Queries.Missing {
         if (!m.table("vis_goals") || !m.table("baze")) {
-            return "OUTER APPLY (SELECT CAST(NULL AS decimal(19,2)) goalAmount, CAST(0 AS bigint) genericGoals,"
+            return "OUTER APPLY (SELECT CAST(NULL AS decimal(38,12)) goalAmount, CAST(0 AS bigint) genericGoals,"
                     + " CAST(0 AS bigint) scopedGoals, CAST(NULL AS nvarchar(10)) goalFrom, CAST(NULL AS nvarchar(10)) goalTo) gl";
         }
         String goalVisitor = m.col("vis_goals", "vis_rdf");
@@ -115,7 +115,7 @@ public final class VisitorScorecard {
         String periodEnd = m.col("baze", "end_");
         if (goalVisitor == null || goalPeriod == null || goalAmount == null || periodId == null
                 || periodStart == null || periodEnd == null) {
-            return "OUTER APPLY (SELECT CAST(NULL AS decimal(19,2)) goalAmount, CAST(0 AS bigint) genericGoals,"
+            return "OUTER APPLY (SELECT CAST(NULL AS decimal(38,12)) goalAmount, CAST(0 AS bigint) genericGoals,"
                     + " CAST(0 AS bigint) scopedGoals, CAST(NULL AS nvarchar(10)) goalFrom, CAST(NULL AS nvarchar(10)) goalTo) gl";
         }
 

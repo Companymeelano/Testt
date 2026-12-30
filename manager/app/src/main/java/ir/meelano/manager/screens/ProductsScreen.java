@@ -29,6 +29,7 @@ import ir.meelano.manager.ui.FilterSheet;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -410,8 +411,8 @@ public class ProductsScreen extends Screen {
             kpis.add(new Kit.Kpi("کالای غیرفعال", Money.num(inactive), "",
                     Theme.MUTED, () -> showListStatus(content, "inactive")));
         }
-        Kit.Kpi stockValue = new Kit.Kpi("ارزش موجودی", Money.compactRial(s.d("value")), "به قیمت خرید", Theme.GOLD);
-        stockValue.fullValue = Money.rialText(s.d("value"));
+        Kit.Kpi stockValue = new Kit.Kpi("ارزش موجودی", Money.compactRial(s.bd("value")), "به قیمت خرید", Theme.GOLD);
+        stockValue.fullValue = Money.rialText(s.bd("value"));
         kpis.add(stockValue);
         kpis.add(new Kit.Kpi("ناموجود", Money.num(s.l("out")), "فهرست ناموجودها", Theme.DANGER,
                 () -> showListStatus(content, "out")));
@@ -481,19 +482,23 @@ public class ProductsScreen extends Screen {
             if (!unit.isEmpty()) extra += (extra.isEmpty() ? "" : " • ") + unit;
 
             boolean warehouse = filter.warehouse >= 0;
-            double majorQty = warehouse ? r.d("anbarQty") : r.d("vah");
-            double looseQty = warehouse ? r.d("anbarJoz") : r.d("joz");
-            double pieces = warehouse ? r.d("anbarPieces") : r.d("stockPieces");
+            BigDecimal majorQty = r.bd(warehouse ? "anbarQty" : "vah");
+            BigDecimal looseQty = r.bd(warehouse ? "anbarJoz" : "joz");
+            BigDecimal pieces = r.bd(warehouse ? "anbarPieces" : "stockPieces");
+            BigDecimal reorderPoint = r.bd("reorderPoint");
             boolean stockKnown = warehouse ? (r.has("anbarQty") || r.has("anbarJoz"))
                     : (r.has("vah") || r.has("stockPieces"));
+            if (majorQty == null) majorQty = BigDecimal.ZERO;
+            if (looseQty == null) looseQty = BigDecimal.ZERO;
+            if (pieces == null) pieces = BigDecimal.ZERO;
             String stock = stockKnown ? (warehouse ? "انبار " : "موجودی ") + Money.qtyText(majorQty)
                     : "موجودی نامشخص";
             if (stockKnown && !unit.isEmpty()) stock += " " + unit;
-            if (stockKnown && Math.abs(looseQty) > 0.000001d)
+            if (stockKnown && looseQty.abs().compareTo(new BigDecimal("0.000001")) > 0)
                 stock += " + " + Money.qtyText(looseQty) + " عدد";
 
             ProductStockStatus.Band band = ProductStockStatus.classify(stockKnown, majorQty, pieces,
-                    r.d("reorderPoint"), AtiranSchema.LOW_STOCK_VAH);
+                    reorderPoint, BigDecimal.valueOf(AtiranSchema.LOW_STOCK_VAH));
             boolean activeKnownForRow = r.i("activeKnown") != 0;
             boolean inactive = activeKnownForRow && !ProductStockStatus.isActive(r.s("active"));
             String status = inactive ? "غیرفعال" : ProductStockStatus.label(band);
@@ -502,13 +507,16 @@ public class ProductsScreen extends Screen {
             String code = PersianText.cleanDisplayLabel(r.s("code"));
             if (code.isEmpty() || "--".equals(code) || "—".equals(code) || "-".equals(code)) code = shka;
             boolean saleKnown = r.i("saleKnown") != 0;
-            boolean priceWarning = !saleKnown || !r.has("sale") || r.d("sale") <= 0;
+            BigDecimal saleAmount = r.bd("sale");
+            boolean negativeSale = saleAmount != null && saleAmount.signum() < 0;
+            boolean priceWarning = !saleKnown || saleAmount == null || saleAmount.signum() <= 0;
             String price;
             if (!saleKnown) price = "قیمت فروش نامشخص";
-            else if (!r.has("sale") || r.d("sale") <= 0)
-                price = r.d("sale") < 0 ? "قیمت فروش نامعتبر" : "قیمت فروش ثبت نشده";
-            else price = Money.rialText(r.d("sale"));
-            int priceTone = r.has("sale") && r.d("sale") < 0 ? Theme.DANGER
+            else if (saleAmount == null || saleAmount.signum() == 0)
+                price = "قیمت فروش ثبت نشده";
+            else if (negativeSale) price = "قیمت فروش نامعتبر";
+            else price = Money.rialText(saleAmount);
+            int priceTone = negativeSale ? Theme.DANGER
                     : priceWarning ? Theme.WARNING : Theme.TEXT;
 
             View v = a.kit.invRowTone(name, "کد کالا " + Money.ltrIsolate(Money.fa(code)), extra, stock,
@@ -568,10 +576,12 @@ public class ProductsScreen extends Screen {
         for (int i = 0; i < chartRows.size(); i++) {
             Row row = chartRows.get(i);
             String name = PersianText.cleanDisplayLabel(row.s("naka"));
-            stockPoints.add(new Charts.Point(name, row.d("vah"),
-                    row.d("vah") < 0 ? Theme.DANGER : Charts.palette(i)));
+            BigDecimal quantity = row.bd("vah");
+            if (quantity == null) quantity = BigDecimal.ZERO;
+            stockPoints.add(new Charts.Point(name, quantity,
+                    quantity.signum() < 0 ? Theme.DANGER : Charts.palette(i)));
             if (i > 0) chartDescription.append("؛ ");
-            chartDescription.append(name).append(": ").append(Money.qtyText(row.d("vah")));
+            chartDescription.append(name).append(": ").append(Money.qtyText(quantity));
         }
         stockChart.setData(stockPoints, Charts.COMPACT);
         stockChart.setContentDescription(chartDescription.toString());
@@ -585,8 +595,10 @@ public class ProductsScreen extends Screen {
         for (int i = 0; i < cap; i++) {
             Row r = d.low.get(i);
             final String shka = r.s("shka");
-            boolean zero = r.d("vah") <= 0;
-            View v = a.kit.alertRow(r.s("naka"), "کد " + Money.fa(shka) + " • موجودی " + Money.qty(r.d("vah")),
+            BigDecimal quantity = r.bd("vah");
+            if (quantity == null) quantity = BigDecimal.ZERO;
+            boolean zero = quantity.signum() <= 0;
+            View v = a.kit.alertRow(r.s("naka"), "کد " + Money.fa(shka) + " • موجودی " + Money.qty(quantity),
                     zero ? Theme.DANGER : Theme.WARNING, v2 -> openProduct(shka));
             LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
             p.setMargins(0, 0, 0, Theme.dp(10));
@@ -605,22 +617,25 @@ public class ProductsScreen extends Screen {
         c.addView(a.kit.text("ارزش موجودی به تفکیک گروه", 14f, Theme.TEXT, true), a.kit.lp(-1, -2));
         Charts.Donut dn = new Charts.Donut(a);
         List<Charts.Point> pts = new ArrayList<>();
-        double positiveTotal = 0;
+        List<Row> positiveGroups = new ArrayList<>();
+        BigDecimal positiveTotal = BigDecimal.ZERO;
         boolean hasNegative = false;
         for (Row row : d.groups) {
-            double value = row.d("value");
-            if (value < 0) {
+            BigDecimal value = row.bd("value");
+            if (value == null) value = BigDecimal.ZERO;
+            if (value.signum() < 0) {
                 hasNegative = true;
                 continue;
             }
-            if (value <= 0) continue;
+            if (value.signum() == 0) continue;
             String label = PersianText.cleanGroupLabel(row.s("label"));
             if (label.isEmpty()) label = "بدون گروه";
             pts.add(new Charts.Point(label, value, Charts.palette(pts.size())));
-            positiveTotal += value;
+            positiveGroups.add(row);
+            positiveTotal = positiveTotal.add(value);
         }
         dn.setData(pts, hasNegative ? "ارزش مثبت" : "ارزش کل", Money.compactRial(positiveTotal));
-        dn.setContentDescription(groupDonutDescription(pts, positiveTotal, hasNegative));
+        dn.setContentDescription(groupDonutDescription(positiveGroups, positiveTotal, hasNegative));
         dn.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         c.addView(dn, new LinearLayout.LayoutParams(-1, Theme.dp(300)));
         if (hasNegative) {
@@ -636,31 +651,43 @@ public class ProductsScreen extends Screen {
         a.kit.addCard(content, c);
     }
 
-    private String groupDonutDescription(List<Charts.Point> points, double total, boolean hasNegative) {
+    private String groupDonutDescription(List<Row> groups, BigDecimal total, boolean hasNegative) {
         StringBuilder description = new StringBuilder("سهم مثبت ارزش موجودی به تفکیک گروه. ");
-        if (points.isEmpty()) {
+        if (groups.isEmpty()) {
             description.append("مقدار مثبتی برای نمایش نیست.");
         } else {
-            List<Charts.Point> sorted = new ArrayList<>(points);
-            java.util.Collections.sort(sorted, (left, right) -> Double.compare(right.value, left.value));
+            List<Row> sorted = new ArrayList<>(groups);
+            java.util.Collections.sort(sorted, (left, right) -> right.bd("value").compareTo(left.bd("value")));
             int top = Math.min(7, sorted.size());
             for (int i = 0; i < top; i++) {
-                Charts.Point point = sorted.get(i);
+                Row row = sorted.get(i);
+                BigDecimal value = row.bd("value");
+                String label = PersianText.cleanGroupLabel(row.s("label"));
+                if (label.isEmpty()) label = "بدون گروه";
                 if (i > 0) description.append("؛ ");
-                description.append(point.label).append(": ").append(Money.rialText(point.value))
-                        .append("، ").append(Money.pct(total > 0 ? point.value * 100.0 / total : 0));
+                description.append(label).append(": ").append(Money.rialText(value))
+                        .append("، ").append(Money.pct(exactSharePercent(value, total)));
             }
-            double rest = 0;
-            for (int i = top; i < sorted.size(); i++) rest += sorted.get(i).value;
-            if (rest > 0.5) {
+            BigDecimal rest = BigDecimal.ZERO;
+            for (int i = top; i < sorted.size(); i++) {
+                BigDecimal value = sorted.get(i).bd("value");
+                if (value != null) rest = rest.add(value);
+            }
+            if (rest.compareTo(new BigDecimal("0.5")) > 0) {
                 if (top > 0) description.append("؛ ");
                 description.append("سایر: ").append(Money.rialText(rest))
-                        .append("، ").append(Money.pct(total > 0 ? rest * 100.0 / total : 0));
+                        .append("، ").append(Money.pct(exactSharePercent(rest, total)));
             }
         }
         description.append(". مجموع سهم‌های مثبت: ").append(Money.rialText(total)).append(".");
         if (hasNegative) description.append(" گروه‌های منفی در جدول زیر دیده می‌شوند، نه در دونات.");
         return description.toString();
+    }
+
+    private static BigDecimal exactSharePercent(BigDecimal part, BigDecimal total) {
+        if (part == null || total == null || total.signum() <= 0) return BigDecimal.ZERO;
+        return part.multiply(BigDecimal.valueOf(100))
+                .divide(total, 6, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
     }
 
     private void buildTop(LinearLayout content, Data d) {
@@ -690,8 +717,11 @@ public class ProductsScreen extends Screen {
             content.addView(a.kit.empty("کالای راکدی وجود ندارد", "همه اقلام موجود در ۹۰ روز گذشته فروش داشته‌اند"), a.kit.lp(-1, -2));
             return;
         }
-        double stuck = 0;
-        for (Row r : d.dead) stuck += r.d("buyValue");
+        BigDecimal stuck = BigDecimal.ZERO;
+        for (Row r : d.dead) {
+            BigDecimal value = r.bd("buyValue");
+            if (value != null) stuck = stuck.add(value);
+        }
         LinearLayout c = a.kit.card(Theme.WARNING);
         c.addView(a.kit.kv("اقلام راکد (۹۰ روز بدون فروش)", Money.fa(String.valueOf(d.dead.size())) + " قلم", Theme.TEXT), a.kit.lp(-1, -2));
         c.addView(a.kit.kv("سرمایه خوابیده ≈", Money.rial(stuck), Theme.WARNING), a.kit.lp(-1, -2));
@@ -701,7 +731,7 @@ public class ProductsScreen extends Screen {
             Row r = d.dead.get(i);
             final String shka = r.s("shka");
             String last = r.s("lastSale");
-            String sub = "کد " + Money.fa(shka) + " • موجودی " + Money.qty(r.d("vah"))
+            String sub = "کد " + Money.fa(shka) + " • موجودی " + Money.qty(r.bd("vah"))
                     + (last.isEmpty() ? " • هرگز فروش نرفته" : " • آخرین فروش " + Jalali.shortLabel(last));
             View v = a.kit.alertRow(r.s("label"), sub, last.isEmpty() ? Theme.DANGER : Theme.WARNING, v2 -> openProduct(shka));
             LinearLayout.LayoutParams p = a.kit.lp(-1, -2);

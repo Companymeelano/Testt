@@ -1,5 +1,6 @@
 package ir.meelano.manager.core;
 
+import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -7,7 +8,7 @@ import java.util.regex.Pattern;
 
 /** Safe, deterministic first-pass parsing for a visitor's spoken/text order line. */
 public final class VisitorVoiceOrderParser {
-    private static final Pattern LEADING_NUMBER = Pattern.compile("^([0-9]{1,5}(?:[.,][0-9]{1,3})?)(?:\\s+|$)(.*)$");
+    private static final Pattern LEADING_NUMBER = Pattern.compile("^([0-9]{1,5}(?:[.,][0-9]{1,4})?)(?:\\s+|$)(.*)$");
     private static final String[] PREFIXES = {
             "میلو", "لطفاً", "لطفا", "برای سبد", "برای من", "به سبد", "برام", "میشه", "می شه", "می‌شود", "می تونی", "می‌تونی", "میتونی", "بفرست", "اضافه کن", "اضافه بکن", "بذار", "بگذار", "ثبت کن", "میخوام", "می خوام", "می‌خوام", "میخواهم", "می خواهم", "یه", "یک"
     };
@@ -19,40 +20,45 @@ public final class VisitorVoiceOrderParser {
 
     public static final class Request {
         public final String productQuery;
-        public final double quantity;
+        public final BigDecimal quantity;
         public final String requestedUnit;
         public final boolean hasExplicitQuantity;
 
-        Request(String productQuery, double quantity, String requestedUnit, boolean hasExplicitQuantity) {
+        Request(String productQuery, BigDecimal quantity, String requestedUnit, boolean hasExplicitQuantity) {
             this.productQuery = productQuery;
             this.quantity = quantity;
             this.requestedUnit = requestedUnit;
             this.hasExplicitQuantity = hasExplicitQuantity;
         }
 
-        public boolean isValid() { return productQuery != null && productQuery.trim().length() >= 2 && quantity > 0 && quantity <= 10000; }
+        public boolean isValid() {
+            return productQuery != null && productQuery.trim().length() >= 2
+                    && quantity != null && quantity.signum() > 0
+                    && quantity.compareTo(new BigDecimal("10000")) <= 0
+                    && Math.max(0, quantity.stripTrailingZeros().scale()) <= 4;
+        }
     }
 
     public static Request parse(String raw) {
         String text = normalize(raw);
-        if (text.isEmpty()) return new Request("", 1, "", false);
+        if (text.isEmpty()) return new Request("", BigDecimal.ONE, "", false);
         text = stripLeadingPhrases(text, PREFIXES);
-        double quantity = 1d;
+        BigDecimal quantity = BigDecimal.ONE;
         boolean explicit = false;
         String unit = "";
 
         Matcher numeric = LEADING_NUMBER.matcher(text);
         if (numeric.matches()) {
             try {
-                quantity = Double.parseDouble(numeric.group(1).replace(',', '.'));
+                quantity = new BigDecimal(numeric.group(1).replace(',', '.'));
                 explicit = true;
                 text = numeric.group(2).trim();
             } catch (NumberFormatException ignored) { }
         } else {
             String[] words = text.split("\\s+", 3);
             if (words.length >= 2) {
-                double spoken = spokenNumber(words[0]);
-                if (spoken > 0) {
+                BigDecimal spoken = spokenNumber(words[0]);
+                if (spoken.signum() > 0) {
                     quantity = spoken;
                     explicit = true;
                     text = text.substring(words[0].length()).trim();
@@ -64,7 +70,9 @@ public final class VisitorVoiceOrderParser {
         if (unitSplit != null) { unit = unitSplit[0]; text = unitSplit[1]; }
         text = stripTrailingPhrases(text, SUFFIXES);
         text = text.replaceAll("^[،,؛;\\-\\s]+|[،,؛;\\-\\s]+$", "").replaceAll("\\s+", " ").trim();
-        if (!Double.isFinite(quantity) || quantity <= 0 || quantity > 10000) return new Request(text, 0, unit, true);
+        if (quantity.signum() <= 0 || quantity.compareTo(new BigDecimal("10000")) > 0
+                || Math.max(0, quantity.stripTrailingZeros().scale()) > 4)
+            return new Request(text, BigDecimal.ZERO, unit, true);
         return new Request(text, quantity, unit, explicit);
     }
 
@@ -79,6 +87,7 @@ public final class VisitorVoiceOrderParser {
             char c = value.charAt(i);
             if (c >= '۰' && c <= '۹') out.append((char) ('0' + c - '۰'));
             else if (c >= '٠' && c <= '٩') out.append((char) ('0' + c - '٠'));
+            else if (c == '٫') out.append('.');
             else out.append(c);
         }
         return out.toString().replaceAll("[\\p{M}]", "").trim();
@@ -123,19 +132,19 @@ public final class VisitorVoiceOrderParser {
         return null;
     }
 
-    private static double spokenNumber(String token) {
+    private static BigDecimal spokenNumber(String token) {
         String t = normalize(token);
-        if ("یک".equals(t) || "یکی".equals(t) || "یه".equals(t)) return 1;
-        if ("دو".equals(t) || "دوتا".equals(t)) return 2;
-        if ("سه".equals(t) || "سهتا".equals(t)) return 3;
-        if ("چهار".equals(t)) return 4;
-        if ("پنج".equals(t)) return 5;
-        if ("شش".equals(t)) return 6;
-        if ("هفت".equals(t)) return 7;
-        if ("هشت".equals(t)) return 8;
-        if ("نه".equals(t)) return 9;
-        if ("ده".equals(t)) return 10;
-        if ("نیم".equals(t) || "نصف".equals(t)) return .5d;
-        return 0;
+        if ("یک".equals(t) || "یکی".equals(t) || "یه".equals(t)) return BigDecimal.ONE;
+        if ("دو".equals(t) || "دوتا".equals(t)) return BigDecimal.valueOf(2);
+        if ("سه".equals(t) || "سهتا".equals(t)) return BigDecimal.valueOf(3);
+        if ("چهار".equals(t)) return BigDecimal.valueOf(4);
+        if ("پنج".equals(t)) return BigDecimal.valueOf(5);
+        if ("شش".equals(t)) return BigDecimal.valueOf(6);
+        if ("هفت".equals(t)) return BigDecimal.valueOf(7);
+        if ("هشت".equals(t)) return BigDecimal.valueOf(8);
+        if ("نه".equals(t)) return BigDecimal.valueOf(9);
+        if ("ده".equals(t)) return BigDecimal.TEN;
+        if ("نیم".equals(t) || "نصف".equals(t)) return new BigDecimal("0.5");
+        return BigDecimal.ZERO;
     }
 }

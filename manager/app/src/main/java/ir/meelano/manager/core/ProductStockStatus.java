@@ -1,5 +1,7 @@
 package ir.meelano.manager.core;
 
+import java.math.BigDecimal;
+
 /** Pure stock-band classification used by the product list and covered by unit tests. */
 public final class ProductStockStatus {
     private static final double EPSILON = 0.000001d;
@@ -23,11 +25,22 @@ public final class ProductStockStatus {
     public static Band classify(boolean known, double majorUnits, double pieces,
                                 double reorderPointPieces, double lowThresholdMajorUnits) {
         if (!known || !finite(majorUnits) || !finite(pieces)) return Band.UNKNOWN;
-        if (pieces < -EPSILON) return Band.NEGATIVE;
-        if (pieces <= EPSILON) return Band.OUT;
-        if (finite(reorderPointPieces) && reorderPointPieces > EPSILON
-                && pieces <= reorderPointPieces + EPSILON) return Band.REORDER;
-        if (majorUnits <= lowThresholdMajorUnits + EPSILON) return Band.LOW;
+        return classify(known, BigDecimal.valueOf(majorUnits), BigDecimal.valueOf(pieces),
+                finite(reorderPointPieces) ? BigDecimal.valueOf(reorderPointPieces) : null,
+                BigDecimal.valueOf(lowThresholdMajorUnits));
+    }
+
+    /** Exact decimal classification for SQL DECIMAL-backed stock values. */
+    public static Band classify(boolean known, BigDecimal majorUnits, BigDecimal pieces,
+                                BigDecimal reorderPointPieces, BigDecimal lowThresholdMajorUnits) {
+        if (!known || majorUnits == null || pieces == null || lowThresholdMajorUnits == null)
+            return Band.UNKNOWN;
+        BigDecimal epsilon = BigDecimal.valueOf(EPSILON);
+        if (pieces.compareTo(epsilon.negate()) < 0) return Band.NEGATIVE;
+        if (pieces.compareTo(epsilon) <= 0) return Band.OUT;
+        if (reorderPointPieces != null && reorderPointPieces.compareTo(epsilon) > 0
+                && pieces.compareTo(reorderPointPieces.add(epsilon)) <= 0) return Band.REORDER;
+        if (majorUnits.compareTo(lowThresholdMajorUnits.add(epsilon)) <= 0) return Band.LOW;
         return Band.NORMAL;
     }
 

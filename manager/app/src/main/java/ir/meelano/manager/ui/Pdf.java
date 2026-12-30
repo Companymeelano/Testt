@@ -168,11 +168,7 @@ public final class Pdf {
 
     private static String fmt(ReportCatalog.Col col, Row r) {
         if (col.type == ReportCatalog.T_MONEY) return Money.rialExact(r.bd(col.key));
-        if (col.type == ReportCatalog.T_NUM) {
-            double v = r.d(col.key);
-            if (Math.abs(v - Math.round(v)) < 0.001) return Money.num(Math.round(v));
-            return Money.fa(String.format(java.util.Locale.US, "%.1f", v).replace('.', '٫').replace('-', '−'));
-        }
+        if (col.type == ReportCatalog.T_NUM) return Money.number(r.bd(col.key));
         if (col.type == ReportCatalog.T_DATE) {
             return Jalali.dispFa(r.s(col.key));
         }

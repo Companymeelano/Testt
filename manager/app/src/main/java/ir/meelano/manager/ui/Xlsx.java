@@ -15,7 +15,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -80,7 +79,7 @@ public final class Xlsx {
             Row row = rows.get(i);
             boolean zebra = (i % 2 == 1);
             rowOpen(sheet, r, 18);
-            sheet.append(cellNum(colName(1) + r, i + 1, zebra ? 6 : 4));
+            sheet.append(cellNum(colName(1) + r, BigDecimal.valueOf(i + 1L), zebra ? 6 : 4, sh));
             for (int j = 0; j < cols.length; j++) {
                 String ref = colName(j + 2) + r;
                 if (cols[j].type == ReportCatalog.T_MONEY) {
@@ -93,7 +92,7 @@ public final class Xlsx {
                         sheet.append(cellStr(ref, sh.add(Money.rialExact(amount)), zebra ? 6 : 4));
                     }
                 } else if (cols[j].type == ReportCatalog.T_NUM) {
-                    sheet.append(cellNum(ref, row.d(cols[j].key), zebra ? 6 : 4));
+                    sheet.append(cellNum(ref, row.bd(cols[j].key), zebra ? 6 : 4, sh));
                 } else if (cols[j].type == ReportCatalog.T_DATE) {
                     sheet.append(cellStr(ref, sh.add(Jalali.disp(row.s(cols[j].key))), zebra ? 6 : 4));
                 } else {
@@ -171,12 +170,15 @@ public final class Xlsx {
         return "<c r=\"" + ref + "\" s=\"" + style + "\" t=\"s\"><v>" + si + "</v></c>";
     }
 
-    private static String cellNum(String ref, double v, int style) {
-        String t;
-        if (Double.isNaN(v) || Double.isInfinite(v)) t = "0";
-        else if (Math.abs(v - Math.round(v)) < 0.0001) t = String.valueOf(Math.round(v));
-        else t = String.format(Locale.US, "%.2f", v);
-        return "<c r=\"" + ref + "\" s=\"" + style + "\"><v>" + t + "</v></c>";
+    private static String cellNum(String ref, BigDecimal value, int style, Shared shared) {
+        if (value == null) return cellStr(ref, shared.add("—"), style);
+        BigDecimal exact = value.stripTrailingZeros();
+        if (exact.scale() < 0) exact = exact.setScale(0);
+        String raw = exact.toPlainString();
+        // Excel numeric cells retain only about 15 significant digits. Keep larger values
+        // as exact text rather than silently changing the source in the exported workbook.
+        if (exact.precision() > 15) return cellStr(ref, shared.add(raw), style);
+        return "<c r=\"" + ref + "\" s=\"" + style + "\"><v>" + raw + "</v></c>";
     }
 
     private static String safe(String s) {

@@ -8,6 +8,7 @@ import ir.meelano.manager.data.Row;
 import org.junit.After;
 import org.junit.Test;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,6 +31,20 @@ public class SalesSnapshotTest {
         assertEquals(4, snapshot.documentsOn("1405/07/02"));
         assertEquals(4_250_000_000d, snapshot.salesRialsBetween("1405/07/01", "1405/07/02"), 0.001);
         assertEquals(6, snapshot.documentsBetween("1405/07/01", "1405/07/02"));
+    }
+
+    @Test public void exactRialAggregatesKeepFractionalDigitsAcrossDuplicateDays() {
+        List<Row> rows = new ArrayList<>();
+        rows.add(row("1405/07/01", "9007199254740993.10", 1));
+        rows.add(row("1405/07/01", "0.20", 1));
+
+        SalesSnapshot snapshot = SalesSnapshot.fromRows(rows, "1405/07/01");
+        BigDecimal expected = new BigDecimal("9007199254740993.30");
+
+        assertEquals(expected, snapshot.salesRialsOnExact("1405/07/01"));
+        assertEquals(expected, snapshot.salesRialsBetweenExact("1405/07/01", "1405/07/01"));
+        assertEquals(expected, snapshot.row("1405/07/01").bd("total"));
+        assertEquals(2, snapshot.documentsBetween("1405/07/01", "1405/07/01"));
     }
 
     @Test public void tomanConversionHappensOnlyAtDisplayBoundary() {
@@ -85,6 +100,14 @@ public class SalesSnapshotTest {
     }
 
     private static Row row(String date, double total, long docs) {
+        return row(date, BigDecimal.valueOf(total), docs);
+    }
+
+    private static Row row(String date, String total, long docs) {
+        return row(date, new BigDecimal(total), docs);
+    }
+
+    private static Row row(String date, BigDecimal total, long docs) {
         Row row = new Row();
         row.put("day", date);
         row.put("total", total);

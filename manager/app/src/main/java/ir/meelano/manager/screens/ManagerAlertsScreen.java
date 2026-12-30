@@ -205,7 +205,7 @@ public class ManagerAlertsScreen extends Screen {
                 if (pct < marginThreshold) {
                     alerts.add(new AlertItem("حاشیه سود پایین: " + r.s("label"),
                             "حاشیه " + Money.pct(pct) + " • فروش " + Money.compactRial(sales)
-                                    + " • سود " + Money.compactRial(r.d("profit")), "products", Theme.WARNING));
+                                    + " • سود " + Money.compactRial(r.bd("profit")), "products", Theme.WARNING));
                     shown++;
                     if (shown >= 5) break;
                 }
@@ -218,9 +218,9 @@ public class ManagerAlertsScreen extends Screen {
                 double days = r.d("daysLeft");
                 if (days <= coverThreshold) {
                     alerts.add(new AlertItem("پوشش موجودی کم: " + r.s("label"),
-                            "حدود " + Money.fa(String.format(java.util.Locale.US, "%.1f", days))
-                                    + " روز باقی‌مانده • موجودی " + Money.fa(String.format(
-                                    java.util.Locale.US, "%.2f", r.d("vah"))), "products", Theme.WARNING));
+                            "حدود " + Money.number(r.bd("daysLeft"))
+                                    + " روز باقی‌مانده • موجودی " + Money.number(r.bd("vah")),
+                            "products", Theme.WARNING));
                     shown++;
                     if (shown >= 8) break;
                 }

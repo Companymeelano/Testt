@@ -329,8 +329,8 @@ public final class Queries {
         String name = m.col("CUSTOMERS", "MONAME", "Name", "CusName");
         String label = name == null ? Sql.txt("c", shmo, 120) : "COALESCE(" + Sql.txt("c", name, 250) + "," + Sql.txt("c", shmo, 120) + ")";
         return new Q("SELECT TOP (" + clampTop(top) + ") " + Sql.txt("c", shmo, 100) + " AS code, "
-                + label + " AS party, TRY_CONVERT(decimal(19,2),c.[" + bal + "]) AS amount"
-                + " FROM dbo.CUSTOMERS c WHERE TRY_CONVERT(decimal(19,2),c.[" + bal + "])>0 ORDER BY 3 DESC");
+                + label + " AS party, TRY_CONVERT(decimal(38,12),c.[" + bal + "]) AS amount"
+                + " FROM dbo.CUSTOMERS c WHERE TRY_CONVERT(decimal(38,12),c.[" + bal + "])>0 ORDER BY 3 DESC");
     }
 
     /**
@@ -364,7 +364,7 @@ public final class Queries {
             daysExpr = "CAST(-1 AS bigint)";
         }
         String sql = "SELECT TOP (" + clampTop(top) + ") " + codeExpr + " AS code, " + nameExpr + " AS party"
-                + ", COALESCE(TRY_CONVERT(decimal(19,2),s.[all_fel]),TRY_CONVERT(decimal(19,2),s.[all])) AS amount"
+                + ", COALESCE(TRY_CONVERT(decimal(38,12),s.[all_fel]),TRY_CONVERT(decimal(38,12),s.[all])) AS amount"
                 + ", LEFT(TRY_CONVERT(nvarchar(30),s.[t_date]),10) AS dueDate, " + daysExpr + " AS days"
                 + ", " + visitorExpr + " AS visitor, " + numExpr + " AS invoice"
                 + " FROM dbo.sailfact s" + joinSql + " WHERE " + Sql.join(where, " AND ")
@@ -617,9 +617,9 @@ public final class Queries {
             binds.add(no);
             return new Q("SELECT TOP (1) CAST(NULL AS nvarchar(60)) AS shka, N'اقلام تفکیک‌نشده' AS naka"
                     + ", CAST(NULL AS decimal(19,3)) AS qtyVah, CAST(NULL AS decimal(19,3)) AS qtyJoz"
-                    + ", CAST(NULL AS decimal(19,2)) AS vahPrice, CAST(NULL AS decimal(19,2)) AS jozPrice"
-                    + ", " + Sql.num("h", amountCol) + " AS lineSum, CAST(0 AS decimal(19,2)) AS discount"
-                    + ", CAST(0 AS decimal(19,2)) AS tax FROM dbo.[" + head + "] h"
+                    + ", CAST(NULL AS decimal(38,12)) AS vahPrice, CAST(NULL AS decimal(38,12)) AS jozPrice"
+                    + ", " + Sql.num("h", amountCol) + " AS lineSum, CAST(0 AS decimal(38,12)) AS discount"
+                    + ", CAST(0 AS decimal(38,12)) AS tax FROM dbo.[" + head + "] h"
                     + " WHERE TRY_CONVERT(nvarchar(80),h.[" + numberCol + "])=?", binds);
         }
         Set<String> cols = m.columns(line);
@@ -647,8 +647,8 @@ public final class Queries {
                 + ", " + nameExpr + " AS naka"
                 + ", " + numNull("d", qtyV, "decimal(19,3)") + " AS qtyVah"
                 + ", " + numNull("d", qtyJ, "decimal(19,3)") + " AS qtyJoz"
-                + ", " + numNull("d", vp, "decimal(19,2)") + " AS vahPrice"
-                + ", " + numNull("d", jp, "decimal(19,2)") + " AS jozPrice"
+                + ", " + numNull("d", vp, "decimal(38,12)") + " AS vahPrice"
+                + ", " + numNull("d", jp, "decimal(38,12)") + " AS jozPrice"
                 + ", " + Sql.num("d", sum) + " AS lineSum"
                 + ", " + Sql.num("d", disc) + " AS discount"
                 + ", " + Sql.num("d", tax) + " AS tax"
@@ -884,7 +884,7 @@ public final class Queries {
                 + ", MAX(CASE WHEN r1.rn=1 THEN r1.unit END) AS lastUnit"
                 + ", MAX(CASE WHEN r1.rn=2 THEN r1.unit END) AS prevUnit"
                 + ", CAST(100.0 * (MAX(CASE WHEN r1.rn=1 THEN r1.unit END) - MAX(CASE WHEN r1.rn=2 THEN r1.unit END))"
-                + " / NULLIF(MAX(CASE WHEN r1.rn=2 THEN r1.unit END),0) AS decimal(19,2)) AS change"
+                + " / NULLIF(MAX(CASE WHEN r1.rn=2 THEN r1.unit END),0) AS decimal(38,12)) AS change"
                 + ", MAX(r1.n) AS docs"
                 + " FROM r r1 WHERE r1.n >= 2 GROUP BY r1.k"
                 + " HAVING MAX(CASE WHEN r1.rn=2 THEN r1.unit END) > 0"

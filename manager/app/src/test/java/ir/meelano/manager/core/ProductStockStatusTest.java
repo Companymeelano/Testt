@@ -18,6 +18,17 @@ public class ProductStockStatusTest {
                 ProductStockStatus.classify(true, 6, 20, 5, 5));
     }
 
+    @Test public void exactDecimalClassificationRetainsFractionalStockBoundaries() {
+        assertEquals(ProductStockStatus.Band.NEGATIVE,
+                ProductStockStatus.classify(true, new java.math.BigDecimal("1.0000"),
+                        new java.math.BigDecimal("-0.000002"), java.math.BigDecimal.ZERO,
+                        new java.math.BigDecimal("5")));
+        assertEquals(ProductStockStatus.Band.REORDER,
+                ProductStockStatus.classify(true, new java.math.BigDecimal("1.2345"),
+                        new java.math.BigDecimal("4.9999995"), new java.math.BigDecimal("5"),
+                        new java.math.BigDecimal("5")));
+    }
+
     @Test public void missingDataDoesNotPretendStockIsZero() {
         assertEquals(ProductStockStatus.Band.UNKNOWN,
                 ProductStockStatus.classify(false, 0, 0, 0, 5));

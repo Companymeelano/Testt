@@ -26,6 +26,7 @@ import ir.meelano.manager.ui.Theme;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -179,7 +180,7 @@ public class ResidScreen extends Screen {
             String nm = ln.optBoolean(WarehouseWriter.L_NEW, false)
                     ? ln.optString(WarehouseWriter.L_NNAME, "")
                     : ln.optString(WarehouseWriter.L_NAKA, "");
-            String qty = Money.fa(ln.optString(WarehouseWriter.L_QTY, "0"));
+            String qty = displayQty(ln.optString(WarehouseWriter.L_QTY, "0"));
             String un = ln.optString(WarehouseWriter.L_UNIT, "");
             View v = a.kit.personRow(nm.isEmpty() ? "—" : nm,
                     (ln.optBoolean(WarehouseWriter.L_NEW, false) ? "کالای جدید • " : "")
@@ -259,6 +260,38 @@ public class ResidScreen extends Screen {
 
     // ================= document build / validate =================
 
+    private static BigDecimal checkedQty(BigDecimal value) {
+        if (value == null || value.signum() <= 0) throw new NumberFormatException("تعداد باید مثبت باشد");
+        BigDecimal normalized = value.stripTrailingZeros();
+        int integerDigits = Math.max(0, normalized.precision() - normalized.scale());
+        if (normalized.scale() > 3 || integerDigits > 15)
+            throw new NumberFormatException("تعداد باید در ظرفیت decimal(18,3) باشد");
+        return normalized;
+    }
+
+    private static BigDecimal parseQty(String raw) {
+        return checkedQty(parseDecimal(raw));
+    }
+
+    private static String qtyText(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
+    private static String displayQty(String raw) {
+        try {
+            return Money.qty(parseDecimal(raw));
+        } catch (Exception ignored) {
+            return Money.fa(raw);
+        }
+    }
+
+    private static BigDecimal parseDecimal(String raw) {
+        String normalized = Money.en(raw == null ? "" : raw)
+                .replace(",", "").replace("٬", "").replace("،", "")
+                .replace("٫", ".").trim();
+        return new BigDecimal(normalized);
+    }
+
     private String validate() {
         if (partyId.isEmpty() && partyNew == null) return partyLabel() + " انتخاب نشده است";
         if (anbarId.isEmpty()) return "انبار انتخاب نشده است";
@@ -266,11 +299,13 @@ public class ResidScreen extends Screen {
         for (int i = 0; i < lines.length(); i++) {
             JSONObject ln = lines.optJSONObject(i);
             if (ln == null) continue;
-            double q = 0;
             try {
-                q = Double.parseDouble(Money.en(ln.optString(WarehouseWriter.L_QTY, "0")).trim());
-            } catch (Exception ignored) { Diag.ignored("ResidScreen:271", ignored); }
-            if (q <= 0) return "تعداد قلم " + Money.fa(String.valueOf(i + 1)) + " معتبر نیست";
+                parseQty(ln.optString(WarehouseWriter.L_QTY, "0"));
+            } catch (Exception ignored) {
+                Diag.ignored("ResidScreen:271", ignored);
+                return "تعداد قلم " + Money.fa(String.valueOf(i + 1))
+                        + " معتبر نیست؛ حداکثر سه رقم اعشار مجاز است";
+            }
         }
         return null;
     }
@@ -442,7 +477,7 @@ public class ResidScreen extends Screen {
                     r.put("name", ln.optBoolean(WarehouseWriter.L_NEW, false)
                             ? ln.optString(WarehouseWriter.L_NNAME, "")
                             : ln.optString(WarehouseWriter.L_NAKA, ""));
-                    r.put("qty", ln.optString(WarehouseWriter.L_QTY, "0"));
+                    r.put("qty", displayQty(ln.optString(WarehouseWriter.L_QTY, "0")));
                     r.put("unit", ln.optString(WarehouseWriter.L_UNIT, ""));
                     rows.add(r);
                 }
@@ -483,7 +518,7 @@ public class ResidScreen extends Screen {
                         ? ln.optString(WarehouseWriter.L_NNAME, "")
                         : ln.optString(WarehouseWriter.L_NAKA, "");
                 body.addView(a.kit.kv(nm.isEmpty() ? "—" : nm,
-                        Money.fa(ln.optString(WarehouseWriter.L_QTY, "0")) + " "
+                        displayQty(ln.optString(WarehouseWriter.L_QTY, "0")) + " "
                                 + ln.optString(WarehouseWriter.L_UNIT, ""), Theme.TEXT),
                         a.kit.lp(-1, -2));
             }
@@ -588,21 +623,20 @@ public class ResidScreen extends Screen {
         if (ln == null) return;
         LinearLayout b = a.kit.v();
         b.setPadding(Theme.dp(16), Theme.dp(16), Theme.dp(16), Theme.dp(16));
-        final EditText e = a.kit.editNum("تعداد *", ln.optString(WarehouseWriter.L_QTY, ""));
+        final EditText e = a.kit.editDecimalNum("تعداد *", displayQty(ln.optString(WarehouseWriter.L_QTY, "")));
         b.addView(e, a.kit.lp(-1, -2));
         b.addView(a.kit.btnGhost("🎙 گفتن تعداد", Theme.VIOLET, v -> voiceQty(e)), a.kit.lp(-1, -2));
         final AlertDialog[] box = new AlertDialog[1];
         b.addView(a.kit.btn("ذخیره", v -> {
-            double q = 0;
+            BigDecimal q;
             try {
-                q = Double.parseDouble(Money.en(e.getText().toString()).trim());
-            } catch (Exception ignored) { Diag.ignored("ResidScreen:598", ignored); }
-            if (q <= 0) {
-                a.kit.toast("تعداد معتبر وارد کنید");
+                q = parseQty(e.getText().toString());
+            } catch (Exception invalid) {
+                a.kit.toast("تعداد معتبر وارد کنید؛ حداکثر سه رقم اعشار مجاز است");
                 return;
             }
             try {
-                lines.optJSONObject(idx).put(WarehouseWriter.L_QTY, String.valueOf(q));
+                lines.optJSONObject(idx).put(WarehouseWriter.L_QTY, qtyText(q));
                 try {
                     box[0].dismiss();
                 } catch (Exception ignored) { Diag.ignored("ResidScreen:607", ignored); }
@@ -618,15 +652,18 @@ public class ResidScreen extends Screen {
     private void voiceQty(final EditText e) {
         try {
             a.startVoiceSearch(text -> {
-                Double v = FaNum.parse(text);
-                if (v == null) {
+                BigDecimal value = FaNum.parseExact(text);
+                if (value == null) {
                     a.kit.toast("عدد فهمیده نشد: " + text);
                     return;
                 }
-                String out = (Math.abs(v - Math.round(v)) < 0.001)
-                        ? String.valueOf(Math.round(v)) : String.valueOf(v);
-                e.setText(out);
-                a.kit.toast("شنیده شد: " + Money.fa(out));
+                try {
+                    String out = qtyText(checkedQty(value));
+                    e.setText(out);
+                    a.kit.toast("شنیده شد: " + Money.fa(out));
+                } catch (NumberFormatException invalid) {
+                    a.kit.toast("تعداد باید مثبت و حداکثر با سه رقم اعشار باشد");
+                }
             });
         } catch (Exception ex) {
             a.kit.toast("ورودی صوتی ممکن نشد");
@@ -938,24 +975,23 @@ public class ResidScreen extends Screen {
         b.setPadding(Theme.dp(16), Theme.dp(16), Theme.dp(16), Theme.dp(16));
         b.addView(a.kit.kv("کالا", name.isEmpty() ? "—" : name, Theme.TEXT), a.kit.lp(-1, -2));
         if (!unit.isEmpty()) b.addView(a.kit.kv("واحد", unit, Theme.TEXT), a.kit.lp(-1, -2));
-        final EditText e = a.kit.editNum("تعداد *", "");
+        final EditText e = a.kit.editDecimalNum("تعداد *", "");
         b.addView(e, a.kit.lp(-1, -2));
         b.addView(a.kit.btnGhost("🎙 گفتن تعداد", Theme.VIOLET, v -> voiceQty(e)), a.kit.lp(-1, -2));
         final AlertDialog[] box = new AlertDialog[1];
         b.addView(a.kit.btn("افزودن به سند", v -> {
-            double q = 0;
+            BigDecimal q;
             try {
-                q = Double.parseDouble(Money.en(e.getText().toString()).trim());
-            } catch (Exception ignored) { Diag.ignored("ResidScreen:948", ignored); }
-            if (q <= 0) {
-                a.kit.toast("تعداد معتبر وارد کنید");
+                q = parseQty(e.getText().toString());
+            } catch (Exception invalid) {
+                a.kit.toast("تعداد معتبر وارد کنید؛ حداکثر سه رقم اعشار مجاز است");
                 return;
             }
             try {
                 JSONObject ln = new JSONObject();
                 ln.put(WarehouseWriter.L_SHKA, code);
                 ln.put(WarehouseWriter.L_NAKA, name);
-                ln.put(WarehouseWriter.L_QTY, String.valueOf(q));
+                ln.put(WarehouseWriter.L_QTY, qtyText(q));
                 ln.put(WarehouseWriter.L_UNIT, unit == null ? "" : unit);
                 lines.put(ln);
                 try {
@@ -986,7 +1022,7 @@ public class ResidScreen extends Screen {
                 groupName, () -> bGroup[0].setText("گروه: " + groupName[0])));
         b.addView(bUnit[0], a.kit.lp(-1, -2));
         b.addView(bGroup[0], a.kit.lp(-1, -2));
-        final EditText eQty = a.kit.editNum("تعداد در این سند *", "");
+        final EditText eQty = a.kit.editDecimalNum("تعداد در این سند *", "");
         b.addView(eQty, a.kit.lp(-1, -2));
         b.addView(a.kit.hint("کد کالا به‌صورت خودکار گرفته می‌شود؛ قیمت‌ها صفر می‌مانند تا دفتر تکمیل کند"),
                 a.kit.lp(-1, -2));
@@ -1001,12 +1037,11 @@ public class ResidScreen extends Screen {
                 a.kit.toast("واحد و گروه را انتخاب کنید");
                 return;
             }
-            double q = 0;
+            BigDecimal q;
             try {
-                q = Double.parseDouble(Money.en(eQty.getText().toString()).trim());
-            } catch (Exception ignored) { Diag.ignored("ResidScreen:1006", ignored); }
-            if (q <= 0) {
-                a.kit.toast("تعداد معتبر وارد کنید");
+                q = parseQty(eQty.getText().toString());
+            } catch (Exception invalid) {
+                a.kit.toast("تعداد معتبر وارد کنید؛ حداکثر سه رقم اعشار مجاز است");
                 return;
             }
             try {
@@ -1018,7 +1053,7 @@ public class ResidScreen extends Screen {
                 ln.put(WarehouseWriter.L_NGROUPNAME, groupName[0]);
                 ln.put(WarehouseWriter.L_SHKA, "");
                 ln.put(WarehouseWriter.L_NAKA, nm);
-                ln.put(WarehouseWriter.L_QTY, String.valueOf(q));
+                ln.put(WarehouseWriter.L_QTY, qtyText(q));
                 ln.put(WarehouseWriter.L_UNIT, unit[0]);
                 lines.put(ln);
                 try {

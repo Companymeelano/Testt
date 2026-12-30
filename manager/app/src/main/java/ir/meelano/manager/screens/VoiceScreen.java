@@ -15,6 +15,7 @@ import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 
@@ -91,12 +92,12 @@ public class VoiceScreen extends Screen {
             @Override
             public void ok(Row r) {
                 String day = dayFa(r == null ? "" : r.s("d"));
-                String amt = Money.words(r == null ? 0 : r.d("total"));
+                String amt = Money.words(r == null ? BigDecimal.ZERO : r.bd("total"));
                 long n = r == null ? 0 : (kind < 2 ? r.l("docs") : r.l("count"));
                 String what = kind == 0 ? "فروش" : kind == 1 ? "خرید"
                         : kind == 2 ? "دریافت" : "پرداخت";
                 String unit = kind < 2 ? "فاکتور" : "قبض";
-                lastA = what + " " + day + " " + amt + " ریال"
+                lastA = what + " " + day + " " + amt
                         + (n > 0 ? " در " + Money.fa(String.valueOf(n)) + " " + unit : "") + " است.";
                 speak(lastA);
                 render(content);
@@ -122,7 +123,7 @@ public class VoiceScreen extends Screen {
                 } else {
                     Row r = rows.get(0);
                     lastA = "بزرگ‌ترین بدهکار «" + r.s("party") + "» با مانده "
-                            + Money.words(r.d("amount")) + " است."
+                            + Money.words(r.bd("amount")) + " است."
                             + (rows.size() > 1 ? " " + Money.fa(String.valueOf(rows.size())) + " بدهکار اولویت‌دار در فهرست است." : "");
                 }
                 speak(lastA);

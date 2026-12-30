@@ -1,7 +1,7 @@
 package ir.meelano.manager.core;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.math.BigInteger;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
@@ -35,32 +35,247 @@ public final class Money {
         return unit == UNIT_TOMAN ? rial.movePointLeft(1) : rial;
     }
 
-    /**
-     * Exact report money with visible unit and up to the source precision: four decimal places
-     * in Rials, or five in Tomans after the exact divide-by-ten conversion. A missing database
-     * value remains visibly missing; it is never formatted as a zero.
-     */
+    /** Exact report money with visible unit; preserves every fractional digit in the source. */
     public static String rialExact(BigDecimal rial) {
         if (rial == null) return "ثبت نشده";
-        int maxScale = unit == UNIT_TOMAN ? 5 : 4;
-        BigDecimal display = toUnitExact(rial).setScale(maxScale, RoundingMode.HALF_UP).stripTrailingZeros();
-        if (display.scale() < 0) display = display.setScale(0);
-        String raw = display.toPlainString();
-        boolean negative = raw.startsWith("-");
-        if (negative) raw = raw.substring(1);
+        return ltrIsolate(number(toUnitExact(rial))) + " " + unitName();
+    }
+
+    /** Persian grouped decimal with no rounding or fixed scale. */
+    public static String number(BigDecimal value) {
+        if (value == null) return "—";
+        BigDecimal exact = value.stripTrailingZeros();
+        if (exact.scale() < 0) exact = exact.setScale(0);
+        String raw = exact.toPlainString();
         int dot = raw.indexOf('.');
         String integer = dot < 0 ? raw : raw.substring(0, dot);
         String fraction = dot < 0 ? "" : raw.substring(dot + 1);
-        StringBuilder grouped = new StringBuilder(integer.length() + integer.length() / 3);
-        for (int i = 0; i < integer.length(); i++) {
-            if (i > 0 && (integer.length() - i) % 3 == 0) grouped.append('٬');
-            grouped.append(integer.charAt(i));
-        }
-        String number = (negative ? "−" : "") + grouped
-                + (fraction.isEmpty() ? "" : "٫" + fraction);
-        return ltrIsolate(fa(number)) + " " + unitName();
+        return fa(groupStr(integer) + (fraction.isEmpty() ? "" : "٫" + fraction));
     }
 
+    /** Decimal number from a binary-double boundary, without integer/fixed-place rounding. */
+    public static String number(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) return "—";
+        return number(BigDecimal.valueOf(value));
+    }
+
+    /** Full selected-unit Rial amount, retaining the original decimal fraction. */
+    public static String rial(BigDecimal rial) {
+        if (rial == null) return "ثبت نشده " + unitName();
+        return number(toUnitExact(rial)) + " " + unitName();
+    }
+
+    public static String rial(double rial) {
+        if (Double.isNaN(rial) || Double.isInfinite(rial)) return "— " + unitName();
+        return rial(BigDecimal.valueOf(rial));
+    }
+
+    /** TextView-safe money format: exact signed number stays LTR-isolated inside an RTL label. */
+    public static String rialText(double rial) {
+        if (Double.isNaN(rial) || Double.isInfinite(rial)) return ltrIsolate("—") + " " + unitName();
+        return rialText(BigDecimal.valueOf(rial));
+    }
+
+    public static String rialText(BigDecimal rial) {
+        if (rial == null) return "ثبت نشده";
+        return ltrIsolate(number(toUnitExact(rial))) + " " + unitName();
+    }
+
+    /** Isolate a numeric run for correct bidi ordering in RTL controls. */
+    public static String ltrIsolate(String value) {
+        return "\u2066" + (value == null ? "" : value) + "\u2069";
+    }
+
+    /** TextView-safe quantity, including a visible zero and a stable negative sign. */
+    public static String qtyText(double value) {
+        return ltrIsolate(qty(value));
+    }
+
+    /** Exact quantity display for SQL DECIMAL and BigDecimal-backed calculations. */
+    public static String qtyText(BigDecimal value) {
+        return value == null ? ltrIsolate("—") : ltrIsolate(qty(value));
+    }
+
+    /** Compact amount WITH the current unit for tiles/cards, without losing fractional digits. */
+    public static String compactMoney(double rial) {
+        if (Double.isNaN(rial) || Double.isInfinite(rial)) return "— " + unitName();
+        return compactMoney(BigDecimal.valueOf(rial));
+    }
+
+    public static String compactMoney(BigDecimal rial) {
+        if (rial == null) return "ثبت نشده " + unitName();
+        return compact(toUnitExact(rial)) + " " + unitName();
+    }
+
+    /** «۱۲٬۴۵۰٬۰۰۰» or its exact decimal equivalent. */
+    public static String num(double v) {
+        return number(v);
+    }
+
+    public static String num(BigDecimal v) {
+        return number(v);
+    }
+
+    public static String num(long v) {
+        DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
+        return fa(f.format(v).replace(',', '٬').replace('-', '−'));
+    }
+
+    /**
+     * Quantity with an explicit sign inside one LTR isolate, so the sign always hugs
+     * the digits («−۹٫۸») instead of drifting to the far side of an RTL line.
+     */
+    public static String signedQty(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return ltrIsolate("—");
+        return ltrIsolate((v < 0 ? "−" : "+") + qty(Math.abs(v)));
+    }
+
+    public static String signedQty(BigDecimal value) {
+        if (value == null) return ltrIsolate("—");
+        return ltrIsolate((value.signum() < 0 ? "−" : "+") + qty(value.abs()));
+    }
+
+    /** Quantity with all available decimal digits, trimmed and grouped. */
+    public static String qty(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) return "—";
+        return qty(BigDecimal.valueOf(value));
+    }
+
+    /** Exact decimal quantity, without a fixed-scale cutoff or binary floating conversion. */
+    public static String qty(BigDecimal value) {
+        return number(value);
+    }
+
+    private static String groupStr(String ip) {
+        boolean neg = ip.startsWith("-");
+        if (neg) ip = ip.substring(1);
+        StringBuilder b = new StringBuilder();
+        int n = ip.length();
+        for (int i = 0; i < n; i++) {
+            if (i > 0 && (n - i) % 3 == 0) b.append('٬');
+            b.append(ip.charAt(i));
+        }
+        return neg ? "−" + b : b.toString();
+    }
+
+    private static String group(long value) {
+        DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
+        return format.format(value).replace(',', '٬').replace('-', '−');
+    }
+
+    /** Compact display-unit amount, using exact powers-of-ten shifts (never a rounded approximation). */
+    public static String compact(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) return "—";
+        return compact(BigDecimal.valueOf(value));
+    }
+
+    public static String compact(BigDecimal value) {
+        if (value == null) return "—";
+        BigDecimal absolute = value.abs();
+        int shift = 0;
+        String suffix = "";
+        if (absolute.compareTo(new BigDecimal("1000000000000")) >= 0) {
+            shift = 12;
+            suffix = " هزار میلیارد";
+        } else if (absolute.compareTo(new BigDecimal("1000000000")) >= 0) {
+            shift = 9;
+            suffix = " میلیارد";
+        } else if (absolute.compareTo(new BigDecimal("1000000")) >= 0) {
+            shift = 6;
+            suffix = " میلیون";
+        } else if (absolute.compareTo(new BigDecimal("1000")) >= 0) {
+            shift = 3;
+            suffix = " هزار";
+        }
+        BigDecimal scaled = shift == 0 ? value : value.movePointLeft(shift);
+        return number(scaled) + suffix;
+    }
+
+    /** Compact amount WITH the current unit for tiles/cards: «۱۲٫۴ میلیون تومان». */
+    public static String compactRial(double rial) {
+        return compactMoney(rial);
+    }
+
+    public static String compactRial(BigDecimal rial) {
+        return compactMoney(rial);
+    }
+
+    /** Percent with the full available fractional precision. */
+    public static String pct(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) return "٪—";
+        return "٪" + number(value);
+    }
+
+    public static String pct(BigDecimal value) {
+        return value == null ? "٪—" : "٪" + number(value);
+    }
+
+    // ---------------- amount in words ----------------
+    private static final String[] W_ONES = {"", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده",
+            "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده"};
+    private static final String[] W_TENS = {"", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود"};
+    private static final String[] W_HUNDREDS = {"", "صد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد"};
+    private static final String[] W_SCALE = {"", " هزار", " میلیون", " میلیارد", " هزار میلیارد"};
+    private static final String[] W_FRACTION_SCALE = {"", "دهم", "صدم", "هزارم", "ده‌هزارم", "صدهزارم",
+            "میلیونیم", "ده‌میلیونیم", "صدمیلیونیم", "میلیاردم", "ده‌میلیاردم", "صدمیلیاردم", "تریلیونیم"};
+
+    private static String words999(int n) {
+        StringBuilder b = new StringBuilder();
+        if (n >= 100) { b.append(W_HUNDREDS[n / 100]); n %= 100; }
+        if (n >= 20) { if (b.length() > 0) b.append(" و "); b.append(W_TENS[n / 10]); n %= 10; }
+        if (n > 0) { if (b.length() > 0) b.append(" و "); b.append(W_ONES[n]); }
+        return b.toString();
+    }
+
+    private static String integerWords(long value) {
+        if (value == 0) return "صفر";
+        if (value >= 1_000_000_000_000_000L) return null;
+        List<String> parts = new ArrayList<>();
+        int scale = 0;
+        while (value > 0) {
+            int chunk = (int) (value % 1000);
+            if (chunk > 0) {
+                if (scale >= W_SCALE.length) return null;
+                parts.add(0, words999(chunk) + W_SCALE[scale]);
+            }
+            value /= 1000;
+            scale++;
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) { if (i > 0) b.append(" و "); b.append(parts.get(i)); }
+        return b.toString();
+    }
+
+    /** Amount in words follows the selected unit and retains a decimal fraction. */
+    public static String words(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) return "ثبت نشده " + unitName();
+        return words(BigDecimal.valueOf(value));
+    }
+
+    public static String words(BigDecimal rial) {
+        if (rial == null) return "ثبت نشده " + unitName();
+        BigDecimal selected = toUnitExact(rial);
+        boolean negative = selected.signum() < 0;
+        BigDecimal absolute = selected.abs();
+        BigInteger whole = absolute.toBigInteger();
+        if (whole.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) return rialExact(rial);
+        String wholeText = integerWords(whole.longValue());
+        if (wholeText == null) return rialExact(rial);
+        StringBuilder result = new StringBuilder(negative ? "منفی " : "").append(wholeText);
+        BigDecimal fractional = absolute.subtract(new BigDecimal(whole)).stripTrailingZeros();
+        if (fractional.signum() != 0) {
+            int scale = Math.max(0, fractional.scale());
+            BigInteger numerator = fractional.movePointRight(scale).toBigInteger();
+            String numeratorWords = numerator.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) <= 0
+                    ? integerWords(numerator.longValue()) : null;
+            if (scale < W_FRACTION_SCALE.length && numeratorWords != null) {
+                result.append(" و ").append(numeratorWords).append(' ').append(W_FRACTION_SCALE[scale]);
+            } else {
+                result.append(" و ").append(number(fractional)).append(" کسری");
+            }
+        }
+        return result.append(' ').append(unitName()).toString();
+    }
     /** «تومان» or «ریال». */
     public static String unitName() { return unit == UNIT_TOMAN ? "تومان" : "ریال"; }
 
@@ -84,136 +299,4 @@ public final class Money {
         return b.toString();
     }
 
-    private static String group(long v) {
-        DecimalFormat f = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
-        return f.format(v).replace(',', '٬').replace('-', '−');
-    }
-
-    /** «۱۲٬۴۵۰٬۰۰۰ ریال» — or the Toman equivalent when Toman is selected. */
-    public static String rial(double v) {
-        return fa(group(Math.round(toUnit(v)))) + " " + unitName();
-    }
-
-    /** TextView-safe money format: the signed number stays LTR-isolated inside an RTL label. */
-    public static String rialText(double v) {
-        return ltrIsolate(fa(group(Math.round(toUnit(v))))) + " " + unitName();
-    }
-
-    /** Isolate a numeric run for correct bidi ordering in RTL controls. */
-    public static String ltrIsolate(String value) {
-        return "\u2066" + (value == null ? "" : value) + "\u2069";
-    }
-
-    /** TextView-safe quantity, including a visible zero and a stable negative sign. */
-    public static String qtyText(double value) {
-        return ltrIsolate(qty(value));
-    }
-
-    /** Compact amount WITH the current unit for tiles/cards: «۱۲٫۴ میلیون تومان». */
-    public static String compactMoney(double v) {
-        return compact(toUnit(v)) + " " + unitName();
-    }
-
-    /** «۱۲٬۴۵۰٬۰۰۰» */
-    public static String num(double v) {
-        return fa(group(Math.round(v)));
-    }
-
-    public static String num(long v) {
-        return fa(group(v));
-    }
-
-    /**
-     * Quantity with an explicit sign inside one LTR isolate, so the sign always hugs
-     * the digits («−۹٫۸») instead of drifting to the far side of an RTL line.
-     */
-    public static String signedQty(double v) {
-        return "\u2066" + (v < 0 ? "\u2212" : "+") + qty(Math.abs(v)) + "\u2069";
-    }
-
-    /** Quantity with up to 3 decimals, trimmed: «۱۲٫۵». */
-    public static String qty(double v) {
-        if (Math.abs(v - Math.round(v)) < 0.0005) return fa(group(Math.round(v)));
-        String s = String.format(java.util.Locale.US, "%.3f", v);
-        s = s.replaceAll("0+$", "").replaceAll("\\.$", "");
-        int dot = s.indexOf('.');
-        String ip = dot < 0 ? s : s.substring(0, dot);
-        String fp = dot < 0 ? "" : s.substring(dot);
-        return fa(groupStr(ip) + fp.replace('.', '٫'));
-    }
-
-    private static String groupStr(String ip) {
-        boolean neg = ip.startsWith("-");
-        if (neg) ip = ip.substring(1);
-        StringBuilder b = new StringBuilder();
-        int n = ip.length();
-        for (int i = 0; i < n; i++) {
-            if (i > 0 && (n - i) % 3 == 0) b.append('٬');
-            b.append(ip.charAt(i));
-        }
-        return neg ? "−" + b : b.toString();
-    }
-
-    /** Compact amount for chart axes: «۱۲٫۴ میلیون». */
-    public static String compact(double v) {
-        double a = Math.abs(v);
-        String s;
-        if (a >= 1e12) s = trim(v / 1e12) + " هزار میلیارد";
-        else if (a >= 1e9) s = trim(v / 1e9) + " میلیارد";
-        else if (a >= 1e6) s = trim(v / 1e6) + " میلیون";
-        else if (a >= 1e3) s = trim(v / 1e3) + " هزار";
-        else s = trim(v);
-        return fa(s);
-    }
-
-    /** Compact amount WITH the current unit for tiles/cards: «۱۲٫۴ میلیون تومان». */
-    public static String compactRial(double v) {
-        return compactMoney(v);
-    }
-
-    private static String trim(double v) {
-        String s = String.format(Locale.US, Math.abs(v) >= 100 ? "%.0f" : "%.1f", v);
-        if (s.endsWith(".0")) s = s.substring(0, s.length() - 2);
-        return s.replace('.', '٫').replace('-', '−');
-    }
-
-    /** «٪۱۲٫۵» */
-    public static String pct(double v) {
-        String s = String.format(Locale.US, "%.1f", v);
-        if (s.endsWith(".0")) s = s.substring(0, s.length() - 2);
-        return "٪" + fa(s.replace('.', '٫').replace('-', '−'));
-    }
-
-    // ---------------- amount in words ----------------
-    private static final String[] W_ONES = {"", "یک", "دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده",
-            "یازده", "دوازده", "سیزده", "چهارده", "پانزده", "شانزده", "هفده", "هجده", "نوزده"};
-    private static final String[] W_TENS = {"", "", "بیست", "سی", "چهل", "پنجاه", "شصت", "هفتاد", "هشتاد", "نود"};
-    private static final String[] W_HUNDREDS = {"", "صد", "دویست", "سیصد", "چهارصد", "پانصد", "ششصد", "هفتصد", "هشتصد", "نهصد"};
-    private static final String[] W_SCALE = {"", " هزار", " میلیون", " میلیارد", " هزار میلیارد"};
-
-    private static String words999(int n) {
-        StringBuilder b = new StringBuilder();
-        if (n >= 100) { b.append(W_HUNDREDS[n / 100]); n %= 100; }
-        if (n >= 20) { if (b.length() > 0) b.append(" و "); b.append(W_TENS[n / 10]); n %= 10; }
-        if (n > 0) { if (b.length() > 0) b.append(" و "); b.append(W_ONES[n]); }
-        return b.toString();
-    }
-
-    /** Amount in words follows the selected display unit (database values stay in Rials). */
-    public static String words(double value) {
-        double selected = toUnit(value);
-        long v = Math.abs(Math.round(selected));
-        if (v == 0) return "صفر " + unitName();
-        if (v >= 1_000_000_000_000_000L) return rial(value);
-        List<String> parts = new ArrayList<>();
-        int scale = 0;
-        while (v > 0) {
-            int chunk = (int) (v % 1000);
-            if (chunk > 0) parts.add(0, words999(chunk) + W_SCALE[scale]);
-            v /= 1000; scale++;
-        }
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < parts.size(); i++) { if (i > 0) b.append(" و "); b.append(parts.get(i)); }
-        return (selected < 0 ? "منفی " : "") + b + " " + unitName();
-    }
 }

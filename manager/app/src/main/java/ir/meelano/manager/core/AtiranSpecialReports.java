@@ -37,7 +37,7 @@ public final class AtiranSpecialReports {
             binds.add(query);
             binds.add(query);
         }
-        String value = pieces + "*COALESCE(TRY_CONVERT(decimal(19,2),i.[" + cost + "]),0)";
+        String value = pieces + "*COALESCE(TRY_CONVERT(decimal(38,12),i.[" + cost + "]),0)";
         return new Queries.Q("SELECT TOP (1000) TRY_CONVERT(nvarchar(60),i.[" + code + "]) AS code"
                 + ", COALESCE(TRY_CONVERT(nvarchar(250),i.[" + name + "]),N'') AS name"
                 + ", " + expiry + " AS expiry, " + pieces + " AS qty"
@@ -110,8 +110,8 @@ public final class AtiranSpecialReports {
     }
 
     private static String numOrNull(String alias, String column) {
-        return column == null ? "CAST(NULL AS decimal(19,2))"
-                : "TRY_CONVERT(decimal(19,2)," + alias + ".[" + column + "])";
+        return column == null ? "CAST(NULL AS decimal(38,12))"
+                : "TRY_CONVERT(decimal(38,12)," + alias + ".[" + column + "])";
     }
 
     /** Keep expired stock and the next 90 days; oldest-risk products appear first. */

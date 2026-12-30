@@ -1,9 +1,9 @@
 package ir.meelano.manager.core;
 
+import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import ir.meelano.manager.data.Row;
 
@@ -16,10 +16,28 @@ public final class PreinvoiceExport {
 
     private PreinvoiceExport() { }
 
-    /** Preserve fractional quantities in exported documents without rounding to an integer. */
-    private static String quantity(double value) {
+    /** Preserve every exact decimal digit in exported monetary values and quantities. */
+    private static String decimal(BigDecimal value) {
+        return value == null ? "0" : value.stripTrailingZeros().toPlainString();
+    }
+
+    private static String decimal(double value) {
         if (Double.isNaN(value) || Double.isInfinite(value)) return String.valueOf(value);
-        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return decimal(BigDecimal.valueOf(value));
+    }
+
+    /** Excel retains at most 15 significant numeric digits; longer exact values must be text. */
+    private static String xlsNumberCell(BigDecimal value) {
+        BigDecimal exactValue = value == null ? BigDecimal.ZERO : value.stripTrailingZeros();
+        String type = exactValue.precision() > 15 ? "String" : "Number";
+        return "<Cell><Data ss:Type=\"" + type + "\">"
+                + exactValue.toPlainString() + "</Data></Cell>";
+    }
+
+    private static String xlsNumberCell(double value) {
+        if (!Double.isFinite(value))
+            return "<Cell><Data ss:Type=\"String\">" + String.valueOf(value) + "</Data></Cell>";
+        return xlsNumberCell(BigDecimal.valueOf(value));
     }
 
     /** Format the stored timestamp as the corresponding local Jalali calendar date. */
@@ -51,12 +69,12 @@ public final class PreinvoiceExport {
             r.put("code", l.code);
             r.put("name", l.name);
             r.put("unit", l.unit);
-            r.put("qty", l.qty);
-            r.put("price", l.price);
-            r.put("disc", l.rowDisc + l.invDisc);
-            r.put("tax", l.taxAmt + l.dutyAmt);
-            r.put("total", l.total);
-            r.put("diff", l.diffAmt);
+            r.put("qty", l.quantityValue());
+            r.put("price", l.priceValue());
+            r.put("disc", l.rowDiscountValue().add(l.invoiceDiscountValue()));
+            r.put("tax", l.taxAmountValue().add(l.dutyAmountValue()));
+            r.put("total", l.totalValue());
+            r.put("diff", l.differenceValue());
             out.add(r);
         }
         return out;
@@ -65,9 +83,9 @@ public final class PreinvoiceExport {
     public static String subtitle(PurchasePreinvoice.Draft d, PurchasePreinvoice.Totals t) {
         return "سند " + (d.docNo.isEmpty() ? "—" : d.docNo) + " • " + dateText(d.dateTs)
                 + " • فروشنده: " + (d.supplierName.isEmpty() ? "—" : d.supplierName)
-                + " • جمع کل " + Money.fa(String.valueOf(Math.round(t.grand)))
-                + " • قابل پرداخت " + Money.fa(String.valueOf(Math.round(t.payable))) + " ریال"
-                + " • تخفیفات " + String.format(Locale.US, "%.1f", t.discPct) + "٪";
+                + " • جمع کل " + Money.number(t.grandValue())
+                + " • قابل پرداخت " + Money.number(t.payableValue()) + " ریال"
+                + " • تخفیفات " + Money.number(t.discountPercentValue()) + "٪";
     }
 
     public static String summaryText(PurchasePreinvoice.Draft d, PurchasePreinvoice.Totals t) {
@@ -78,19 +96,20 @@ public final class PreinvoiceExport {
         sb.append("تاریخ: ").append(dateText(d.dateTs))
           .append(" • سررسید: ").append(d.dueDays).append(" روز\n");
         for (PurchasePreinvoice.Line l : d.lines) {
-            sb.append("• ").append(l.name).append(" — ").append(Money.fa(quantity(l.qty)))
-              .append(' ').append(l.unit).append(" × ").append(Money.fa(String.valueOf(Math.round(l.price))))
-              .append(" = ").append(Money.fa(String.valueOf(Math.round(l.total)))).append(" ریال");
-            if (l.diffAmt != 0) sb.append(" (اختلاف ").append(Money.fa(String.valueOf(Math.round(l.diffAmt))))
-                    .append(String.format(Locale.US, " %.1f", l.diffPct)).append("٪)");
+            sb.append("• ").append(l.name).append(" — ").append(Money.number(l.quantityValue()))
+              .append(' ').append(l.unit).append(" × ").append(Money.number(l.priceValue()))
+              .append(" = ").append(Money.number(l.totalValue())).append(" ریال");
+            if (l.differenceValue().signum() != 0)
+                sb.append(" (اختلاف ").append(Money.number(l.differenceValue()))
+                    .append(' ').append(Money.number(l.differencePercentValue())).append("٪)");
             sb.append('\n');
         }
-        sb.append("جمع اقلام: ").append(Money.fa(String.valueOf(Math.round(t.goods)))).append(" ریال\n");
-        sb.append("تخفیفات: ").append(Money.fa(String.valueOf(Math.round(t.discSum)))).append(" ریال (")
-          .append(Money.fa(String.format(Locale.US, "%.1f", t.discPct))).append("٪)\n");
-        sb.append("مالیات: ").append(Money.fa(String.valueOf(Math.round(t.tax)))).append(" • عوارض: ")
-          .append(Money.fa(String.valueOf(Math.round(t.duty)))).append(" ریال\n");
-        sb.append("قابل پرداخت: ").append(Money.fa(String.valueOf(Math.round(t.payable)))).append(" ریال");
+        sb.append("جمع اقلام: ").append(Money.number(t.goodsValue())).append(" ریال\n");
+        sb.append("تخفیفات: ").append(Money.number(t.discountSumValue())).append(" ریال (")
+          .append(Money.number(t.discountPercentValue())).append("٪)\n");
+        sb.append("مالیات: ").append(Money.number(t.taxValue())).append(" • عوارض: ")
+          .append(Money.number(t.dutyValue())).append(" ریال\n");
+        sb.append("قابل پرداخت: ").append(Money.number(t.payableValue())).append(" ریال");
         return sb.toString();
     }
 
@@ -99,13 +118,13 @@ public final class PreinvoiceExport {
         sb.append("کد کالا;نام کالا;واحد;تعداد;قیمت واحد;تخفیف ردیف;تخفیف کل;مالیات;عوارض;جمع قلم;اختلاف با مرجع\n");
         for (PurchasePreinvoice.Line l : d.lines) {
             sb.append(l.code).append(';').append(l.name).append(';').append(l.unit).append(';')
-              .append(quantity(l.qty)).append(';').append(Math.round(l.price)).append(';')
-              .append(Math.round(l.rowDisc)).append(';').append(Math.round(l.invDisc)).append(';')
-              .append(Math.round(l.taxAmt)).append(';').append(Math.round(l.dutyAmt)).append(';')
-              .append(Math.round(l.total)).append(';').append(Math.round(l.diffAmt)).append('\n');
+              .append(decimal(l.quantityValue())).append(';').append(decimal(l.priceValue())).append(';')
+              .append(decimal(l.rowDiscountValue())).append(';').append(decimal(l.invoiceDiscountValue())).append(';')
+              .append(decimal(l.taxAmountValue())).append(';').append(decimal(l.dutyAmountValue())).append(';')
+              .append(decimal(l.totalValue())).append(';').append(decimal(l.differenceValue())).append('\n');
         }
-        sb.append(";;;;;;;;جمع کل;").append(Math.round(t.grand)).append('\n');
-        sb.append(";;;;;;;;قابل پرداخت;").append(Math.round(t.payable)).append('\n');
+        sb.append(";;;;;;;;جمع کل;").append(decimal(t.grandValue())).append('\n');
+        sb.append(";;;;;;;;قابل پرداخت;").append(decimal(t.payableValue())).append('\n');
         byte[] body = sb.toString().getBytes(Charset.forName("UTF-8"));
         byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
         byte[] out = new byte[bom.length + body.length];
@@ -125,15 +144,15 @@ public final class PreinvoiceExport {
           .append("<th>تخفیف ردیف</th><th>تخفیف کل</th><th>مالیات</th><th>عوارض</th><th>جمع قلم</th><th>اختلاف</th></tr>");
         for (PurchasePreinvoice.Line l : d.lines) {
             sb.append("<tr><td>").append(esc(l.code)).append("</td><td>").append(esc(l.name))
-              .append("</td><td>").append(esc(l.unit)).append("</td><td>").append(quantity(l.qty))
-              .append("</td><td>").append(Math.round(l.price)).append("</td><td>").append(Math.round(l.rowDisc))
-              .append("</td><td>").append(Math.round(l.invDisc)).append("</td><td>").append(Math.round(l.taxAmt))
-              .append("</td><td>").append(Math.round(l.dutyAmt)).append("</td><td>").append(Math.round(l.total))
-              .append("</td><td>").append(Math.round(l.diffAmt)).append("</td></tr>");
+              .append("</td><td>").append(esc(l.unit)).append("</td><td>").append(decimal(l.quantityValue()))
+              .append("</td><td>").append(decimal(l.priceValue())).append("</td><td>").append(decimal(l.rowDiscountValue()))
+              .append("</td><td>").append(decimal(l.invoiceDiscountValue())).append("</td><td>").append(decimal(l.taxAmountValue()))
+              .append("</td><td>").append(decimal(l.dutyAmountValue())).append("</td><td>").append(decimal(l.totalValue()))
+              .append("</td><td>").append(decimal(l.differenceValue())).append("</td></tr>");
         }
-        sb.append("<tr><td colspan='9'>جمع کل</td><td colspan='2'>").append(Math.round(t.grand)).append("</td></tr>");
+        sb.append("<tr><td colspan='9'>جمع کل</td><td colspan='2'>").append(decimal(t.grandValue())).append("</td></tr>");
         sb.append("<tr><td colspan='9'>قابل پرداخت پس از تخفیف نقدی</td><td colspan='2'>")
-          .append(Math.round(t.payable)).append("</td></tr></table>");
+          .append(decimal(t.payableValue())).append("</td></tr></table>");
         return sb.toString();
     }
 
@@ -172,20 +191,20 @@ public final class PreinvoiceExport {
               .append("<Cell><Data ss:Type=\"String\">").append(esc(l.code)).append("</Data></Cell>")
               .append("<Cell><Data ss:Type=\"String\">").append(esc(l.name)).append("</Data></Cell>")
               .append("<Cell><Data ss:Type=\"String\">").append(esc(l.unit)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(l.qty).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.price)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.rowDisc)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.invDisc)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.taxAmt)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.dutyAmt)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.total)).append("</Data></Cell>")
-              .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(l.diffAmt)).append("</Data></Cell>")
+              .append(xlsNumberCell(l.quantityValue()))
+              .append(xlsNumberCell(l.priceValue()))
+              .append(xlsNumberCell(l.rowDiscountValue()))
+              .append(xlsNumberCell(l.invoiceDiscountValue()))
+              .append(xlsNumberCell(l.taxAmountValue()))
+              .append(xlsNumberCell(l.dutyAmountValue()))
+              .append(xlsNumberCell(l.totalValue()))
+              .append(xlsNumberCell(l.differenceValue()))
               .append("</Row>\n");
         }
         sb.append("<Row><Cell><Data ss:Type=\"String\">جمع کل</Data></Cell>")
-          .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(t.grand)).append("</Data></Cell></Row>\n");
+          .append(xlsNumberCell(t.grandValue())).append("</Row>\n");
         sb.append("<Row><Cell><Data ss:Type=\"String\">قابل پرداخت</Data></Cell>")
-          .append("<Cell><Data ss:Type=\"Number\">").append(Math.round(t.payable)).append("</Data></Cell></Row>\n");
+          .append(xlsNumberCell(t.payableValue())).append("</Row>\n");
         sb.append("</Table></Worksheet></Workbook>\n");
         return sb.toString().getBytes(Charset.forName("UTF-8"));
     }

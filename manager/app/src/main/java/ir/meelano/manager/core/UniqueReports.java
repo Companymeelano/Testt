@@ -73,8 +73,8 @@ public final class UniqueReports {
         String shmo = m.must("CUSTOMERS", "کد", "SHMO", "shmo");
         String cred = m.must("CUSTOMERS", "سقف اعتبار", "cred", "etebar", "credit");
         String man = m.must("CUSTOMERS", "مانده", "man", "Balance", "Mandeh");
-        String c = "TRY_CONVERT(decimal(19,2),c.[" + cred + "])";
-        String b = "TRY_CONVERT(decimal(19,2),c.[" + man + "])";
+        String c = "TRY_CONVERT(decimal(38,12),c.[" + cred + "])";
+        String b = "TRY_CONVERT(decimal(38,12),c.[" + man + "])";
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + custName(m, "c") + " AS name"
                 + ", " + Sql.txt("c", shmo, 60) + " AS code"
                 + ", " + Sql.numNull("c", cred) + " AS credit"

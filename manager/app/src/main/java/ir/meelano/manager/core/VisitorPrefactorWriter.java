@@ -29,7 +29,8 @@ public final class VisitorPrefactorWriter {
             this.stock = stock == null ? BigDecimal.ZERO : stock;
         }
 
-        public BigDecimal total() { return quantity.multiply(price).setScale(2, BigDecimal.ROUND_HALF_UP); }
+        /** Exact product; the schema carries enough decimal scale for qty × price without rounding. */
+        public BigDecimal total() { return quantity.multiply(price); }
     }
 
     public static final class Receipt {
@@ -55,11 +56,15 @@ public final class VisitorPrefactorWriter {
         for (Line l : lines) {
             if (l == null || l.code.isEmpty() || l.name.isEmpty() || l.quantity == null
                     || l.quantity.signum() <= 0 || l.quantity.compareTo(new BigDecimal("100000")) > 0
-                    || l.price == null || l.price.signum() <= 0 || l.price.scale() > 2)
-                throw new Exception("یکی از اقلام یا نرخ آن معتبر نیست؛ پیش‌فاکتور تغییری نکرد.");
+                    || l.price == null || l.price.signum() <= 0
+                    || !fitsSqlDecimal(l.quantity, 19, 4) || !fitsSqlDecimal(l.price, 38, 12)
+                    || !fitsSqlDecimal(l.stock, 19, 4) || !fitsSqlDecimal(l.total(), 38, 16))
+                throw new Exception("یکی از اقلام یا دقت اعشاری آن خارج از ظرفیت دقیق پایگاه‌داده است؛ پیش‌فاکتور تغییری نکرد.");
             subtotal = subtotal.add(l.total());
         }
         if (subtotal.signum() <= 0) throw new Exception("جمع پیش‌فاکتور باید مثبت باشد.");
+        if (!fitsSqlDecimal(subtotal, 38, 16))
+            throw new Exception("جمع پیش‌فاکتور از ظرفیت دقیق پایگاه‌داده بیشتر است؛ پیش‌فاکتور تغییری نکرد.");
         VisitorAtiranRules.requireCustomerScope(c,visitor,customerCode);
         VisitorAtiranRules.requirePrices(c,visitor,lines);
 
@@ -128,14 +133,28 @@ public final class VisitorPrefactorWriter {
         }
     }
 
+    static int decimalScale(BigDecimal value) {
+        return value == null ? Integer.MAX_VALUE : Math.max(0, value.stripTrailingZeros().scale());
+    }
+
+    /** Checks an exact value against a SQL Server decimal(p,s) without permitting implicit rounding. */
+    static boolean fitsSqlDecimal(BigDecimal value, int precision, int scale) {
+        if (value == null || precision <= 0 || scale < 0 || scale > precision) return false;
+        BigDecimal exact = value.stripTrailingZeros();
+        if (Math.max(0, exact.scale()) > scale) return false;
+        int integerDigits = exact.signum() == 0 ? 0
+                : Math.max(0, exact.precision() - exact.scale());
+        return integerDigits <= precision - scale;
+    }
+
     /** Creates only the two app-owned tables needed by this workflow; never alters Atiran tables. */
     public static void ensureTables(Connection c) throws Exception {
         try (Statement st = c.createStatement()) {
             st.execute("IF OBJECT_ID(N'dbo.meelano_prefactors',N'U') IS NULL CREATE TABLE dbo.meelano_prefactors(" +
                     "id bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,client_uuid nvarchar(80) NULL,visitor_username nvarchar(160) NULL," +
                     "visitor_id nvarchar(80) NULL,customer_code nvarchar(100) NULL,customer_name nvarchar(250) NULL,notes nvarchar(max) NULL," +
-                    "signature_data nvarchar(max) NULL,total_amount decimal(19,2) NULL,subtotal_amount decimal(19,2) NULL," +
-                    "global_discount decimal(19,2) NULL,tax_percent decimal(9,3) NULL,tax_amount decimal(19,2) NULL,grand_total decimal(19,2) NULL," +
+                    "signature_data nvarchar(max) NULL,total_amount decimal(38,16) NULL,subtotal_amount decimal(38,16) NULL," +
+                    "global_discount decimal(38,16) NULL,tax_percent decimal(9,3) NULL,tax_amount decimal(38,16) NULL,grand_total decimal(38,16) NULL," +
                     "status nvarchar(30) NOT NULL CONSTRAINT DF_meelano_prefactors_status DEFAULT(N'draft'),approval_reason nvarchar(700) NULL," +
                     "delivery_date nvarchar(40) NULL,delivery_address nvarchar(700) NULL,settlement_type nvarchar(80) NULL,payment_ref nvarchar(160) NULL," +
                     "created_at datetime2 NOT NULL CONSTRAINT DF_meelano_prefactors_created DEFAULT(SYSDATETIME()),updated_at datetime2 NULL," +
@@ -144,9 +163,19 @@ public final class VisitorPrefactorWriter {
                     "native_prefactor_table nvarchar(120) NULL,native_prefactor_no nvarchar(120) NULL,native_sync_at datetime2 NULL)");
             st.execute("IF OBJECT_ID(N'dbo.meelano_prefactor_items',N'U') IS NULL CREATE TABLE dbo.meelano_prefactor_items(" +
                     "id bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,prefactor_id bigint NOT NULL,product_code nvarchar(100) NULL," +
-                    "product_name nvarchar(500) NULL,unit nvarchar(80) NULL,qty decimal(19,4) NULL,price decimal(19,2) NULL," +
-                    "amount decimal(19,2) NULL,stock_snapshot decimal(19,4) NULL,pack_count decimal(19,4) NULL,price_tier nvarchar(10) NULL," +
-                    "line_discount decimal(19,2) NULL,line_note nvarchar(700) NULL)");
+                    "product_name nvarchar(500) NULL,unit nvarchar(80) NULL,qty decimal(19,4) NULL,price decimal(38,12) NULL," +
+                    "amount decimal(38,16) NULL,stock_snapshot decimal(19,4) NULL,pack_count decimal(19,4) NULL,price_tier nvarchar(10) NULL," +
+                    "line_discount decimal(38,16) NULL,line_note nvarchar(700) NULL)");
+            // Earlier app versions stored visitor prices and totals at scale 2. Widen only these
+            // app-owned columns so existing data survives while future fractional values remain exact.
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactors') AND name=N'total_amount' AND scale<16) ALTER TABLE dbo.meelano_prefactors ALTER COLUMN total_amount decimal(38,16) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactors') AND name=N'subtotal_amount' AND scale<16) ALTER TABLE dbo.meelano_prefactors ALTER COLUMN subtotal_amount decimal(38,16) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactors') AND name=N'global_discount' AND scale<16) ALTER TABLE dbo.meelano_prefactors ALTER COLUMN global_discount decimal(38,16) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactors') AND name=N'tax_amount' AND scale<16) ALTER TABLE dbo.meelano_prefactors ALTER COLUMN tax_amount decimal(38,16) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactors') AND name=N'grand_total' AND scale<16) ALTER TABLE dbo.meelano_prefactors ALTER COLUMN grand_total decimal(38,16) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactor_items') AND name=N'price' AND scale<12) ALTER TABLE dbo.meelano_prefactor_items ALTER COLUMN price decimal(38,12) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactor_items') AND name=N'amount' AND scale<16) ALTER TABLE dbo.meelano_prefactor_items ALTER COLUMN amount decimal(38,16) NULL");
+            st.execute("IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.meelano_prefactor_items') AND name=N'line_discount' AND scale<16) ALTER TABLE dbo.meelano_prefactor_items ALTER COLUMN line_discount decimal(38,16) NULL");
         }
     }
 }

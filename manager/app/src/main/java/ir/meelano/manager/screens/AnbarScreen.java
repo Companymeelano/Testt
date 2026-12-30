@@ -16,6 +16,7 @@ import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -199,8 +200,8 @@ public class AnbarScreen extends Screen {
                             12.5f, Theme.SUCCESS, false), a.kit.lp(-1, -2));
                 } else {
                     for (Row r : shortage) {
-                        String detail = "موجودی " + Money.fa(fmtNum(r.d("stock")))
-                                + " • نقطه سفارش " + Money.fa(fmtNum(r.d("reopoint")))
+                        String detail = "موجودی " + fmtNum(r.bd("stock"))
+                                + " • نقطه سفارش " + fmtNum(r.bd("reopoint"))
                                 + (r.s("unit").isEmpty() ? "" : " " + r.s("unit"));
                         card.addView(a.kit.kv(r.s("name"), detail, Theme.WARNING), a.kit.lp(-1, -2));
                     }
@@ -226,9 +227,8 @@ public class AnbarScreen extends Screen {
         });
     }
 
-    private String fmtNum(double v) {
-        if (Math.abs(v - Math.round(v)) < 0.001) return String.valueOf(Math.round(v));
-        return String.format(java.util.Locale.US, "%.2f", v);
+    private String fmtNum(BigDecimal v) {
+        return Money.number(v);
     }
 
     /** Build a BUY draft prefilled with suggested order quantities. */
@@ -246,14 +246,16 @@ public class AnbarScreen extends Screen {
             d.put(WarehouseWriter.D_USER, keeper);
             org.json.JSONArray ls = new org.json.JSONArray();
             for (Row r : shortage) {
-                double stock = r.d("stock");
-                double re = r.d("reopoint");
-                double sug = Math.max(re * 2 - stock, re);
-                if (sug <= 0) sug = 1;
+                BigDecimal stockValue = r.bd("stock");
+                BigDecimal reorderValue = r.bd("reopoint");
+                BigDecimal stock = stockValue == null ? BigDecimal.ZERO : stockValue;
+                BigDecimal re = reorderValue == null ? BigDecimal.ZERO : reorderValue;
+                BigDecimal suggested = re.multiply(BigDecimal.valueOf(2)).subtract(stock).max(re);
+                if (suggested.signum() <= 0) suggested = BigDecimal.ONE;
                 org.json.JSONObject ln = new org.json.JSONObject();
                 ln.put(WarehouseWriter.L_SHKA, r.s("code"));
                 ln.put(WarehouseWriter.L_NAKA, r.s("name"));
-                ln.put(WarehouseWriter.L_QTY, fmtNum(sug));
+                ln.put(WarehouseWriter.L_QTY, fmtNum(suggested));
                 ln.put(WarehouseWriter.L_UNIT, r.s("unit"));
                 ls.put(ln);
             }

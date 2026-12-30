@@ -35,14 +35,14 @@ public final class MarketWeather {
     private static final String KEY_RATES = "rates";
     private static final String KEY_WEATHER = "weather";
 
-    /** One displayed price: Persian label, toman price, change percent, Jalali timestamp. */
+    /** One displayed price: Persian label, exact toman price, change percent, Jalali timestamp. */
     public static final class Rate {
         public final String label;
-        public final long toman;
-        public final double changePct;
+        public final java.math.BigDecimal toman;
+        public final java.math.BigDecimal changePct;
         public final String asOf;
 
-        Rate(String label, long toman, double changePct, String asOf) {
+        Rate(String label, java.math.BigDecimal toman, java.math.BigDecimal changePct, String asOf) {
             this.label = label;
             this.toman = toman;
             this.changePct = changePct;
@@ -121,15 +121,25 @@ public final class MarketWeather {
             if (found.optBoolean("stale", false)) throw new IllegalStateException("stale market quote: " + w[0]);
             if (!"IRT".equalsIgnoreCase(found.optString("currency", "")))
                 throw new IllegalStateException("unexpected market currency: " + w[0]);
-            double rawPrice = found.optDouble("price", Double.NaN);
-            double change = found.optDouble("change_pct", 0d);
-            if (!Double.isFinite(rawPrice) || rawPrice <= 0 || rawPrice >= Long.MAX_VALUE
-                    || !Double.isFinite(change))
+            java.math.BigDecimal rawPrice;
+            try {
+                rawPrice = new java.math.BigDecimal(found.optString("price", "").trim());
+            } catch (NumberFormatException invalidPrice) {
+                throw new IllegalStateException("invalid market values: " + w[0]);
+            }
+            java.math.BigDecimal change;
+            try {
+                String changeText = found.isNull("change_pct") ? "0" : found.optString("change_pct", "0").trim();
+                change = new java.math.BigDecimal(changeText);
+            } catch (NumberFormatException invalidChange) {
+                throw new IllegalStateException("invalid market values: " + w[0]);
+            }
+            if (rawPrice.signum() <= 0 || rawPrice.compareTo(java.math.BigDecimal.valueOf(Long.MAX_VALUE)) >= 0)
                 throw new IllegalStateException("invalid market values: " + w[0]);
             String source = found.optString("source", "");
             if (!"tgju".equalsIgnoreCase(source))
                 throw new IllegalStateException("unexpected quote source: " + w[0]);
-            out.add(new Rate(w[1], Math.round(rawPrice), change,
+            out.add(new Rate(w[1], rawPrice.stripTrailingZeros(), change.stripTrailingZeros(),
                     found.optString("timestamp_jalali", "")));
         }
         return out;

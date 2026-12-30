@@ -1,6 +1,7 @@
 package ir.meelano.manager.screens;
 
 import android.text.TextUtils;
+import java.math.BigDecimal;
 import java.util.Locale;
 import ir.meelano.manager.core.MarketWeather;
 import ir.meelano.manager.core.Diag;
@@ -62,7 +63,7 @@ public class HomeScreen extends Screen {
     static boolean salesSeriesHasActivity(List<SalesSnapshot.Day> series) {
         if (series == null) return false;
         for (SalesSnapshot.Day day : series)
-            if (day != null && (Math.abs(day.salesRials) >= 0.005d || day.documents > 0)) return true;
+            if (day != null && (day.salesRialsExact.signum() != 0 || day.documents > 0)) return true;
         return false;
     }
 
@@ -517,25 +518,31 @@ public class HomeScreen extends Screen {
             if (acc == null) {
                 acc = new Row();
                 acc.put("month", key);
-                acc.put("total", 0d);
+                acc.put("total", BigDecimal.ZERO);
                 acc.put("docs", 0L);
                 byMonth.put(key, acc);
             }
-            acc.put("total", acc.d("total") + r.d("total"));
+            BigDecimal previous = acc.bd("total");
+            BigDecimal amount = r.bd("total");
+            acc.put("total", (previous == null ? BigDecimal.ZERO : previous)
+                    .add(amount == null ? BigDecimal.ZERO : amount));
             acc.put("docs", acc.l("docs") + r.l("docs"));
         }
         return new ArrayList<>(byMonth.values());
     }
 
     /** Sum of the first {@code days} calendar days of a «YYYY/MM» bucket in the daily rows. */
-    private static double monthToDate(List<Row> daily, String monthKey, int days) {
-        if (daily == null || monthKey == null || days <= 0) return 0;
-        double total = 0;
+    private static BigDecimal monthToDate(List<Row> daily, String monthKey, int days) {
+        if (daily == null || monthKey == null || days <= 0) return BigDecimal.ZERO;
+        BigDecimal total = BigDecimal.ZERO;
         for (Row r : daily) {
             String day = Jalali.disp(r.s("day"));
             if (day.length() < 10 || !day.startsWith(monthKey + "/")) continue;
             try {
-                if (Integer.parseInt(day.substring(8).trim()) <= days) total += r.d("total");
+                if (Integer.parseInt(day.substring(8).trim()) <= days) {
+                    BigDecimal amount = r.bd("total");
+                    if (amount != null) total = total.add(amount);
+                }
             } catch (Exception ignored) { Diag.ignored("HomeScreen:monthToDate", ignored); }
         }
         return total;
@@ -1143,7 +1150,7 @@ public class HomeScreen extends Screen {
         t.addView(label, a.kit.lp(-1, -2));
         // Prices are always in toman (the source's unit), whatever unit the rest of the app uses.
         // A zero price means the source has no figure — never show it as a real «۰ تومان».
-        boolean hasPrice = r.toman > 0;
+        boolean hasPrice = r.toman != null && r.toman.signum() > 0;
         TextView price = a.kit.text(hasPrice ? Money.fa(Money.num(r.toman)) : "ناموجود",
                 hasPrice ? 18f : 13f, hasPrice ? Theme.TEXT : Theme.MUTED, true);
         price.setMaxLines(1);
@@ -1160,10 +1167,10 @@ public class HomeScreen extends Screen {
             unit.setMaxLines(1);
             unit.setGravity(Gravity.CENTER_HORIZONTAL);
             t.addView(unit, a.kit.lp(-1, -2));
-            int color = r.changePct > 0 ? Theme.SUCCESS : (r.changePct < 0 ? Theme.DANGER : Theme.MUTED);
-            String arrow = r.changePct > 0 ? "↗ +" : (r.changePct < 0 ? "↘ −" : "");
-            String changeText = Math.abs(r.changePct) < 0.05 ? "بدون تغییر"
-                    : arrow + Money.fa(String.format(Locale.US, "%.1f", Math.abs(r.changePct))) + "٪";
+            int color = r.changePct.signum() > 0 ? Theme.SUCCESS : (r.changePct.signum() < 0 ? Theme.DANGER : Theme.MUTED);
+            String arrow = r.changePct.signum() > 0 ? "↗ +" : (r.changePct.signum() < 0 ? "↘ −" : "");
+            String changeText = r.changePct.signum() == 0 ? "بدون تغییر"
+                    : arrow + Money.number(r.changePct.abs()) + "٪";
             TextView ch = a.kit.text(changeText, 10f, color, true);
             ch.setMaxLines(1);
             ch.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1175,9 +1182,9 @@ public class HomeScreen extends Screen {
             t.addView(ch, cp);
         }
         String trendDescription = !hasPrice ? "قیمت در دسترس نیست"
-                : Math.abs(r.changePct) < 0.05 ? "بدون تغییر"
-                : (r.changePct > 0 ? "افزایش " : "کاهش ")
-                + Money.fa(String.format(Locale.US, "%.1f", Math.abs(r.changePct))) + " درصد";
+                : r.changePct.signum() == 0 ? "بدون تغییر"
+                : (r.changePct.signum() > 0 ? "افزایش " : "کاهش ")
+                + Money.number(r.changePct.abs()) + " درصد";
         t.setContentDescription(r.label + "، " + (hasPrice
                 ? Money.fa(Money.num(r.toman)) + " تومان، " + trendDescription
                 : trendDescription));
@@ -1690,7 +1697,7 @@ public class HomeScreen extends Screen {
             // No row for this day yet: a neutral dash, never an error-looking placeholder.
             return new Kit.Kpi(label, "—", "هنوز ثبت نشده", accent);
         }
-        return new Kit.Kpi(label, Money.compactRial(row.d("total")),
+        return new Kit.Kpi(label, Money.compactRial(row.bd("total")),
                 Money.fa(String.valueOf(row.l(countKey))) + " " + countLabel, accent,
                 () -> gotoDay(target, row));
     }
@@ -1756,7 +1763,7 @@ public class HomeScreen extends Screen {
                 String label = r.s("label");
                 if (label == null || label.trim().isEmpty()) continue;
                 tiles.add(new Mini(returnIcon(label), label,
-                        Money.fa(String.valueOf(r.l("docs"))) + " سند", Money.compactMoney(r.d("total")), Theme.TEXT));
+                        Money.fa(String.valueOf(r.l("docs"))) + " سند", Money.compactMoney(r.bd("total")), Theme.TEXT));
             }
             if (!tiles.isEmpty()) card.addView(miniGrid(tiles, 3), a.kit.lp(-1, -2));
         }
@@ -1829,9 +1836,9 @@ public class HomeScreen extends Screen {
                     String label = item.s("label");
                     if (label == null || label.trim().isEmpty()) label = "کالای بدون نام";
                     card.addView(a.kit.progressLine(Money.fa(String.valueOf(i + 1)) + " • " + label,
-                            Money.compactRial(item.d("total")), max > 0 ? item.d("total") / max : 0, Theme.GOLD),
+                            Money.compactRial(item.bd("total")), max > 0 ? item.d("total") / max : 0, Theme.GOLD),
                             a.kit.lp(-1, -2));
-                    TextView quantity = a.kit.text(Money.qty(item.d("qty")) + " واحد • "
+                    TextView quantity = a.kit.text(Money.qty(item.bd("qty")) + " واحد • "
                             + Money.fa(String.valueOf(item.l("docs"))) + " ردیف", 9.5f, Theme.MUTED, false);
                     quantity.setGravity(Gravity.END);
                     card.addView(quantity, a.kit.lp(-1, -2));
@@ -1851,27 +1858,32 @@ public class HomeScreen extends Screen {
                     boolean running = curKey.equals(Jalali.todayStr().substring(0, 7));
                     LinearLayout months = a.kit.h();
                     months.addView(insightMetric((curKey.isEmpty() ? "ماه جاری" : curKey) + (running ? " • تا امروز" : ""),
-                            Money.compactRial(current.d("total")), Theme.GOLD), a.kit.wlp(1f));
+                            Money.compactRial(current.bd("total")), Theme.GOLD), a.kit.wlp(1f));
                     if (previous != null) {
                         months.addView(a.kit.space(7));
                         months.addView(insightMetric(prevKey.isEmpty() ? "ماه قبل" : prevKey,
-                                Money.compactRial(previous.d("total")), Theme.INFO), a.kit.wlp(1f));
+                                Money.compactRial(previous.bd("total")), Theme.INFO), a.kit.wlp(1f));
                     }
                     card.addView(months, a.kit.lp(-1, -2));
-                    if (previous != null && previous.d("total") > 0) {
+                    BigDecimal previousTotal = previous == null ? null : previous.bd("total");
+                    if (previousTotal == null) previousTotal = BigDecimal.ZERO;
+                    if (previous != null && previousTotal.signum() > 0) {
                         // A month still running is judged against the SAME days of the
                         // previous month — never against its full, unfair total.
-                        double prevBase = previous.d("total");
+                        BigDecimal previousBase = previousTotal;
                         String basis = "ماه قبل";
                         if (running) {
                             try {
                                 int dom = Integer.parseInt(Jalali.todayStr().split("/")[2].trim());
-                                double same = monthToDate(d.salesDaily, prevKey, dom);
-                                if (same > 0) { prevBase = same; basis = "همین بازه از ماه قبل"; }
+                                BigDecimal same = monthToDate(d.salesDaily, prevKey, dom);
+                                if (same.signum() > 0) { previousBase = same; basis = "همین بازه از ماه قبل"; }
                             } catch (Exception ignored) { Diag.ignored("HomeScreen:monthCompare", ignored); }
                         }
-                        double change = (current.d("total") - prevBase) * 100.0 / prevBase;
-                        int color = current.d("total") >= prevBase ? Theme.SUCCESS : Theme.WARNING;
+                        BigDecimal currentTotal = current.bd("total");
+                        if (currentTotal == null) currentTotal = BigDecimal.ZERO;
+                        BigDecimal change = currentTotal.subtract(previousBase).multiply(BigDecimal.valueOf(100))
+                                .divide(previousBase, 12, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
+                        int color = currentTotal.compareTo(previousBase) >= 0 ? Theme.SUCCESS : Theme.WARNING;
                         card.addView(a.kit.text("تغییر نسبت به " + basis + ": " + Money.pct(change),
                                 10f, color, true), a.kit.lp(-1, -2));
                     }
@@ -2006,7 +2018,7 @@ public class HomeScreen extends Screen {
             // Without dif_date_alan the server sends −1: derive the delay from the due date.
             if (dd < 0) dd = Jalali.diffDays(o.s("dueDate"), Jalali.todayStr());
             String days = dd >= 0 ? " • تأخیر " + Money.fa(String.valueOf(dd)) + " روز" : "";
-            box.addView(a.kit.alertRow("فاکتور معوق", o.s("party") + " • " + Money.rial(o.d("amount")) + days,
+            box.addView(a.kit.alertRow("فاکتور معوق", o.s("party") + " • " + Money.rial(o.bd("amount")) + days,
                     Theme.GOLD, v -> gotoUnsettled()), padTop(n));
             n++;
         }

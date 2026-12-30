@@ -263,7 +263,7 @@ java.util.Map<String, Object> sm = new java.util.LinkedHashMap<>();
             LinearLayout card = a.kit.card(kc);
             card.addView(a.kit.text(kl + " • " + Money.fa(r.s("num")), 12.5f, Theme.TEXT, true), a.kit.lp(-1, -2));
             card.addView(a.kit.text(r.s("party"), 11.5f, Theme.MUTED, false), a.kit.lp(-1, -2));
-            card.addView(a.kit.kv("مبلغ", Money.rial(r.d("amount")), kc), a.kit.lp(-1, -2));
+            card.addView(a.kit.kv("مبلغ", Money.rial(r.bd("amount")), kc), a.kit.lp(-1, -2));
             LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
             p.setMargins(0, 0, 0, Theme.dp(8));
             body.addView(card, p);

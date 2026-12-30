@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -298,6 +299,8 @@ public final class WarehouseWriter {
     public static final class Col {
         public String name = "";
         public String type = "";
+        public int precision;
+        public int scale;
         public boolean nullable = true;
         public boolean hasDefault;
         public boolean identity;
@@ -312,7 +315,7 @@ public final class WarehouseWriter {
         PreparedStatement ps = null;
         ResultSet rs = null;
         try {
-            ps = c.prepareStatement("SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT"
+            ps = c.prepareStatement("SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT, NUMERIC_PRECISION, NUMERIC_SCALE"
                     + " FROM INFORMATION_SCHEMA.COLUMNS"
                     + " WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME=? ORDER BY ORDINAL_POSITION");
             ps.setString(1, table);
@@ -323,6 +326,8 @@ public final class WarehouseWriter {
                 col.type = rs.getString(2) == null ? "" : rs.getString(2).toLowerCase(Locale.US);
                 col.nullable = !"NO".equalsIgnoreCase(rs.getString(3));
                 col.hasDefault = rs.getString(4) != null;
+                col.precision = rs.getInt(5);
+                col.scale = rs.getInt(6);
                 cols.put(col.name.toLowerCase(Locale.US), col);
             }
         } catch (Exception ignored) { Diag.ignored("WarehouseWriter:328", ignored); } finally {
@@ -474,6 +479,86 @@ public final class WarehouseWriter {
                 || type.contains("numeric") || type.contains("float") || type.contains("real");
     }
 
+    private static boolean isExactDecimal(String type) {
+        return type.contains("money") || type.contains("decimal") || type.contains("numeric");
+    }
+
+    public static boolean fitsSqlDecimal(BigDecimal value, int precision, int scale) {
+        if (value == null || precision <= 0 || scale < 0 || scale > precision) return false;
+        BigDecimal normalized = value.stripTrailingZeros();
+        int integerDigits = normalized.signum() == 0 ? 0
+                : Math.max(0, normalized.precision() - normalized.scale());
+        return normalized.scale() <= scale && integerDigits <= precision - scale;
+    }
+
+    /** Whether an amount is exactly representable by a supported SQL numeric type. */
+    public static boolean fitsSqlAmount(BigDecimal value, String sqlType, int precision, int scale) {
+        if (value == null || sqlType == null) return false;
+        String type = sqlType.toLowerCase(Locale.US);
+        BigDecimal normalized = value.stripTrailingZeros();
+        if (type.equals("decimal") || type.equals("numeric"))
+            return fitsSqlDecimal(normalized, precision, scale);
+        if (type.equals("money") || type.equals("smallmoney")) {
+            int moneyScale = scale >= 0 && precision > 0 ? scale : 4;
+            BigDecimal minimum = type.equals("smallmoney")
+                    ? new BigDecimal("-214748.3648")
+                    : new BigDecimal("-922337203685477.5808");
+            BigDecimal maximum = type.equals("smallmoney")
+                    ? new BigDecimal("214748.3647")
+                    : new BigDecimal("922337203685477.5807");
+            return moneyScale <= 4 && normalized.scale() <= moneyScale
+                    && normalized.compareTo(minimum) >= 0 && normalized.compareTo(maximum) <= 0
+                    && (precision <= 0 || fitsSqlDecimal(normalized, precision, scale));
+        }
+        BigDecimal limit;
+        BigDecimal minimum = BigDecimal.ZERO;
+        if (type.equals("tinyint")) {
+            limit = new BigDecimal("255");
+        } else if (type.equals("smallint")) {
+            minimum = new BigDecimal("-32768");
+            limit = new BigDecimal("32767");
+        } else if (type.equals("int")) {
+            minimum = new BigDecimal("-2147483648");
+            limit = new BigDecimal("2147483647");
+        } else if (type.equals("bigint")) {
+            minimum = new BigDecimal("-9223372036854775808");
+            limit = new BigDecimal("9223372036854775807");
+        } else {
+            return false; // float/real cannot promise exact decimal round-trips
+        }
+        return normalized.scale() <= 0 && normalized.compareTo(minimum) >= 0
+                && normalized.compareTo(limit) <= 0;
+    }
+
+    private static boolean fitsDecimal(Col col, BigDecimal value) {
+        if (col == null || value == null) return false;
+        if (col.precision > 0 && !fitsSqlDecimal(value, col.precision, col.scale)) return false;
+        if (col.type.contains("smallmoney"))
+            return value.compareTo(new BigDecimal("-214748.3648")) >= 0
+                    && value.compareTo(new BigDecimal("214748.3647")) <= 0;
+        if ("money".equals(col.type))
+            return value.compareTo(new BigDecimal("-922337203685477.5808")) >= 0
+                    && value.compareTo(new BigDecimal("922337203685477.5807")) <= 0;
+        return true; // legacy metadata may omit precision for other exact numeric types
+    }
+
+    private static String normalizeDecimal(String raw) {
+        return Money.en(raw == null ? "" : raw)
+                .replace(",", "").replace("٬", "").replace("،", "")
+                .replace("٫", ".").trim();
+    }
+
+    /** Parse a user-entered decimal after normalizing Persian digits and separators. */
+    public static BigDecimal parseDecimalInput(String raw) {
+        String normalized = normalizeDecimal(raw);
+        if (normalized.isEmpty()) throw new NumberFormatException("empty decimal");
+        return new BigDecimal(normalized);
+    }
+
+    private static BigDecimal decimalInput(String raw) {
+        return normalizeDecimal(raw).isEmpty() ? BigDecimal.ZERO : parseDecimalInput(raw);
+    }
+
     private static boolean isBit(String type) {
         return type.contains("bit");
     }
@@ -572,19 +657,26 @@ public final class WarehouseWriter {
 
     private static Object coerce(Col col, Object v) {
         if (v == null) return SKIP;
-        String s = String.valueOf(v);
+        String s = String.valueOf(v).trim();
+        if (isBit(col.type)) return ("1".equals(s) || "true".equalsIgnoreCase(s)) ? 1 : 0;
+        if ("float".equals(col.type) || "real".equals(col.type))
+            throw new IllegalArgumentException("ستون «" + col.name
+                    + "» از نوع شناور است و ذخیرهٔ دقیق اعشاری را تضمین نمی‌کند.");
         try {
-            if (isBit(col.type)) {
-                return ("1".equals(s) || "true".equalsIgnoreCase(s)) ? 1 : 0;
+            if (col.type.contains("bigint") || col.type.contains("int"))
+                return Long.parseLong(s);
+            if (isExactDecimal(col.type)) {
+                BigDecimal exact = v instanceof BigDecimal ? (BigDecimal) v : parseDecimalInput(s);
+                if (!fitsDecimal(col, exact))
+                    throw new IllegalArgumentException("مقدار عددی از ظرفیت یا دقت ستون «" + col.name + "» بیشتر است.");
+                return exact;
             }
-            if (col.type.contains("bigint") || col.type.contains("int")) {
-                return Long.parseLong(s.trim());
-            }
-            if (isNum(col.type)) {
-                return Double.parseDouble(s.trim());
-            }
-        } catch (Exception ignored) {
-            if (isNum(col.type)) return 0;
+            if (isNum(col.type)) return Double.parseDouble(s);
+        } catch (NumberFormatException invalid) {
+            if (isExactDecimal(col.type))
+                throw new IllegalArgumentException("مقدار عددی ستون «" + col.name + "» نامعتبر است.");
+            if (isNum(col.type))
+                throw new IllegalArgumentException("مقدار ستون «" + col.name + "» با نوع عددی آن سازگار نیست.");
         }
         return s;
     }
@@ -658,6 +750,8 @@ public final class WarehouseWriter {
         JSONArray lines = doc.optJSONArray(D_LINES);
         if (lines == null || lines.length() == 0) throw new Exception("سند قلم ندارد");
         List<Col> iShape = null;
+        long nextProductId = 0;
+        boolean productIdInitialized = false;
         for (int i = 0; i < lines.length(); i++) {
             JSONObject ln = lines.optJSONObject(i);
             if (ln == null || !ln.optBoolean(L_NEW, false)) continue;
@@ -666,7 +760,11 @@ public final class WarehouseWriter {
                 if (iShape.isEmpty()) throw new Exception("جدول inventory در این دیتابیس نیست");
             }
             String idCol = findCol(iShape, "shka", "SHKA", "code");
-            long newId = nextNum(c, "inventory", idCol);
+            if (!productIdInitialized) {
+                nextProductId = nextNum(c, "inventory", idCol);
+                productIdInitialized = true;
+            }
+            long newId = nextProductId++;
             Map<String, Object> ctx = baseCtx(uid, user);
             ctx.put("p_name", ln.optString(L_NNAME, ""));
             ctx.put("p_unit", ln.optString(L_NUNIT, ""));
@@ -695,24 +793,29 @@ public final class WarehouseWriter {
         out.add(buildInsert(c, hTable, hShape, hctx, warnings));
         // --- lines (each line gets its own fresh row number) ---
         String lineIdCol = matchCol(lShape, "rdf");
+        Col lineIdMetadata = column(lShape, lineIdCol);
+        long nextLineId = lineIdCol == null ? 0 : nextNum(c, lTable, lineIdCol);
         for (int i = 0; i < lines.length(); i++) {
             JSONObject ln = lines.optJSONObject(i);
             if (ln == null) continue;
+            long lineId = lineIdCol == null ? (docNo * 1000 + i + 1) : nextLineId++;
             Map<String, Object> lctx = baseCtx(uid, user);
             lctx.put("party", party);
             lctx.put("docNo", docNo);
             lctx.put("hdrRdf", hdrRdf);
             lctx.put("ownDoc", docNo);
-            lctx.put("ownRdf", lineIdCol == null ? (docNo * 1000 + i + 1)
-                    : nextNum(c, lTable, lineIdCol));
+            lctx.put("ownRdf", lineId);
             lctx.put("anbar", doc.optString(D_ANBAR, ""));
             lctx.put("shka", ln.optString(L_SHKA, ""));
             lctx.put("naka", ln.optString(L_NAKA, ""));
-            lctx.put("qty", ln.optString(L_QTY, "0"));
+            lctx.put("qty", decimalInput(ln.optString(L_QTY, "0")).toPlainString());
             lctx.put("unit", ln.optString(L_UNIT, ""));
             lctx.put("lineNo", i + 1);
             if (CUSTRET.equals(type) || BUYRET.equals(type)) lctx.put("isRet", "1");
             out.add(buildInsert(c, lTable, lShape, lctx, warnings));
+            if (lineIdMetadata != null && lineIdMetadata.pk && !lineIdMetadata.identity) {
+                ln.put("_postedRdf", lineId);
+            }
         }
         warnings.add(0, "شماره سند: " + docNo);
         try {
@@ -745,6 +848,29 @@ public final class WarehouseWriter {
         return null;
     }
 
+    private static Col column(List<Col> shape, String name) {
+        if (name == null) return null;
+        for (Col col : shape) if (col.name.equalsIgnoreCase(name)) return col;
+        return null;
+    }
+
+    private static void requireSqlAmountFits(Col col, BigDecimal value) throws Exception {
+        if (col == null || !fitsSqlAmount(value, col.type, col.precision, col.scale))
+            throw new Exception("مقدار عددی با ظرفیت یا نوع دقیق ستون «"
+                    + (col == null ? "نامشخص" : col.name) + "» سازگار نیست؛ تغییری ثبت نشد");
+    }
+
+    private static List<Col> headerTotalColumns(List<Col> shape) {
+        String[] names = {"sumlineall", "all", "jam", "mablagh", "total", "jamkol", "sumall"};
+        List<Col> found = new ArrayList<>();
+        for (String candidate : names) {
+            String name = matchCol(shape, candidate);
+            Col col = column(shape, name);
+            if (col != null) found.add(col);
+        }
+        return found;
+    }
+
     /** Force an explicit id value for a master-table key column. */
     private static void putId(Map<String, Object> ctx, List<Col> shape, String idCol, long id) {
         String n = idCol.toLowerCase(Locale.US);
@@ -772,6 +898,7 @@ public final class WarehouseWriter {
                         Object b = st.binds.get(i);
                         if (b instanceof Long) ps.setLong(i + 1, (Long) b);
                         else if (b instanceof Integer) ps.setInt(i + 1, (Integer) b);
+                        else if (b instanceof BigDecimal) ps.setBigDecimal(i + 1, (BigDecimal) b);
                         else if (b instanceof Double) ps.setDouble(i + 1, (Double) b);
                         else ps.setString(i + 1, b == null ? null : String.valueOf(b));
                     }
@@ -811,11 +938,62 @@ public final class WarehouseWriter {
      */
     public static double completePrices(Connection c, String hTable, String lTable,
             String noCol, long docNo, JSONArray lines, List<String> warnings) throws Exception {
+        return completePricesExact(c, hTable, lTable, noCol, docNo, lines, warnings).doubleValue();
+    }
+
+    /** Validate line and header amounts before the first header/line insert. */
+    public static BigDecimal validateCompletePricesExact(Connection c, String hTable,
+            String lTable, JSONArray lines) throws Exception {
+        List<Col> lineShape = shape(c, lTable);
+        List<Col> headerShape = shape(c, hTable);
+        if (lineShape.isEmpty() || headerShape.isEmpty())
+            throw new Exception("جدول سند در دسترس نیست");
+        String priceName = matchCol(lineShape, "vahprice", "VAHPRICE", "fi", "FI", "price",
+                "buyprice", "BUY_PRICE", "narkh", "gheymat", "unitprice", "vahadprice");
+        String sumName = matchCol(lineShape, "linesum", "LINESUM", "sum", "mablagh", "jam",
+                "total", "linetotal");
+        if (priceName == null && sumName == null)
+            throw new Exception("ستون مبلغ در اقلام این دیتابیس شناخته نشد");
+        Col priceMetadata = column(lineShape, priceName);
+        Col sumMetadata = column(lineShape, sumName);
+        BigDecimal total = BigDecimal.ZERO;
+        JSONArray sourceLines = lines == null ? new JSONArray() : lines;
+        for (int i = 0; i < sourceLines.length(); i++) {
+            JSONObject line = sourceLines.optJSONObject(i);
+            if (line == null) continue;
+            BigDecimal qty = decimalInput(line.optString(L_QTY, "0"));
+            BigDecimal price = decimalInput(line.optString(L_PRICE, "0"));
+            BigDecimal sum = qty.multiply(price);
+            if (priceName != null) requireSqlAmountFits(priceMetadata, price);
+            if (sumName != null) requireSqlAmountFits(sumMetadata, sum);
+            total = total.add(sum);
+        }
+        List<Col> totalColumns = headerTotalColumns(headerShape);
+        if (!totalColumns.isEmpty()) {
+            boolean fitsAtLeastOne = false;
+            for (Col column : totalColumns) {
+                if (fitsSqlAmount(total, column.type, column.precision, column.scale)) {
+                    fitsAtLeastOne = true;
+                    break;
+                }
+            }
+            if (!fitsAtLeastOne)
+                throw new Exception("جمع کل از ظرفیت یا دقت ستون‌های مبلغ سربرگ بیشتر است؛ پیش‌نویس ثبت نشد");
+        }
+        return total;
+    }
+
+    /** Exact decimal implementation; the double-returning method remains for compatibility. */
+    public static BigDecimal completePricesExact(Connection c, String hTable, String lTable,
+            String noCol, long docNo, JSONArray lines, List<String> warnings) throws Exception {
+        List<String> notes = warnings == null ? new ArrayList<>() : warnings;
         List<Col> lShape = shape(c, lTable);
         List<Col> hShape = shape(c, hTable);
         if (lShape.isEmpty() || hShape.isEmpty())
             throw new Exception("جدول سند در دسترس نیست");
         String shkaCol = matchCol(lShape, "shka", "SHKA", "kala", "kala_rdf");
+        String lineIdCol = matchCol(lShape, "rdf");
+        Col lineIdMetadata = column(lShape, lineIdCol);
         String priceCol = matchCol(lShape, "vahprice", "VAHPRICE", "fi", "FI", "price",
                 "buyprice", "BUY_PRICE", "narkh", "gheymat", "unitprice", "vahadprice");
         String sumCol = matchCol(lShape, "linesum", "LINESUM", "sum", "mablagh", "jam",
@@ -824,74 +1002,100 @@ public final class WarehouseWriter {
             throw new Exception("ستون کالای اقلام شناخته نشد");
         if (priceCol == null && sumCol == null)
             throw new Exception("ستون مبلغ در اقلام این دیتابیس شناخته نشد");
-        if (priceCol == null) warnings.add("ستون فی واحد یافت نشد؛ فقط جمع سطرها ثبت شد");
-        if (sumCol == null) warnings.add("ستون جمع سطر یافت نشد؛ فقط فی واحد ثبت شد");
-        double total = 0;
-        for (int i = 0; i < lines.length(); i++) {
-            JSONObject ln = lines.optJSONObject(i);
-            if (ln == null) continue;
-            double qty = ln.optDouble(L_QTY, 0);
-            try {
-                qty = Double.parseDouble(Money.en(ln.optString(L_QTY, "0")).trim());
-            } catch (Exception ignored) { Diag.ignored("WarehouseWriter:842", ignored); }
-            double price = ln.optDouble(L_PRICE, 0);
-            try {
-                price = Double.parseDouble(Money.en(ln.optString(L_PRICE, "0")).trim());
-            } catch (Exception ignored) { Diag.ignored("WarehouseWriter:846", ignored); }
-            double sum = qty * price;
-            total += sum;
-            StringBuilder set = new StringBuilder();
-            List<Object> binds = new ArrayList<>();
-            if (priceCol != null) {
-                set.append("[").append(priceCol.replace("]", "]]")).append("]=?");
-                binds.add(price);
+        if (priceCol == null) notes.add("ستون فی واحد یافت نشد؛ فقط جمع سطرها ثبت شد");
+        if (sumCol == null) notes.add("ستون جمع سطر یافت نشد؛ فقط فی واحد ثبت شد");
+
+        Col priceMetadata = column(lShape, priceCol);
+        Col sumMetadata = column(lShape, sumCol);
+        List<JSONObject> rows = new ArrayList<>();
+        List<BigDecimal[]> rowAmounts = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        JSONArray sourceLines = lines == null ? new JSONArray() : lines;
+        // Validate every value before the first UPDATE, so a precision error cannot leave
+        // a partially completed invoice behind.
+        for (int i = 0; i < sourceLines.length(); i++) {
+            JSONObject line = sourceLines.optJSONObject(i);
+            if (line == null) continue;
+            BigDecimal qty = decimalInput(line.optString(L_QTY, "0"));
+            BigDecimal price = decimalInput(line.optString(L_PRICE, "0"));
+            BigDecimal sum = qty.multiply(price);
+            if (priceCol != null) requireSqlAmountFits(priceMetadata, price);
+            if (sumCol != null) requireSqlAmountFits(sumMetadata, sum);
+            rows.add(line);
+            rowAmounts.add(new BigDecimal[]{price, sum});
+            total = total.add(sum);
+        }
+
+        List<Col> headerTotals = new ArrayList<>();
+        for (Col metadata : headerTotalColumns(hShape)) {
+            if (fitsSqlAmount(total, metadata.type, metadata.precision, metadata.scale)) {
+                headerTotals.add(metadata);
+            } else {
+                notes.add("جمع کل در ستون «" + metadata.name
+                        + "» از ظرفیت یا دقت دقیق آن بیشتر است؛ این ستون به‌روزرسانی نشد");
             }
+        }
+
+        for (int i = 0; i < rows.size(); i++) {
+            JSONObject line = rows.get(i);
+            BigDecimal[] amounts = rowAmounts.get(i);
+            BigDecimal price = amounts[0];
+            BigDecimal sum = amounts[1];
+            StringBuilder assignments = new StringBuilder();
+            if (priceCol != null)
+                assignments.append("[").append(priceCol.replace("]", "]]")).append("]=?");
             if (sumCol != null) {
-                if (set.length() > 0) set.append(", ");
-                set.append("[").append(sumCol.replace("]", "]]")).append("]=?");
-                binds.add(sum);
+                if (assignments.length() > 0) assignments.append(", ");
+                assignments.append("[").append(sumCol.replace("]", "]]")).append("]=?");
             }
-            String sql = "UPDATE dbo.[" + lTable.replace("]", "]]") + "] SET " + set
-                    + " WHERE [" + noCol.replace("]", "]]") + "]=? AND ["
-                    + shkaCol.replace("]", "]]") + "]=?";
             PreparedStatement ps = null;
             try {
-                ps = c.prepareStatement(sql);
-                int p = 1;
-                for (Object b : binds) ps.setDouble(p++, ((Number) b).doubleValue());
-                ps.setLong(p++, docNo);
-                try {
-                    ps.setLong(p, Long.parseLong(
-                            Money.en(ln.optString(L_SHKA, "0")).trim()));
-                } catch (Exception e) {
-                    ps.setString(p, ln.optString(L_SHKA, ""));
+                String postedRdf = line.optString("_postedRdf", "").trim();
+                boolean updateByRowId = lineIdMetadata != null && lineIdMetadata.pk
+                        && !lineIdMetadata.identity && !postedRdf.isEmpty();
+                String whereColumn = updateByRowId ? lineIdCol : shkaCol;
+                ps = c.prepareStatement("UPDATE dbo.[" + lTable.replace("]", "]]") + "] SET "
+                        + assignments + " WHERE [" + noCol.replace("]", "]]") + "]=? AND ["
+                        + whereColumn.replace("]", "]]") + "]=?");
+                int parameter = 1;
+                if (priceCol != null) ps.setBigDecimal(parameter++, price);
+                if (sumCol != null) ps.setBigDecimal(parameter++, sum);
+                ps.setLong(parameter++, docNo);
+                if (updateByRowId) {
+                    ps.setLong(parameter, Long.parseLong(postedRdf));
+                } else {
+                    try {
+                        ps.setLong(parameter, Long.parseLong(Money.en(line.optString(L_SHKA, "0")).trim()));
+                    } catch (Exception invalidId) {
+                        ps.setString(parameter, line.optString(L_SHKA, ""));
+                    }
                 }
                 ps.executeUpdate();
             } finally {
                 closeQuiet(ps);
             }
         }
-        // Header totals (best-effort over total-ish columns).
-        String[] totals = {"sumlineall", "all", "jam", "mablagh", "total", "jamkol", "sumall"};
+
         int posted = 0;
-        for (String t : totals) {
-            String hc = matchCol(hShape, t);
-            if (hc == null) continue;
+        for (Col headerColumn : headerTotals) {
             PreparedStatement ps = null;
             try {
                 ps = c.prepareStatement("UPDATE dbo.[" + hTable.replace("]", "]]")
-                        + "] SET [" + hc.replace("]", "]]") + "]=? WHERE ["
+                        + "] SET [" + headerColumn.name.replace("]", "]]") + "]=? WHERE ["
                         + noCol.replace("]", "]]") + "]=?");
-                ps.setDouble(1, total);
+                ps.setBigDecimal(1, total);
                 ps.setLong(2, docNo);
                 ps.executeUpdate();
                 posted++;
-            } catch (Exception ignored) { Diag.ignored("WarehouseWriter:895", ignored); } finally {
+            } catch (Exception failed) {
+                Diag.ignored("WarehouseWriter:completePricesHeader", failed);
+                notes.add("جمع سربرگ در ستون «" + headerColumn.name + "» ثبت نشد");
+            } finally {
                 closeQuiet(ps);
             }
         }
-        if (posted == 0) warnings.add("ستون جمع سربرگ یافت نشد؛ جمع سند در سربرگ ثبت نشد");
-        warnings.add(0, "جمع سند: " + total);
+        if (posted == 0) notes.add("ستون جمع سربرگ یافت نشد یا قابل به‌روزرسانی نبود");
+        notes.add(0, "جمع سند: " + Money.number(total));
         return total;
     }
 

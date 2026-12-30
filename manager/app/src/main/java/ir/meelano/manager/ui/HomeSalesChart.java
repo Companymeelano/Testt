@@ -108,7 +108,7 @@ public final class HomeSalesChart {
             average = finite(averageRials) ? Math.max(0, averageRials) : 0;
             hasSalesActivity = false;
             for (SalesSnapshot.Day day : days) {
-                if (day != null && (Math.abs(day.salesRials) >= 0.005d || day.documents > 0)) {
+                if (day != null && (day.salesRialsExact.signum() != 0 || day.documents > 0)) {
                     hasSalesActivity = true;
                     break;
                 }
@@ -440,7 +440,7 @@ public final class HomeSalesChart {
             bubbleText.setColor(Theme.TEXT);
             bubbleText.setTextSize(sp(9));
             bubbleText.setTextAlign(Paint.Align.CENTER);
-            String primary = Jalali.dispFa(day.date) + "  ·  " + HomeNumberFormatter.money(day.salesRials);
+            String primary = Jalali.dispFa(day.date) + "  ·  " + HomeNumberFormatter.money(day.salesRialsExact);
             canvas.drawText(Charts.fitText(primary, bubbleText, width - Theme.dp(16)),
                     bubble.centerX(), bubble.top + Theme.dp(18), bubbleText);
             bubbleText.setTextSize(sp(8.5f));
@@ -507,7 +507,7 @@ public final class HomeSalesChart {
             if (selectedIndex >= 0 && selectedIndex < days.size()) {
                 SalesSnapshot.Day day = days.get(selectedIndex);
                 announceForAccessibility(Jalali.dispFa(day.date) + "، "
-                        + HomeNumberFormatter.money(day.salesRials) + "، "
+                        + HomeNumberFormatter.money(day.salesRialsExact) + "، "
                         + HomeNumberFormatter.integer(day.documents) + " فاکتور");
             }
             return true;

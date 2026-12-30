@@ -25,6 +25,7 @@ import ir.meelano.manager.ui.FisPrint;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -200,10 +201,11 @@ public class TradeScreen extends Screen {
 
         Row s = d.summary == null ? new Row() : d.summary;
         List<Kit.Kpi> kpis = new ArrayList<>();
-        kpis.add(new Kit.Kpi("جمع", Money.compactRial(s.d("total")), Money.fa(String.valueOf(s.l("docs"))) + " سند", accent()));
-        kpis.add(new Kit.Kpi(sales ? "دریافتی" : "پرداختی", Money.compactRial(s.d("paid")), pct(s.d("paid"), s.d("total")) + " وصول", Theme.SUCCESS));
-        kpis.add(new Kit.Kpi("تخفیف", Money.compactRial(s.d("discount")), "", Theme.WARNING));
-        kpis.add(new Kit.Kpi("مانده", Money.compactRial(Math.max(0, s.d("remain"))), "", Theme.DANGER));
+        kpis.add(new Kit.Kpi("جمع", Money.compactRial(s.bd("total")), Money.fa(String.valueOf(s.l("docs"))) + " سند", accent()));
+        kpis.add(new Kit.Kpi(sales ? "دریافتی" : "پرداختی", Money.compactRial(s.bd("paid")), pct(s.d("paid"), s.d("total")) + " وصول", Theme.SUCCESS));
+        kpis.add(new Kit.Kpi("تخفیف", Money.compactRial(s.bd("discount")), "", Theme.WARNING));
+        BigDecimal remain = s.bd("remain");
+        kpis.add(new Kit.Kpi("مانده", Money.compactRial(remain == null ? BigDecimal.ZERO : remain.max(BigDecimal.ZERO)), "", Theme.DANGER));
         content.addView(a.kit.kpiGrid(kpis, 2), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(12));
 
@@ -331,7 +333,7 @@ public class TradeScreen extends Screen {
                     || "t".equalsIgnoreCase(r.s("tasvieh").trim());
             String status = settled ? "settled" : "unsettled";
             View v = a.kit.invoiceRow("فاکتور " + Money.fa(no), r.s("customer"),
-                    Jalali.shortLabel(r.s("date")), Money.rial(r.d("total")),
+                    Jalali.shortLabel(r.s("date")), Money.rial(r.bd("total")),
                     status, v2 -> openDetailByNo(no));
             LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
             p.setMargins(0, 0, 0, Theme.dp(10));
@@ -370,7 +372,7 @@ public class TradeScreen extends Screen {
             // Without dif_date_alan the server sends −1: derive the delay from the due date.
             if (dd < 0) dd = Jalali.diffDays(r.s("dueDate"), Jalali.todayStr());
             String days = dd >= 0 ? "تأخیر " + Money.fa(String.valueOf(dd)) + " روز • " : "";
-            View v = a.kit.alertRow("فاکتور " + Money.fa(no), days + r.s("party") + " • " + Money.rial(r.d("amount")),
+            View v = a.kit.alertRow("فاکتور " + Money.fa(no), days + r.s("party") + " • " + Money.rial(r.bd("amount")),
                     Theme.DANGER, v2 -> openDetailByNo(no));
             LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
             p.setMargins(0, 0, 0, Theme.dp(10));
@@ -485,11 +487,11 @@ public class TradeScreen extends Screen {
         String desc = head.has("description") ? head.s("description") : head.s("descrip");
         if (!desc.isEmpty()) body.addView(a.kit.kv("شرح", desc, Theme.MUTED), a.kit.lp(-1, -2));
         if (head.has("tafif") && head.d("tafif") > 0)
-            body.addView(a.kit.kv("تخفیف", Money.rial(head.d("tafif")), Theme.TEXT), a.kit.lp(-1, -2));
+            body.addView(a.kit.kv("تخفیف", Money.rial(head.bd("tafif")), Theme.TEXT), a.kit.lp(-1, -2));
         if (head.has("tax") && head.d("tax") > 0)
-            body.addView(a.kit.kv("مالیات", Money.rial(head.d("tax")), Theme.TEXT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("جمع", Money.rial(head.d("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv(sales ? "دریافتی" : "پرداختی", Money.rial(head.d("paid")), Theme.SUCCESS), a.kit.lp(-1, -2));
+            body.addView(a.kit.kv("مالیات", Money.rial(head.bd("tax")), Theme.TEXT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("جمع", Money.rial(head.bd("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv(sales ? "دریافتی" : "پرداختی", Money.rial(head.bd("paid")), Theme.SUCCESS), a.kit.lp(-1, -2));
         String tasvieh = head.has("tasvieh") ? AtiranSchema.tasviehFa(head.s("tasvieh")) : "نامشخص";
         if (!"نامشخص".equals(tasvieh))
             body.addView(a.kit.kv("وضعیت تسویه", tasvieh,
@@ -497,7 +499,7 @@ public class TradeScreen extends Screen {
         double remain = head.d("total") - head.d("paid");
         if (Math.abs(remain) > AtiranSchema.SETTLE_TOLERANCE)
             body.addView(a.kit.kv("مانده", Money.rial(remain), remain > 0 ? Theme.DANGER : Theme.INFO), a.kit.lp(-1, -2));
-        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.d("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
+        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.bd("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
         if (!dt.lines.isEmpty()) {
             body.addView(a.kit.text("اقلام فاکتور", 13f, Theme.TEXT, true), a.kit.lp(-1, -2));
             for (Row r : dt.lines) {

@@ -13,7 +13,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -82,7 +81,7 @@ public final class Docx {
                         t = Money.rialExact(amount);
                     }
                 } else if (cols[j].type == ReportCatalog.T_NUM) {
-                    t = num(r.d(cols[j].key));
+                    t = num(r.bd(cols[j].key));
                 } else if (cols[j].type == ReportCatalog.T_DATE) {
                     t = Jalali.disp(r.s(cols[j].key));
                 } else {
@@ -136,11 +135,8 @@ public final class Docx {
         return 1100;
     }
 
-    private static String num(double v) {
-        if (Double.isNaN(v) || Double.isInfinite(v)) return "0";
-        if (Math.abs(v - Math.round(v)) < 0.005)
-            return String.format(Locale.US, "%,d", Math.round(v));
-        return String.format(Locale.US, "%,.2f", v);
+    private static String num(BigDecimal value) {
+        return Money.number(value);
     }
 
     private static String safe(String s) {

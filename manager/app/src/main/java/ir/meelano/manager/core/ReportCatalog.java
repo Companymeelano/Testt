@@ -85,10 +85,11 @@ public final class ReportCatalog {
     /** Report visibility is role-based as well as screen-based; a hidden row cannot be opened by search. */
     public static boolean availableToRole(Spec spec, String role) {
         if (spec == null) return false;
-        // This report carries invoice amounts and delivery confirmation details; keep it
-        // to the company manager and accounting roles, not the narrower sales dashboard.
+        // This is an operational sales/dispatch queue, so sales leadership needs it as
+        // well as company management and accounting. It contains no profit or ledger detail.
         if ("exit_permit_daily".equals(spec.id))
-            return RoleStore.ADMIN.equals(role) || RoleStore.ACCOUNTANT.equals(role);
+            return RoleStore.ADMIN.equals(role) || RoleStore.ACCOUNTANT.equals(role)
+                    || RoleStore.SALES_MANAGER.equals(role);
         return !RoleStore.SALES_MANAGER.equals(role) || SALES_MANAGER_REPORTS.contains(spec.id);
     }
 

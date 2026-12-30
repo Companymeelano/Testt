@@ -82,6 +82,38 @@ public class ReportCatalogIntegrityTest {
         }
     }
 
+    @Test
+    public void profitByCustomerGroupsByStableCustomerCodeAsWellAsDisplayName() throws Exception {
+        Meta meta = new Meta(connection(loadManifest()));
+        Filter filter = new Filter();
+        filter.from = "1405/01/01";
+        filter.to = "1405/12/29";
+        String shmo = meta.must("sailfact", "طرف‌حساب", "shmo", "SHMO");
+        String customerKey = "TRY_CONVERT(nvarchar(100),h.[" + shmo + "])";
+
+        Queries.Q query = ReportCatalog.query(meta, "profit_by_customer", filter);
+
+        assertTrue("the result must expose the customer key", query.sql.contains(customerKey + " AS code"));
+        assertTrue("duplicate display names must not merge distinct customer codes",
+                query.sql.contains("GROUP BY " + customerKey + ", "));
+    }
+
+    @Test
+    public void lowMarginProductsKeepDistinctProductCodesEvenWhenNamesMatch() throws Exception {
+        Meta meta = new Meta(connection(loadManifest()));
+        Filter filter = new Filter();
+        filter.from = "1405/01/01";
+        filter.to = "1405/12/29";
+        String shka = meta.must("subsailfact", "کد کالا", "SHKA", "shka");
+        String productKey = "TRY_CONVERT(nvarchar(100),d.[" + shka + "])";
+
+        Queries.Q query = ReportCatalog.query(meta, "low_margin_products", filter);
+
+        assertTrue("the result must expose the product key", query.sql.contains(productKey + " AS code"));
+        assertTrue("duplicate product names must not merge different codes",
+                query.sql.contains("GROUP BY " + productKey + ", "));
+    }
+
     // ================= schema fixture (mirrors AtiranSampleSchemaTest) =================
 
     static JSONObject loadManifest() throws Exception {

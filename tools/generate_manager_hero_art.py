@@ -579,6 +579,8 @@ def render_one(convert: str, renderer, name: str, motif: str, seed: int, temp: P
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="report missing expected assets without rendering")
+    parser.add_argument("--missing-only", action="store_true",
+                        help="render only expected images that do not exist yet")
     args = parser.parse_args()
 
     reports, first_by_section = read_report_catalog()
@@ -608,16 +610,21 @@ def main():
     convert = get_convert()
     renderer = get_svg_renderer()
     generated = 0
-    skipped = sum(1 for name in PRESERVE if (RES / name).is_file())
+    skipped = sum(1 for name in expected if (RES / name).is_file()
+                  and (args.missing_only or name in PRESERVE))
     with tempfile.TemporaryDirectory(prefix="manager-hero-svg-") as td:
         temp = Path(td)
         for name, kind in sorted(motifs.items()):
+            if args.missing_only and (RES / f"art_{name}.webp").is_file():
+                continue
             if render_one(convert, renderer, name, MOTIFS.get(kind, MOTIFS["report"]), stable_seed(name), temp):
                 generated += 1
         for report_id, section in reports:
             name = f"report_{report_id}"
             seed = stable_seed(report_id)
             target = RES / f"art_{name}.webp"
+            if args.missing_only and target.is_file():
+                continue
             source = temp / f"{name}.svg"
             png = temp / f"{name}.png"
             source.write_text(svg_document(report_detail_motif(REPORT_KIND.get(section, "report"), seed), seed), encoding="utf-8")

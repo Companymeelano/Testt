@@ -1573,8 +1573,11 @@ public class HomeScreen extends Screen {
         copy.addView(l, a.kit.lp(-1, -2));
         TextView v = a.kit.text(value, 14f, valueColor, true);
         v.setGravity(Gravity.START);
-        v.setSingleLine(true);
+        v.setMaxLines(2);
         v.setEllipsize(TextUtils.TruncateAt.END);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            v.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         copy.addView(v, a.kit.lp(-1, -2));
         row.addView(copy, a.kit.wlp(1f));
         return row;
@@ -1586,6 +1589,19 @@ public class HomeScreen extends Screen {
         Mini(int icon, String label, String value, String note, int valueColor) {
             this.icon = icon; this.label = label; this.value = value; this.note = note; this.valueColor = valueColor;
         }
+    }
+
+    /** Isolate only the numeric token; Persian unit words keep their normal RTL order. */
+    private static String isolateMoney(String value) {
+        if (value == null || value.isEmpty()) return "";
+        int end = value.indexOf(' ');
+        String number = end < 0 ? value : value.substring(0, end);
+        boolean hasDigit = false;
+        for (int i = 0; i < number.length(); i++) {
+            if (Character.isDigit(number.charAt(i))) { hasDigit = true; break; }
+        }
+        if (!hasDigit) return value;
+        return Money.ltrIsolate(number) + (end < 0 ? "" : value.substring(end));
     }
 
     /** A grid of compact tiles; every column shares the row evenly. */
@@ -1614,20 +1630,22 @@ public class HomeScreen extends Screen {
             l.setSingleLine(true);
             l.setEllipsize(TextUtils.TruncateAt.END);
             tile.addView(l, a.kit.lp(-1, -2));
-            TextView v = a.kit.text(m.value, 15f, m.valueColor, true);
+            TextView v = a.kit.text(isolateMoney(m.value), 15f, m.valueColor, true);
             v.setGravity(Gravity.CENTER_HORIZONTAL);
-            v.setSingleLine(true);
+            v.setMaxLines(2);
+            v.setEllipsize(TextUtils.TruncateAt.END);
             if (android.os.Build.VERSION.SDK_INT >= 26) {
                 v.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-            } else {
-                v.setEllipsize(TextUtils.TruncateAt.END);
             }
             tile.addView(v, a.kit.lp(-1, -2));
             if (m.note != null && !m.note.isEmpty()) {
                 TextView n = a.kit.text(m.note, 10.5f, Theme.SUCCESS, true);
                 n.setGravity(Gravity.CENTER_HORIZONTAL);
-                n.setSingleLine(true);
+                n.setMaxLines(2);
                 n.setEllipsize(TextUtils.TruncateAt.END);
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    n.setAutoSizeTextTypeUniformWithConfiguration(9, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+                }
                 tile.addView(n, a.kit.lp(-1, -2));
             }
             LinearLayout.LayoutParams tp = a.kit.wlp(1f);
@@ -1749,17 +1767,18 @@ public class HomeScreen extends Screen {
                 R.drawable.mi_refresh, navChip("گزارش برگشتی‌ها", "reports")),
                 a.kit.lp(-1, -2));
         long docs = 0;
-        double total = 0;
+        BigDecimal total = BigDecimal.ZERO;
         if (d.returns != null) for (Row r : d.returns) {
             docs += r.l("docs");
-            total += r.d("total");
+            BigDecimal amount = r.bd("total");
+            if (amount != null) total = total.add(amount);
         }
         if (docs == 0) {
             card.addView(a.kit.kv("سند برگشتی فعالی در این بازه ثبت نشده", "✓", Theme.SUCCESS), a.kit.lp(-1, -2));
         } else {
             // One wide summary line, then one compact tile per kind of return.
             card.addView(statRow(R.drawable.mi_refresh, "برگشتی ۳۰ روز اخیر",
-                    Money.fa(String.valueOf(docs)) + " سند • " + Money.compactMoney(total), Theme.GOLD),
+                    Money.fa(String.valueOf(docs)) + " سند • " + isolateMoney(Money.compactMoney(total)), Theme.GOLD),
                     a.kit.lp(-1, -2));
             card.addView(a.kit.gap(10));
             List<Mini> tiles = new ArrayList<>();
@@ -1769,9 +1788,10 @@ public class HomeScreen extends Screen {
                 String label = r.s("label");
                 if (label == null || label.trim().isEmpty()) continue;
                 tiles.add(new Mini(returnIcon(label), label,
-                        Money.fa(String.valueOf(r.l("docs"))) + " سند", Money.compactMoney(r.bd("total")), Theme.TEXT));
+                        Money.fa(String.valueOf(r.l("docs"))) + " سند",
+                        isolateMoney(Money.compactMoney(r.bd("total"))), Theme.TEXT));
             }
-            if (!tiles.isEmpty()) card.addView(miniGrid(tiles, 3), a.kit.lp(-1, -2));
+            if (!tiles.isEmpty()) card.addView(miniGrid(tiles, a.kit.isWide() ? 3 : 2), a.kit.lp(-1, -2));
         }
         card.addView(a.kit.text("ابطالی‌های فاکتور در آمار اسناد برگشتی لحاظ نمی‌شوند.",
                 9.5f, Theme.MUTED, false), a.kit.lp(-1, -2));
@@ -1951,9 +1971,12 @@ public class HomeScreen extends Screen {
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         tile.addView(title, a.kit.lp(-1, -2));
-        TextView amount = a.kit.text(value, 11.5f, accent, true);
-        amount.setSingleLine(true);
+        TextView amount = a.kit.text(isolateMoney(value), 11.5f, accent, true);
+        amount.setMaxLines(2);
         amount.setEllipsize(TextUtils.TruncateAt.END);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            amount.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         tile.addView(amount, a.kit.lp(-1, -2));
         return tile;
     }

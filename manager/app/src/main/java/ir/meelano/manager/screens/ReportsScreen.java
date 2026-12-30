@@ -132,25 +132,30 @@ public class ReportsScreen extends Screen {
     }
 
     private int sectionAccent(String section) {
-        if ("ویژه مدیر".equals(section)) return Theme.GOLD;
-        if ("فروش".equals(section)) return Theme.SALES_HUE;
-        if ("خرید".equals(section)) return Theme.BUY_HUE;
-        if ("دریافتی‌ها و پرداخت".equals(section)) return Theme.SUCCESS;
-        if ("چک‌ها".equals(section)) return Theme.INFO;
-        if ("عملکرد صندوق".equals(section)) return Theme.GOLD;
-        if ("خزانه‌داری".equals(section)) return Theme.GOLD;
-        if ("کالا و انبار".equals(section)) return Theme.VIOLET;
-        if ("مشتریان".equals(section)) return Theme.SUCCESS;
-        if ("ویزیتورها".equals(section)) return Theme.WARNING;
-        if ("سود و زیان".equals(section)) return Theme.GOLD;
-        if ("بانک و صندوق".equals(section)) return Theme.INFO;
-        if ("پرسنل و نظارت".equals(section)) return Theme.STEEL;
-        if ("هوشمند".equals(section)) return Theme.VIOLET;
-        if ("هزینه‌ها".equals(section)) return Theme.ROSE;
-        if ("برگشتی و ابطالی".equals(section)) return Theme.DANGER;
-        if ("تحلیل ویزیتور و مسیر".equals(section)) return Theme.WARNING;
-        if ("سرفصل‌ها".equals(section)) return Theme.GOLD_SOFT;
-        return Theme.MUTED;
+        return accentForSection(section, Theme.isLight());
+    }
+
+    /** Stable, high-contrast hues keep every report family recognizable in all Manager skins. */
+    static int accentForSection(String section, boolean light) {
+        if ("ویژه مدیر".equals(section)) return light ? 0xFF805B18 : 0xFFE4C06D;
+        if ("فروش".equals(section)) return light ? 0xFFA94F00 : 0xFFFFAA70;
+        if ("مشتریان".equals(section)) return light ? 0xFF176B45 : 0xFF67D59D;
+        if ("تحلیل ویزیتور و مسیر".equals(section)) return light ? 0xFF355D94 : 0xFF8CB9FF;
+        if ("خرید".equals(section)) return light ? 0xFF9B2F5B : 0xFFFF9BC1;
+        if ("دریافتی‌ها و پرداخت".equals(section)) return light ? 0xFF1C6B63 : 0xFF73D4C2;
+        if ("چک‌ها".equals(section)) return light ? 0xFF674AA6 : 0xFFBBA8FF;
+        if ("عملکرد صندوق".equals(section)) return light ? 0xFF166C53 : 0xFF89D4A3;
+        if ("بانک و صندوق".equals(section)) return light ? 0xFF2C5878 : 0xFF90BCEB;
+        if ("خزانه‌داری".equals(section)) return light ? 0xFF5B4B87 : 0xFFC6B1F0;
+        if ("کالا و انبار".equals(section)) return light ? 0xFF536F24 : 0xFFB9D982;
+        if ("سرفصل‌ها".equals(section)) return light ? 0xFF405E85 : 0xFF9EB7DB;
+        if ("سود و زیان".equals(section)) return light ? 0xFF8A4A12 : 0xFFF3C27A;
+        if ("هزینه‌ها".equals(section)) return light ? 0xFF9F3451 : 0xFFFF99AF;
+        if ("پرسنل و نظارت".equals(section)) return light ? 0xFF4F5E70 : 0xFFAAB8C8;
+        if ("برگشتی و ابطالی".equals(section)) return light ? 0xFFB3261E : 0xFFFF8179;
+        if ("هوشمند".equals(section)) return light ? 0xFF087E8B : 0xFF61D0DA;
+        if ("گزارش‌های اختصاصی".equals(section)) return light ? 0xFF693F8F : 0xFFC9A7F1;
+        return light ? 0xFF667085 : 0xFF9AA3B5;
     }
 
     private int sectionIcon(String section) {
@@ -356,8 +361,8 @@ public class ReportsScreen extends Screen {
                 else subCounts.set(ix, subCounts.get(ix) + 1);
             }
             for (int i = 0; i < subs.size(); i++) {
-                if (i > 0) content.addView(a.kit.gap(10));
-                content.addView(catCard(subs.get(i), subCounts.get(i)), a.kit.lp(-1, -2));
+                if (i > 0) content.addView(a.kit.gap(8));
+                content.addView(treasurySectionRow(subs.get(i), subCounts.get(i)), a.kit.lp(-1, -2));
             }
             return;
         }
@@ -375,15 +380,17 @@ public class ReportsScreen extends Screen {
         addReportRows(content, filteredReports("", selCat));
     }
 
-    /** Stable manager order: controls, sales/customer growth and field team, then supply and finance. */
+    /** Stable manager order: action, customers and field team, supply, then finance and controls. */
+    private static final String[] SECTION_PRIORITY = {"ویژه مدیر", "فروش", "مشتریان",
+            "تحلیل ویزیتور و مسیر", "خرید", ReportCatalog.TREASURY, "کالا و انبار",
+            "سود و زیان", "برگشتی و ابطالی", "هوشمند", "پرسنل و نظارت",
+            "گزارش‌های اختصاصی"};
+
     private static void sortSectionsByPriority(List<String> sections, List<Integer> counts) {
-        String[] priority = {"ویژه مدیر", "فروش", "مشتریان", "تحلیل ویزیتور و مسیر",
-                "خرید", ReportCatalog.TREASURY, "چک‌ها", "کالا و انبار", "سرفصل‌ها",
-                "سود و زیان", "هزینه‌ها", "پرسنل و نظارت", "برگشتی و ابطالی",
-                "هوشمند", "گزارش‌های اختصاصی"};
         for (int i = 0; i < sections.size(); i++) {
             for (int j = i + 1; j < sections.size(); j++) {
-                if (sectionPriority(sections.get(j), priority) < sectionPriority(sections.get(i), priority)) {
+                if (sectionPriority(sections.get(j), SECTION_PRIORITY)
+                        < sectionPriority(sections.get(i), SECTION_PRIORITY)) {
                     String section = sections.get(i);
                     sections.set(i, sections.get(j));
                     sections.set(j, section);
@@ -416,7 +423,17 @@ public class ReportsScreen extends Screen {
                 continue;
             out.add(spec);
         }
+        // Search across the catalog follows the same manager-first category order as the landing page.
+        if (section == null && out.size() > 1) {
+            java.util.Collections.sort(out, (left, right) -> Integer.compare(
+                    reportSectionPriority(left.section), reportSectionPriority(right.section)));
+        }
         return out;
+    }
+
+    private static int reportSectionPriority(String section) {
+        return sectionPriority(ReportCatalog.isTreasurySection(section) ? ReportCatalog.TREASURY : section,
+                SECTION_PRIORITY);
     }
 
     private void addReportRows(LinearLayout content, List<ReportCatalog.Spec> rows) {
@@ -534,6 +551,8 @@ public class ReportsScreen extends Screen {
             case "changes": return R.drawable.mi_history;
             case "profit_daily": return R.drawable.mi_trending_up;
             case "profit_by_product": return R.drawable.mi_sell;
+            case "profit_by_customer": return R.drawable.mi_group;
+            case "low_margin_products": return R.drawable.mi_trending_down;
             case "profit_costs": return R.drawable.mi_trending_down;
             case "sales_notconfirmed": return R.drawable.mi_pending;
             case "buy_notconfirmed": return R.drawable.mi_assignment_late;
@@ -546,38 +565,92 @@ public class ReportsScreen extends Screen {
     }
 
     private View catCard(final String section, int count) {
-        LinearLayout c = a.kit.card(sectionAccent(section));
-        // Category colours are not statuses: keep the cards calm and theme-aware.
-        c.setBackground(Theme.card());
+        final int color = sectionAccent(section);
+        LinearLayout c = a.kit.card(color);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setMinimumHeight(Theme.dp(122));
+        c.setMinimumHeight(Theme.dp(142));
+        c.setPadding(Theme.dp(11), Theme.dp(12), Theme.dp(11), Theme.dp(12));
+        FrameLayout badge = new FrameLayout(a);
+        badge.setBackground(Theme.avatar(Theme.alpha(color, Theme.isLight() ? 34 : 42)));
         ImageView iv = new ImageView(a);
         try {
             int art = Theme.icon3d(sectionIcon(section));
             iv.setImageResource(art);
             if (Theme.isIcon3d(art)) iv.clearColorFilter();
-            else iv.setColorFilter(sectionAccent(section));
-        } catch (Exception ignored) { Diag.ignored("ReportsScreen:349", ignored); }
-        int sz = Theme.dp(44);
-        c.addView(iv, new LinearLayout.LayoutParams(sz, sz));
-        c.addView(a.kit.gap(6));
-        android.widget.TextView t = a.kit.text(section, 14f, Theme.TEXT, true);
-        t.setGravity(Gravity.CENTER);
-        t.setMaxLines(2);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        c.addView(t, a.kit.lp(-1, -2));
-        android.widget.TextView u = a.kit.text(Money.fa(String.valueOf(count)) + " گزارش", 11.5f, Theme.MUTED, false);
-        u.setGravity(Gravity.CENTER);
-        u.setSingleLine(true);
-        c.addView(u, a.kit.lp(-1, -2));
+            else iv.setColorFilter(color);
+        } catch (Exception ignored) { Diag.ignored("ReportsScreen:categoryArt", ignored); }
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        badge.addView(iv, new FrameLayout.LayoutParams(Theme.dp(38), Theme.dp(38), Gravity.CENTER));
+        c.addView(badge, new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(52)));
+        c.addView(a.kit.gap(7));
+
+        TextView title = a.kit.text(section, 13.5f, color, true);
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(title, a.kit.lp(-1, -2));
+        c.addView(a.kit.gap(5));
+
+        TextView countBadge = a.kit.text(Money.fa(String.valueOf(count)) + " گزارش",
+                10.5f, color, true);
+        countBadge.setGravity(Gravity.CENTER);
+        countBadge.setSingleLine(true);
+        countBadge.setPadding(Theme.dp(9), Theme.dp(3), Theme.dp(9), Theme.dp(3));
+        countBadge.setBackground(Theme.pill(color));
+        c.addView(countBadge, a.kit.lp(-2, -2));
         c.setContentDescription(section + "؛ " + Money.fa(String.valueOf(count)) + " گزارش");
-        c.addView(a.kit.gap(2));
         Theme.pressable(c);
         c.setOnClickListener(v -> {
             selCat = section;
             render(contentRef);
         });
         return c;
+    }
+
+    /** Full-width treasury subcategories use a concise, color-coded row instead of oversized tiles. */
+    private View treasurySectionRow(final String section, int count) {
+        final int color = sectionAccent(section);
+        LinearLayout row = a.kit.h();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Theme.dp(12), Theme.dp(10), Theme.dp(12), Theme.dp(10));
+        row.setBackground(Theme.cardAccent(color));
+        Theme.lift(row, Theme.cardElevation());
+
+        FrameLayout badge = new FrameLayout(a);
+        badge.setBackground(Theme.avatar(Theme.alpha(color, Theme.isLight() ? 30 : 38)));
+        badge.addView(a.kit.icon(sectionIcon(section), color, 21),
+                new FrameLayout.LayoutParams(Theme.dp(23), Theme.dp(23), Gravity.CENTER));
+        row.addView(badge, new LinearLayout.LayoutParams(Theme.dp(42), Theme.dp(42)));
+        row.addView(a.kit.space(10));
+
+        TextView title = a.kit.text(section, 13.5f, color, true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(title, a.kit.wlp(1f));
+        row.addView(a.kit.space(8));
+
+        TextView countBadge = a.kit.text(Money.fa(String.valueOf(count)) + " گزارش",
+                10.5f, color, true);
+        countBadge.setGravity(Gravity.CENTER);
+        countBadge.setSingleLine(true);
+        countBadge.setPadding(Theme.dp(9), Theme.dp(5), Theme.dp(9), Theme.dp(5));
+        countBadge.setBackground(Theme.pill(color));
+        row.addView(countBadge, a.kit.lp(-2, -2));
+        row.addView(a.kit.space(6));
+
+        ImageView arrow = new ImageView(a);
+        arrow.setImageResource(R.drawable.mi_chevron_left);
+        arrow.setColorFilter(color);
+        arrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        row.addView(arrow, new LinearLayout.LayoutParams(Theme.dp(22), Theme.dp(38)));
+        row.setContentDescription(section + "؛ " + Money.fa(String.valueOf(count)) + " گزارش؛ باز کردن بخش");
+        Theme.pressable(row);
+        row.setOnClickListener(v -> {
+            selCat = section;
+            render(contentRef);
+        });
+        return row;
     }
 
     private static boolean isExitPermitDaily(String id) {

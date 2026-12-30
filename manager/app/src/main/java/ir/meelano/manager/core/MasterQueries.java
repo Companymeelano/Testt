@@ -961,6 +961,7 @@ public final class MasterQueries {
         String dc = Sql.dateCond(Sql.date10("x", dateCol), f.from, f.to, binds);
         String inner = "WHERE " + (dc.isEmpty() ? "1=1" : dc)
                 + Sql.activeAnd(cols, "x") + Sql.softAnd(cols, "x");
+        String code = "TRY_CONVERT(nvarchar(100),d.[" + shka + "])";
         String label = "COALESCE(" + (invName == null ? "" : Sql.txt("i", invName, 250) + ",")
                 + Sql.txt("d", shka, 120) + ",N'—')";
         String sales = "ISNULL(SUM(" + Sql.num("d", sum) + "),0)";
@@ -969,6 +970,7 @@ public final class MasterQueries {
         String margin = "CASE WHEN " + sales + "<>0 THEN ROUND(" + profit
                 + "*100.0/" + sales + ",1) ELSE 0 END";
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + label + " AS label"
+                + ", " + code + " AS code"
                 + ", ISNULL(SUM(TRY_CONVERT(decimal(19,3),d.[" + qty + "])),0) AS qty"
                 + ", " + sales + " AS sales, " + cogs + " AS cogs, " + profit + " AS profit"
                 + ", " + margin + " AS margin FROM " + Sql.dedupe("sailfact", numberCol, "h", inner)
@@ -976,7 +978,7 @@ public final class MasterQueries {
                 + "])=TRY_CONVERT(nvarchar(100),h.[" + numberCol + "])"
                 + " LEFT JOIN dbo.inventory i ON TRY_CONVERT(nvarchar(100),i.[" + invShka
                 + "])=TRY_CONVERT(nvarchar(100),d.[" + shka + "])"
-                + " GROUP BY " + label + " HAVING " + sales + ">0 ORDER BY 6 ASC", binds);
+                + " GROUP BY " + code + ", " + label + " HAVING " + sales + ">0 ORDER BY 7 ASC", binds);
     }
 
     /** Other costs (UNION of resolvable sources): label,total. */
@@ -1408,13 +1410,13 @@ public final class MasterQueries {
         String sales = "ISNULL(SUM(" + Sql.num("d", sum) + "),0)";
         String cogs = "ISNULL(SUM(" + cogsLine(m, qty, "d", "i") + "),0)";
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + label + " AS label"
-                + ", MIN(" + code + ") AS code, COUNT(DISTINCT h.[" + numberCol + "]) AS docs"
+                + ", " + code + " AS code, COUNT(DISTINCT h.[" + numberCol + "]) AS docs"
                 + ", " + sales + " AS sales, " + cogs + " AS cogs, (" + sales + "-" + cogs + ") AS profit"
                 + " FROM " + Sql.dedupe("sailfact", numberCol, "h", inner)
                 + " JOIN dbo.subsailfact d ON TRY_CONVERT(nvarchar(100),d.[" + linkCol + "])=TRY_CONVERT(nvarchar(100),h.[" + numberCol + "])"
                 + " LEFT JOIN dbo.inventory i ON TRY_CONVERT(nvarchar(100),i.[" + invShka + "])=TRY_CONVERT(nvarchar(100),d.[" + shka + "])"
                 + join
-                + " GROUP BY " + label + " ORDER BY 6 DESC", binds);
+                + " GROUP BY " + code + ", " + label + " ORDER BY 6 DESC", binds);
     }
 
     // =====================================================================================

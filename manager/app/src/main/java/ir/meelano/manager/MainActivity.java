@@ -778,9 +778,9 @@ public class MainActivity extends Activity {
 
         // content (centered max-width column on tablets / wide screens)
         scroll = new ScrollView(this);
-        // A small end inset keeps the final action fully scrollable above the fixed navigation dock.
+        // Extra end inset keeps the last value/action comfortably clear of the fixed navigation dock.
         scroll.setClipToPadding(false);
-        scroll.setPadding(0, 0, 0, Theme.dp(14));
+        scroll.setPadding(0, 0, 0, Theme.dp(24));
         scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
             setBrandHeaderCollapsed("products".equals(currentId) && y > Theme.dp(48));
         });

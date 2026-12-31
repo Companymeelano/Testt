@@ -85,7 +85,7 @@ public final class SmartReportImage {
             Drawable logo = context.getDrawable(Theme.logoRes());
             if (logo != null) {
                 logo = logo.mutate();
-                logo.setTint(Theme.isNuts() ? DesignTokens.GOLD_DARK : Theme.GOLD);
+                if (!Theme.isMeelano()) logo.setTint(Theme.GOLD);
                 logo.setBounds(margin + 20, 74, margin + 150, 204);
                 logo.draw(canvas);
             }

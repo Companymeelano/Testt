@@ -110,13 +110,13 @@ public class MainActivity extends Activity {
     private View navCapsule;
     private android.widget.ImageView linkIcon;
 
-    /** Connection-state icon: emerald and gold in the nut theme, the navy set otherwise. */
+    /** Connection-state artwork follows the MEELANO emerald palette when that skin is active. */
     private int linkRes(int base) {
-        if (!Theme.isNuts()) return base;
-        if (base == R.drawable.link_probe) return R.drawable.link_probe_nut;
-        if (base == R.drawable.link_wan) return R.drawable.link_wan_nut;
-        if (base == R.drawable.link_lan) return R.drawable.link_lan_nut;
-        if (base == R.drawable.link_off) return R.drawable.link_off_nut;
+        if (!Theme.isMeelano()) return base;
+        if (base == R.drawable.link_probe) return R.drawable.link_probe_meelano;
+        if (base == R.drawable.link_wan) return R.drawable.link_wan_meelano;
+        if (base == R.drawable.link_lan) return R.drawable.link_lan_meelano;
+        if (base == R.drawable.link_off) return R.drawable.link_off_meelano;
         return base;
     }
     private android.net.ConnectivityManager.NetworkCallback linkCb = null;
@@ -727,14 +727,14 @@ public class MainActivity extends Activity {
             tools.addView(toolCell(toolIcon(R.drawable.mi_search), "جستجو", "جستجو", () -> nav("search")), toolLp());
 
         final android.widget.ImageView themeIcon = toolIcon(R.drawable.mi_contrast);
-        if (!tiny) tools.addView(toolCell(themeIcon, "تم", "تغییر تم روشن / تیره", () -> {
+        if (!tiny) tools.addView(toolCell(themeIcon, "تم", "تغییر پوستهٔ MEELANO: تیره، روشن یا زمردی", () -> {
             if (ir.meelano.manager.ui.Ui.motionOk(this))
                 themeIcon.animate().rotationBy(180f).setDuration(420).start();
-            // Cycle: dark → light → nuts → dark.
+            // Cycle through the three MEELANO skins: obsidian, ivory, then executive emerald.
             String cur = settings.themeMode();
-            String next = "dark".equals(cur) ? "light" : "light".equals(cur) ? "nuts" : "dark";
+            String next = "dark".equals(cur) ? "light" : "light".equals(cur) ? "meelano" : "dark";
             settings.setThemeMode(next);
-            kit.toast("nuts".equals(next) ? "تم آجیل و خشکبار فعال شد" : "light".equals(next) ? "تم روشن فعال شد" : "تم تیره فعال شد");
+            kit.toast("meelano".equals(next) ? "پوستهٔ زمردی MEELANO فعال شد" : "light".equals(next) ? "پوستهٔ روشن فعال شد" : "پوستهٔ تیره فعال شد");
             refreshTheme();
         }), toolLp());
 
@@ -794,19 +794,17 @@ public class MainActivity extends Activity {
         bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        // Share the same compact rhythm in every skin; only the nut dock's outer margin floats.
+        // Share one compact rhythm across all three MEELANO skins.
         bottomBar.setPadding(Theme.dp(6), Theme.dp(8), Theme.dp(6), Theme.dp(10));
         bottomHost = new android.widget.FrameLayout(this);
-        bottomHost.setBackground(Theme.isNuts() ? Theme.navDock() : Theme.bottomBar());
+        bottomHost.setBackground(Theme.bottomBar());
         navCapsule = new View(this);
         navCapsule.setVisibility(View.GONE);
         navCapsule.setBackground(Theme.bottomNavSelected());
         bottomHost.addView(navCapsule, new android.widget.FrameLayout.LayoutParams(Theme.dp(40), Theme.dp(40),
                 Gravity.TOP | Gravity.LEFT));
         bottomHost.addView(bottomBar, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams hostLp = kit.lp(-1, -2);
-        if (Theme.isNuts()) hostLp.setMargins(Theme.dp(12), 0, Theme.dp(12), Theme.dp(6));
-        root.addView(bottomHost, hostLp);
+        root.addView(bottomHost, kit.lp(-1, -2));
 
         setContentView(root);
 

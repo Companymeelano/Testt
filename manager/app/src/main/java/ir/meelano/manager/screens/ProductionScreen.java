@@ -102,7 +102,7 @@ public final class ProductionScreen extends Screen {
         android.widget.ImageView artwork = HeroArtwork.forScreen(a, id());
         if (artwork != null) {
             head.addView(artwork, new LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)));
-        } else if (!Theme.isLight() && !Theme.isNuts()) {
+        } else if (!Theme.isLight() && !Theme.isMeelano()) {
             android.widget.ImageView emblem = new android.widget.ImageView(a);
             emblem.setImageResource(R.drawable.icon3d_production);
             emblem.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);

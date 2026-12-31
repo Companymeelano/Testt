@@ -30,8 +30,8 @@ public final class DesignTokens {
     public static final int NIGHT_TEXT = 0xFFF6F4EC;
     public static final int NIGHT_MUTED = 0xFFB8C5BE;
 
-    // Quiet Fintech surfaces: neutral canvas, one emerald action color, no decorative gold slabs.
-    // The legacy brand palette above stays available for Nuts identity and exported documents.
+    // Quiet application surfaces: neutral canvas, one emerald action color, no decorative slabs.
+    // The Executive Emerald theme uses the shared NIGHT palette above; these remain preview tokens.
     public static final int APP_LIGHT_BG = 0xFFF4F5F1;
     public static final int APP_LIGHT_SURFACE = 0xFFFFFFFF;
     public static final int APP_LIGHT_SURFACE_2 = 0xFFF8F9F6;

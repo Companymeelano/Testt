@@ -12,8 +12,7 @@ import ir.meelano.manager.core.Jalali;
 import ir.meelano.manager.data.Settings;
 
 /**
- * Luxury theme engine: two skins («Midnight Gold» dark, «Ivory Royal» light)
- * × six accent colors, applied to the WHOLE app at runtime.
+ * MEELANO theme engine: obsidian, ivory and executive-emerald skins applied to the WHOLE app at runtime.
  *
  * Colors are plain static fields (not constants) on purpose: every screen,
  * chart and drawable reads them fresh on each render, so switching theme +
@@ -33,9 +32,9 @@ public final class Theme {
     public static int BG = 0xFF0C1220;
     public static int SURFACE = 0xFF151D31;
     public static int SURFACE2 = 0xFF1D2742;
-    /** Current accent (gold by default). */
+    /** Current primary accent (gold in obsidian, emerald in the signature MEELANO skin). */
     public static int GOLD = 0xFFD9AE5A;
-    /** Current accent, soft variant (readable on the background). */
+    /** Current accent's readable soft companion. */
     public static int GOLD_SOFT = 0xFFF1D493;
     public static int TEXT = 0xFFF4EFE4;
     public static int MUTED = 0xFF9AA3B5;
@@ -50,13 +49,15 @@ public final class Theme {
     public static final int BUY_HUE = 0xFFFF5FA2;
 
     private static boolean light = false;
-    /** «آجیل و خشکبار»: the light skin plus nut artwork and nut icons. */
-    private static boolean nuts = false;
-    public static boolean isNuts() { return nuts; }
+    /** Signature MEELANO executive-emerald skin, distinct from ivory and obsidian. */
+    private static boolean meelano = false;
+    public static boolean isMeelano() { return meelano; }
 
-    /** MEELANO crest: gold on emerald in the nut theme, the classic black-and-gold badge otherwise. */
-    public static int logoRes() { return nuts ? R.drawable.meelano_nuts : R.drawable.meelano_3d; }
-    /** Application context, used only to load the light skin artwork. */
+    /** Official MEELANO crown-M mark, in the matching emerald colorway when selected. */
+    public static int logoRes() {
+        return meelano ? R.drawable.meelano_emerald : R.drawable.meelano_3d;
+    }
+    /** Application context, used to resolve branded bitmap artwork. */
     private static Context appCtx;
     /** Mirror of !light for call sites (charts, tables). */
     public static boolean DARK = true;
@@ -75,43 +76,13 @@ public final class Theme {
 
     public static boolean isLight() { return light; }
 
-    /** Map selected prominent concepts to branded 3D artwork; compact controls keep the shared vectors. */
     /**
-     * Nut theme icons: false = the gold 3D set from the approved reference (plain gold on the
-     * ivory and emerald surfaces). true = the emerald medallion set. One flag switches back.
-     */
-    public static final boolean NUT_MEDALLIONS = false;
-
-    /** Nut-theme medallion icons (emerald medallion, gold rim) for the main sections; 0 = none. */
-    private static int medal(int vector) {
-        if (vector == R.drawable.mi_home) return R.drawable.icon3d_medal_home;
-        if (vector == R.drawable.mi_group) return R.drawable.icon3d_medal_customers;
-        if (vector == R.drawable.mi_inventory_2) return R.drawable.icon3d_medal_inventory;
-        if (vector == R.drawable.mi_grid_view) return R.drawable.icon3d_medal_products;
-        if (vector == R.drawable.mi_bar_chart) return R.drawable.icon3d_medal_reports;
-        if (vector == R.drawable.mi_settings) return R.drawable.icon3d_medal_settings;
-        if (vector == R.drawable.mi_search) return R.drawable.icon3d_medal_search;
-        if (vector == R.drawable.mi_cheque) return R.drawable.icon3d_medal_cheque;
-        if (vector == R.drawable.mi_calendar_month) return R.drawable.icon3d_medal_dues;
-        if (vector == R.drawable.mi_person) return R.drawable.icon3d_medal_account;
-        if (vector == R.drawable.mi_refresh) return R.drawable.icon3d_medal_refresh;
-        if (vector == R.drawable.mi_contrast) return R.drawable.icon3d_medal_theme;
-        if (vector == R.drawable.mi_zoom) return R.drawable.icon3d_medal_zoom;
-        if (vector == R.drawable.mi_star_shine) return R.drawable.icon3d_medal_assistant;
-        if (vector == R.drawable.mi_widgets) return R.drawable.icon3d_medal_more;
-        if (vector == R.drawable.mi_diamond) return R.drawable.icon3d_medal_goldbar;
-        if (vector == R.drawable.mi_trending_up) return R.drawable.icon3d_medal_dollar;
-        return 0;
-    }
-
-    /**
-     * Header toolbar and bottom nav icons. In the nut theme they use the emerald set, pulled from
-     * the emerald of the MEELANO nut crest, so the chrome and the logo read as one colour family.
-     * Content icons keep the gold set. Falls back to the gold icon if no emerald twin exists.
+     * Header and navigation use the MEELANO emerald artwork set. Content icons retain their
+     * own subject artwork and fall back safely when a dedicated emerald twin is unavailable.
      */
     public static int chrome3d(int vector) {
         int base = icon3d(vector);
-        if (!nuts || NUT_MEDALLIONS || appCtx == null || !isIcon3d(base)) return base;
+        if (!meelano || appCtx == null || !isIcon3d(base)) return base;
         try {
             String n = appCtx.getResources().getResourceEntryName(base);
             // The medallions of the gold set have their own name; the emerald twin is the same
@@ -124,14 +95,13 @@ public final class Theme {
     }
 
     /**
-     * The 3D icon of the manager's board in the nut theme: the emerald twin of the
-     * section's icon, so the board, the header and the tab bar read as one family.
-     * The medallion names are folded to their plain twin (medal_sales -> sales).
-     * The other skins keep the gold set, and a section without a twin keeps its icon.
+     * The 3D icon of the MEELANO dashboard: the emerald twin of the section's icon,
+     * so the board, header and tab bar read as one family. The medallion names are folded
+     * to their plain twin (medal_sales -> sales); missing twins keep the source artwork.
      */
     public static int emerald3d(int vector) {
         int base = icon3d(vector);
-        if (!nuts || NUT_MEDALLIONS || appCtx == null || !isIcon3d(base)) return base;
+        if (!meelano || appCtx == null || !isIcon3d(base)) return base;
         try {
             String n = appCtx.getResources().getResourceEntryName(base);
             if (!n.startsWith("icon3d_")) return base;
@@ -143,10 +113,6 @@ public final class Theme {
     }
 
     public static int icon3d(int vector) {
-        if (NUT_MEDALLIONS && nuts) {
-            int m = medal(vector);
-            if (m != 0) return m;
-        }
         // A coherent 3D set for the command room and financial sections, shared by all three themes.
         // The source artwork is a transparent emerald/gold medallion, so it remains legible on ivory and obsidian.
         if (vector == R.drawable.mi_warehouse) return R.drawable.icon3d_production;
@@ -160,8 +126,8 @@ public final class Theme {
         if (vector == R.drawable.mi_request_quote) return R.drawable.icon3d_medal_sales;
         if (vector == R.drawable.mi_add_shopping_cart) return R.drawable.icon3d_medal_purchase;
         if (vector == R.drawable.mi_warning) return R.drawable.icon3d_medal_alert;
-        if (!light) {
-            // Dark skin: icons rendered on black, with a brighter gold glow.
+        if (!light && !meelano) {
+            // Obsidian skin: icons rendered on near-black, with a brighter gold glow.
             if (vector == R.drawable.mi_lightbulb) return R.drawable.icon3d_dark_assistant;
             if (vector == R.drawable.mi_trending_down) return R.drawable.icon3d_dark_cash_out;
             if (vector == R.drawable.mi_assignment_return) return R.drawable.icon3d_dark_refresh;
@@ -192,11 +158,11 @@ public final class Theme {
         if (vector == R.drawable.mi_widgets) return R.drawable.icon3d_more;
         if (vector == R.drawable.mi_calendar_month) return R.drawable.icon3d_dues;
         if (vector == R.drawable.mi_zoom) return R.drawable.icon3d_zoom;
-        if (vector == R.drawable.mi_sell) return light ? R.drawable.icon3d_light_tag : R.drawable.icon3d_dark_tag;
-        if (vector == R.drawable.mi_point_of_sale) return nuts ? R.drawable.icon3d_medal_sales : R.drawable.icon3d_sales;
-        if (vector == R.drawable.mi_shopping_cart) return nuts ? R.drawable.icon3d_medal_purchase : R.drawable.icon3d_purchase;
-        if (vector == R.drawable.mi_receipt_long) return nuts ? R.drawable.icon3d_medal_cash_in : R.drawable.icon3d_cash_in;
-        if (vector == R.drawable.mi_payments) return nuts ? R.drawable.icon3d_medal_cash_out : R.drawable.icon3d_cash_out;
+        if (vector == R.drawable.mi_sell) return light || meelano ? R.drawable.icon3d_light_tag : R.drawable.icon3d_dark_tag;
+        if (vector == R.drawable.mi_point_of_sale) return meelano ? R.drawable.icon3d_medal_sales : R.drawable.icon3d_sales;
+        if (vector == R.drawable.mi_shopping_cart) return meelano ? R.drawable.icon3d_medal_purchase : R.drawable.icon3d_purchase;
+        if (vector == R.drawable.mi_receipt_long) return meelano ? R.drawable.icon3d_medal_cash_in : R.drawable.icon3d_cash_in;
+        if (vector == R.drawable.mi_payments) return meelano ? R.drawable.icon3d_medal_cash_out : R.drawable.icon3d_cash_out;
         if (vector == R.drawable.mi_cheque) return R.drawable.icon3d_cheque;
         if (vector == R.drawable.mi_inventory_2) return R.drawable.icon3d_inventory;
         if (vector == R.drawable.mi_group) return R.drawable.icon3d_customers;
@@ -218,9 +184,8 @@ public final class Theme {
         if (res == R.drawable.visitor3d_assistant || res == R.drawable.visitor3d_customers
                 || res == R.drawable.visitor3d_prefactor || res == R.drawable.visitor3d_products
                 || res == R.drawable.visitor3d_receipt) return true;
-        // The emerald set is the nut theme's own 3D artwork. It is produced by chrome3d(),
-        // so it must be recognised as 3D as well - otherwise it would be tinted like a flat
-        // glyph and lose the colour of the skin it belongs to.
+        // The emerald set is the signature MEELANO skin's 3D artwork. It is produced by
+        // chrome3d(), so it must be recognized as bitmap art and never tinted like a glyph.
         if (res == R.drawable.icon3d_emerald_account || res == R.drawable.icon3d_emerald_assistant
                 || res == R.drawable.icon3d_emerald_cash_in || res == R.drawable.icon3d_emerald_cash_out
                 || res == R.drawable.icon3d_emerald_cheque || res == R.drawable.icon3d_emerald_coin
@@ -240,7 +205,7 @@ public final class Theme {
                 || res == R.drawable.icon3d_medal_reports || res == R.drawable.icon3d_medal_settings
                 || res == R.drawable.icon3d_medal_search || res == R.drawable.icon3d_medal_cheque
                 || res == R.drawable.icon3d_medal_dues) return true;
-        return res == R.drawable.icon3d_nut_theme || res == R.drawable.icon3d_production
+        return res == R.drawable.icon3d_production
                 || res == R.drawable.icon3d_closeout
                 || res == R.drawable.icon3d_treasury || res == R.drawable.icon3d_logistics
                 || res == R.drawable.icon3d_voice || res == R.drawable.icon3d_dark_roles
@@ -300,8 +265,8 @@ public final class Theme {
         appCtx = c.getApplicationContext();
         Settings s = new Settings(c);
         String tm = s.themeMode();
-        nuts = "nuts".equals(tm);
-        light = "light".equals(tm) || nuts;
+        meelano = "meelano".equals(tm);
+        light = "light".equals(tm);
         DARK = !light;
         int zi = 1;
         try {
@@ -309,11 +274,24 @@ public final class Theme {
             if (s.bigFont()) zi = 3;
         } catch (Exception ignored) { Diag.ignored("Theme:154", ignored); }
         fontScale = zi == 0 ? 0.9f : zi == 2 ? 1.15f : zi == 3 ? 1.3f : 1f;
-        // Three fixed looks share two palette families: obsidian/gold and ivory/emerald;
-        // the nut-shop look adds its own surfaces and artwork to the ivory/emerald palette.
-        if (light) {
+        if (meelano) {
+            // Signature brand skin: deep emerald surfaces, readable mint controls, and champagne detail.
+            BG = DesignTokens.NIGHT_BG;
+            SURFACE = DesignTokens.NIGHT_SURFACE;
+            SURFACE2 = DesignTokens.NIGHT_PAPER;
+            GOLD = DesignTokens.APP_DARK_ACCENT;
+            GOLD_SOFT = DesignTokens.GOLD_LIGHT;
+            TEXT = DesignTokens.NIGHT_TEXT;
+            MUTED = DesignTokens.NIGHT_MUTED;
+            SUCCESS = 0xFF55C98F;
+            DANGER = 0xFFF87171;
+            WARNING = 0xFFFBBF24;
+            INFO = 0xFF60A5FA;
+            VIOLET = 0xFFB19CFF;
+            STEEL = DesignTokens.APP_DARK_STEEL;
+        } else if (light) {
             // «ایوری و زمرد»: ivory base, deep emerald accent, antique-gold ornaments.
-            // Both light and nut looks use this palette; nuts adds its separate visual treatment.
+            // The ivory skin pairs this palette with a light canvas and emerald accents.
             // Reference mockup: ivory silk, emerald panels, gold rims. Text pairs stay ≥4.5:1.
             BG = 0xFFFBF6EA;
             SURFACE = 0xFFFFFFFF;
@@ -347,17 +325,9 @@ public final class Theme {
         }
     }
 
-    /**
-     * Shared page backdrop for the licence and login screens. Dark: a cool platinum light
-     * falling onto graphite black. Light: a warm gold glow over the ivory pearl base.
-     */
+    /** Shared branded backdrop for license and login screens. */
     public static GradientDrawable backdrop() {
-        if (nuts) {
-            // Nut theme: opaque ivory with a soft gold glow at the top (no dark window showing through).
-            return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0xFFF3E6BE, 0xFFF9F3E0, BG});
-        }
-        int glow = light ? (nuts ? alpha(0xFFC9A24A, 70) : alpha(GOLD, 52)) : alpha(GOLD, 40);
+        int glow = light ? alpha(GOLD, 52) : alpha(GOLD, 40);
         return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{glow, BG});
     }
@@ -423,12 +393,12 @@ public final class Theme {
     }
 
     public static int statusBar() {
-        return light ? BG : 0xFF0B1016;
+        return light || meelano ? BG : 0xFF0B1016;
     }
 
-    /** Match system navigation chrome to the active neutral surface. */
+    /** Match system navigation chrome to the active branded surface. */
     public static int navBar() {
-        return light ? 0xFFF2EFE7 : 0xFF07090E;
+        return light ? 0xFFF2EFE7 : meelano ? BG : 0xFF07090E;
     }
 
     // ---------------- drawable factories ----------------
@@ -473,22 +443,11 @@ public final class Theme {
     private static android.graphics.Bitmap paperGrain;
 
     /**
-     * Screen background. Dark theme: the flat night colour. Light theme: ivory with a very
-     * faint, repeating linen grain (a few percent alpha), so large cream areas feel like
-     * paper instead of a flat digital fill. The grain tile is generated once and cached.
+     * Brand-neutral screen backdrop. Obsidian and emerald use a restrained accent glow;
+     * ivory keeps a very faint repeating linen grain to soften large light surfaces.
      */
-    /** Screen background. Light skin adds soft gold light in the top-right and bottom-left corners. */
     public static android.graphics.drawable.Drawable background() {
-        android.graphics.drawable.Drawable base = backgroundBase();
-        if (!nuts || appCtx == null) return base;
-        try {
-            android.graphics.drawable.Drawable art = appCtx.getResources()
-                    .getDrawable(ir.meelano.manager.R.drawable.nut_bg);
-            return new android.graphics.drawable.LayerDrawable(
-                    new android.graphics.drawable.Drawable[]{base, art});
-        } catch (Exception e) {
-            return base;
-        }
+        return backgroundBase();
     }
 
     private static android.graphics.drawable.Drawable backgroundBase() {
@@ -531,7 +490,7 @@ public final class Theme {
     }
 
     private static int surfaceOutline() {
-        if (nuts) return 0xFFDCCFAF;
+        if (meelano) return DesignTokens.APP_DARK_BORDER;
         return light ? 0xFFE2DED5 : 0xFF2A313B;
     }
 
@@ -539,10 +498,7 @@ public final class Theme {
     public static android.graphics.drawable.Drawable card() {
         int top;
         int bottom;
-        if (nuts) {
-            top = 0xFFFFFEFB;
-            bottom = 0xFFF8F2E3;
-        } else if (light) {
+        if (light) {
             top = 0xFFFFFFFF;
             bottom = 0xFFFCFAF5;
         } else {
@@ -578,13 +534,6 @@ public final class Theme {
 
     /** Executive dashboard hero: a restrained brand wash with a fine accent-blended edge. */
     public static android.graphics.drawable.Drawable executiveHero() {
-        if (nuts) {
-            GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0xFFFFFEFB, 0xFFF6EED8});
-            d.setCornerRadius(dp(22));
-            d.setStroke(dp(1), surfaceOutline());
-            return d;
-        }
         int fill = DesignTokens.mix(SURFACE, GOLD, light ? 0.08f : 0.13f);
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{fill, SURFACE});
@@ -628,15 +577,14 @@ public final class Theme {
     /** Controlled rose-gold for the primary start CTA (v34). */
     public static final int ROSE = 0xFFC2527E;
 
-    /** Primary start button: gold-to-rose sheen, both stops matched to the active ink. */
+    /** Primary start button: brand-tuned gradient with contrast-safe text. */
     public static GradientDrawable startButton() {
-        if (nuts) {
-            // Nut theme: emerald to antique gold, the same as the main action buttons (no rose).
-            GradientDrawable n = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0xFF1F6F55, 0xFF0B5C44, 0xFF9C7A1A});
-            n.setCornerRadius(dp(18));
-            n.setStroke(dp(1), alpha(ACCENT_PAPER, 110));
-            return n;
+        if (meelano) {
+            GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{shade(GOLD, 0.10f), GOLD, shade(GOLD, -0.18f)});
+            d.setCornerRadius(dp(18));
+            d.setStroke(dp(1), alpha(ACCENT_PAPER, 110));
+            return d;
         }
         boolean darkInk = darkAccentInk(GOLD);
         int gold = shade(GOLD, darkInk ? 0.04f : -0.08f);
@@ -746,14 +694,7 @@ public final class Theme {
         return d;
     }
 
-    /** Nut theme: a warm, floating dock with a neutral hairline instead of a gold frame. */
-    public static GradientDrawable navDock() {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFFFFEFB, 0xFFF7F1E2});
-        d.setCornerRadius(dp(22));
-        d.setStroke(dp(1), 0xFFDCCFAF);
-        return d;
-    }
+
 
     public static GradientDrawable bottomBar() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -772,21 +713,21 @@ public final class Theme {
         return d;
     }
 
-    /** Warm neutral panel used by nut-theme tables; strong emerald is reserved for the header. */
-    public static GradientDrawable nutPanel() {
+    /** Quiet table surface for the MEELANO executive-emerald skin. */
+    public static GradientDrawable brandTablePanel() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFFFFFFF, 0xFFF7F0DC});
+                new int[]{SURFACE, shade(SURFACE, -0.04f)});
         d.setCornerRadius(dp(18));
-        d.setStroke(dp(1), 0xFFDCCFAF);
+        d.setStroke(dp(1), surfaceOutline());
         return d;
     }
 
-    /** Deep emerald table header with a fine, low-contrast metallic hairline. */
-    public static GradientDrawable nutTableHeader() {
+    /** Deep emerald table header with a restrained champagne hairline. */
+    public static GradientDrawable brandTableHeader() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF0A3B2E, 0xFF17684F, 0xFF0A3B2E});
+                new int[]{DesignTokens.EMERALD_DEEP, DesignTokens.EMERALD, DesignTokens.EMERALD_DEEP});
         d.setCornerRadius(dp(12));
-        d.setStroke(dp(1), alpha(0xFFC9A24A, 100));
+        d.setStroke(dp(1), alpha(DesignTokens.GOLD, 100));
         return d;
     }
 

@@ -39,6 +39,19 @@ public class DesignTokensTest {
                         DesignTokens.APP_DARK_SURFACE, true), DesignTokens.APP_DARK_SURFACE) >= 4.8);
     }
 
+    @Test public void executiveEmeraldThemeAccentAndCopyMeetContrastTargets() {
+        assertTrue("MEELANO accent remains readable on deep emerald",
+                DesignTokens.contrastRatio(DesignTokens.APP_DARK_ACCENT, DesignTokens.NIGHT_BG) >= 4.5);
+        assertTrue("MEELANO accent remains readable on raised emerald",
+                DesignTokens.contrastRatio(DesignTokens.APP_DARK_ACCENT, DesignTokens.NIGHT_SURFACE) >= 4.5);
+        assertTrue("champagne labels remain readable on raised emerald",
+                DesignTokens.contrastRatio(DesignTokens.GOLD_LIGHT, DesignTokens.NIGHT_SURFACE) >= 4.5);
+        assertTrue("primary copy remains readable on deep emerald",
+                DesignTokens.contrastRatio(DesignTokens.NIGHT_TEXT, DesignTokens.NIGHT_BG) >= 4.8);
+        assertTrue("muted copy remains readable on raised emerald",
+                DesignTokens.contrastRatio(DesignTokens.NIGHT_MUTED, DesignTokens.NIGHT_SURFACE) >= 4.5);
+    }
+
     @Test public void paletteMatchesTheExecutiveRoyalBrief() {
         assertEquals(0xFF0D3028, DesignTokens.EMERALD_DEEP);
         assertEquals(0xFF123D32, DesignTokens.EMERALD);

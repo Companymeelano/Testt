@@ -299,20 +299,20 @@ public class SettingsScreen extends Screen {
     }
 
     private void buildTheme(final LinearLayout content) {
-        content.addView(sectionHead("🎨 ظاهر لاکچری",
-                "سه قالب طراحی‌شده و واحد نمایش. تغییرات فوراً روی همهٔ بخش‌ها اعمال می‌شود.",
+        content.addView(sectionHead("🎨 ظاهر MEELANO",
+                "سه پوستهٔ حرفه‌ای با هویت یکپارچهٔ MEELANO؛ تغییرات فوراً روی همهٔ بخش‌ها اعمال می‌شود.",
                 Theme.GOLD), a.kit.lp(-1, -2));
         LinearLayout th = a.kit.card(Theme.GOLD);
         th.addView(a.kit.text("قالب", 12f, Theme.MUTED, true), a.kit.lp(-1, -2));
         final boolean isLight = "light".equals(a.settings.themeMode());
-        final boolean isNuts = "nuts".equals(a.settings.themeMode());
-        final int themeIdx = isNuts ? 2 : isLight ? 1 : 0;
+        final boolean isMeelano = "meelano".equals(a.settings.themeMode());
+        final int themeIdx = isMeelano ? 2 : isLight ? 1 : 0;
         th.addView(a.kit.chipsWithIcons(
-                new String[]{"تیره • ابسیدین طلایی", "روشن • عاج سلطنتی", "آجیل و خشکبار"},
+                new String[]{"تیره • ابسیدین و طلا", "روشن • عاج و زمرد", "زمردی • MEELANO"},
                 themeIdx,
-                new int[]{R.drawable.icon3d_dark_theme, R.drawable.icon3d_theme, R.drawable.icon3d_nut_theme},
+                new int[]{R.drawable.icon3d_dark_theme, R.drawable.icon3d_theme, R.drawable.icon3d_emerald_theme},
                 Theme.GOLD, idx -> {
-                    a.settings.setThemeMode(idx == 2 ? "nuts" : idx == 1 ? "light" : "dark");
+                    a.settings.setThemeMode(idx == 2 ? "meelano" : idx == 1 ? "light" : "dark");
                     a.refreshTheme();
                 }), a.kit.lp(-1, -2));
         th.addView(a.kit.gap(8));

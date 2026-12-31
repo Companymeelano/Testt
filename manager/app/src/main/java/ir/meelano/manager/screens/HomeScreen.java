@@ -1145,8 +1145,9 @@ public class HomeScreen extends Screen {
         String lbl = r.label == null ? "" : r.label;
         int tileIcon = lbl.contains("دلار") ? R.drawable.mi_trending_up
                 : (lbl.contains("طلا") ? R.drawable.mi_diamond
-                : (Theme.isLight() ? R.drawable.icon3d_coin : R.drawable.icon3d_dark_coin));
-        int tile = Theme.isNuts() ? 64 : 42;
+                : (Theme.isLight() || Theme.isMeelano()
+                        ? R.drawable.icon3d_coin : R.drawable.icon3d_dark_coin));
+        int tile = Theme.isMeelano() ? 46 : 42;
         t.addView(dashboardArt(tileIcon), new LinearLayout.LayoutParams(Theme.dp(tile), Theme.dp(tile)));
         TextView label = a.kit.text(r.label, 10.5f, Theme.TEXT, false);
         label.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1411,12 +1412,11 @@ public class HomeScreen extends Screen {
         }
     }
 
-    /** Dashboard-only art mapping keeps gold and nut identities distinct without changing other screens. */
+    /** Dashboard art follows the MEELANO emerald identity without changing other screens. */
     private int dashboardIcon(int vector) {
-        if (Theme.isNuts()) {
-            // The board wears the nut skin's own emerald family - the same artwork as the
-            // header emblem. Explicit twins first, then the generic fold (medal_x / x -> emerald_x);
-            // a name without an emerald twin keeps its own 3D art in the fallbacks below.
+        if (Theme.isMeelano()) {
+            // The board uses the MEELANO emerald artwork family. Explicit subject mappings first,
+            // then the generic fold (medal_x / x -> emerald_x); missing twins retain the subject art.
             if (vector == R.drawable.mi_account_balance_wallet) return R.drawable.icon3d_emerald_coin;
             if (vector == R.drawable.mi_assignment_return) return R.drawable.icon3d_emerald_refresh;
             if (vector == R.drawable.mi_payments) return R.drawable.icon3d_emerald_cash_out;

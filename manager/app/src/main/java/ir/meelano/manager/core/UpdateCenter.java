@@ -336,12 +336,12 @@ public final class UpdateCenter {
             kit = new Kit(a);
             LinearLayout body = kit.v();
             body.setPadding(Theme.dp(18), Theme.dp(4), Theme.dp(18), Theme.dp(12));
-            if (Theme.isNuts()) {
-                // Nut theme: the artwork sits above the progress, like a branded splash.
+            if (Theme.isMeelano()) {
+                // Use the full-color MEELANO crest as a restrained brand signature above progress.
                 android.widget.ImageView art = new android.widget.ImageView(a);
-                art.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-                art.setImageResource(ir.meelano.manager.R.drawable.light_banner_nuts);
-                body.addView(art, new LinearLayout.LayoutParams(-1, Theme.dp(120)));
+                art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                art.setImageResource(Theme.logoRes());
+                body.addView(art, new LinearLayout.LayoutParams(-1, Theme.dp(84)));
                 body.addView(kit.gap(8));
             }
             stage = kit.text("آماده‌سازی…", 13.5f, Theme.TEXT, true);

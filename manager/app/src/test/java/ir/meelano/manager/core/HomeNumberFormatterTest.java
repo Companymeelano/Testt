@@ -12,11 +12,12 @@ public class HomeNumberFormatterTest {
     @Test public void homeNumbersUsePersianDigitsAndArabicSeparators() {
         assertEquals("\u2066۱۲٬۳۴۵٫۶\u2069", HomeNumberFormatter.decimal(12345.6));
         assertEquals("\u2066۰\u2069", HomeNumberFormatter.decimal(0));
-        assertEquals("\u2066۰\u2069", HomeNumberFormatter.decimal(-0.01));
+        assertEquals("\u2066−۰٫۰۱\u2069", HomeNumberFormatter.decimal(-0.01));
+        assertEquals("\u2066۰٫۰۰۰۱\u2069", HomeNumberFormatter.quantity(0.0001));
     }
 
-    @Test public void compactValuesHaveAtMostOneFractionDigitAndKeepZeroReadable() {
-        assertEquals("\u2068۱٫۲ میلیون\u2069", HomeNumberFormatter.compactUnit(1_234_567));
+    @Test public void compactValuesPreserveFractionalDigitsAndKeepZeroReadable() {
+        assertEquals("\u2068۱٫۲۳۴۵۶۷ میلیون\u2069", HomeNumberFormatter.compactUnit(1_234_567));
         assertEquals("\u2068۰\u2069", HomeNumberFormatter.compactUnit(0));
     }
 
@@ -24,9 +25,9 @@ public class HomeNumberFormatterTest {
         int old = Money.unit();
         try {
             Money.setUnit(Money.UNIT_TOMAN);
-            assertEquals("\u2068۱٫۳ هزار\u202Fتومان\u2069", HomeNumberFormatter.compactMoney(12_500));
+            assertEquals("\u2068۱٫۲۵ هزار\u202Fتومان\u2069", HomeNumberFormatter.compactMoney(12_500));
             assertEquals("\u2068۱٬۲۵۰\u202Fتومان\u2069", HomeNumberFormatter.money(12_500));
-            assertEquals("۱٫۳ هزار", HomeNumberFormatter.chartMoney(12_500));
+            assertEquals("۱٫۲۵ هزار", HomeNumberFormatter.chartMoney(12_500));
             Money.setUnit(Money.UNIT_RIAL);
             assertEquals("\u2068۱۲٬۵۰۰\u202Fریال\u2069", HomeNumberFormatter.money(12_500));
         } finally {
@@ -47,12 +48,12 @@ public class HomeNumberFormatterTest {
     }
 
     @Test public void signsPercentAndDirectionStayInsideBidiIsolates() {
-        assertEquals("\u2066+۱۲٫۳٪\u2069", HomeNumberFormatter.signedPercent(12.34));
-        assertEquals("\u2066−۱۲٫۳٪\u2069", HomeNumberFormatter.signedPercent(-12.34));
-        assertEquals("\u2066↗ +۱۲٫۳٪\u2069", HomeNumberFormatter.directionalPercent(12.34));
-        assertEquals("\u2066↘ −۱۲٫۳٪\u2069", HomeNumberFormatter.directionalPercent(-12.34));
+        assertEquals("\u2066+۱۲٫۳۴٪\u2069", HomeNumberFormatter.signedPercent(12.34));
+        assertEquals("\u2066−۱۲٫۳۴٪\u2069", HomeNumberFormatter.signedPercent(-12.34));
+        assertEquals("\u2066↗ +۱۲٫۳۴٪\u2069", HomeNumberFormatter.directionalPercent(12.34));
+        assertEquals("\u2066↘ −۱۲٫۳۴٪\u2069", HomeNumberFormatter.directionalPercent(-12.34));
         assertEquals("\u2066۰٪\u2069", HomeNumberFormatter.percent(0));
-        assertEquals("\u2066۰٪\u2069", HomeNumberFormatter.signedPercent(-0.01));
+        assertEquals("\u2066−۰٫۰۱٪\u2069", HomeNumberFormatter.signedPercent(-0.01));
         assertEquals(HomeNumberFormatter.time(8, 5), HomeNumberFormatter.time(HomeNumberFormatter.time(8, 5)));
     }
 

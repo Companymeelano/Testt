@@ -85,7 +85,7 @@ public final class BuyCustomerReports {
         return new Queries.Q("SELECT " + month + " AS month"
                 + ", ISNULL(SUM(" + Sql.num("h", all) + "),0) AS total"
                 + ", COUNT_BIG(1) AS docs"
-                + ", CAST(ISNULL(SUM(" + Sql.num("h", all) + "),0)/NULLIF(COUNT_BIG(1),0) AS decimal(19,2)) AS avg"
+                + ", CAST(ISNULL(SUM(" + Sql.num("h", all) + "),0)/NULLIF(COUNT_BIG(1),0) AS decimal(38,12)) AS avg"
                 + " FROM " + h.sql + " GROUP BY " + month + " ORDER BY 1", h.binds);
     }
 
@@ -225,8 +225,8 @@ public final class BuyCustomerReports {
         binds.addAll(s.binds);
         return new Queries.Q("SELECT u.month AS month, SUM(u.buy) AS buy, SUM(u.sales) AS sales FROM ("
                 + "SELECT " + bm + " AS month, " + Sql.num("b", buyAll) + " AS buy"
-                + ", CAST(0 AS decimal(19,2)) AS sales FROM " + b.sql + " "
-                + "UNION ALL SELECT " + sm + " AS month, CAST(0 AS decimal(19,2)) AS buy"
+                + ", CAST(0 AS decimal(38,12)) AS sales FROM " + b.sql + " "
+                + "UNION ALL SELECT " + sm + " AS month, CAST(0 AS decimal(38,12)) AS buy"
                 + ", " + Sql.num("s", saleAll) + " AS sales FROM " + s.sql + ") u"
                 + " GROUP BY u.month ORDER BY 1", binds);
     }
@@ -318,7 +318,7 @@ public final class BuyCustomerReports {
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + party + " AS name"
                 + ", COUNT_BIG(1) AS docs"
                 + ", ISNULL(SUM(" + Sql.num("h", amount) + "),0) AS total"
-                + ", CAST(ISNULL(SUM(" + Sql.num("h", amount) + "),0)/NULLIF(COUNT_BIG(1),0) AS decimal(19,2)) AS avg"
+                + ", CAST(ISNULL(SUM(" + Sql.num("h", amount) + "),0)/NULLIF(COUNT_BIG(1),0) AS decimal(38,12)) AS avg"
                 + ", MIN(" + date + ") AS first, MAX(" + date + ") AS last"
                 + " FROM " + h.sql + partyJoin(m)
                 + " GROUP BY " + party + " ORDER BY 2 DESC", h.binds);
@@ -343,7 +343,7 @@ public final class BuyCustomerReports {
                 + "TRY_CONVERT(nvarchar(60),h.[shmo]),N'—')";
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + party + " AS name"
                 + ", COUNT_BIG(1) AS docs"
-                + ", CAST(ISNULL(SUM(" + Sql.num("h", amount) + "),0)/NULLIF(COUNT_BIG(1),0) AS decimal(19,2)) AS avg"
+                + ", CAST(ISNULL(SUM(" + Sql.num("h", amount) + "),0)/NULLIF(COUNT_BIG(1),0) AS decimal(38,12)) AS avg"
                 + ", ISNULL(SUM(" + Sql.num("h", amount) + "),0) AS total"
                 + " FROM " + h.sql + partyJoin(m)
                 + " GROUP BY " + party + " HAVING COUNT_BIG(1) >= 2 ORDER BY 3 DESC", h.binds);

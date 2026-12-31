@@ -25,6 +25,7 @@ import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -179,18 +180,18 @@ public class CloseoutScreen extends Screen {
 
         LinearLayout sales = a.kit.card(Theme.GOLD);
         sales.addView(a.kit.sectionHead("فروش و تأیید فاکتور", "فاکتورها ›", v -> a.nav("sales")), a.kit.lp(-1, -2));
-        sales.addView(a.kit.kv("مجموع فروش", money(d, "فروش", d.sales.d("total")), Theme.GOLD), a.kit.lp(-1, -2));
+        sales.addView(a.kit.kv("مجموع فروش", money(d, "فروش", d.sales.bd("total")), Theme.GOLD), a.kit.lp(-1, -2));
         sales.addView(a.kit.kv("تعداد فاکتور", count(d, "فروش", d.sales.l("docs")) + " فقره",
                 Theme.TEXT), a.kit.lp(-1, -2));
-        sales.addView(a.kit.kv("دریافتیِ ثبت‌شده روی فاکتورها", money(d, "فروش", d.sales.d("paid")),
+        sales.addView(a.kit.kv("دریافتیِ ثبت‌شده روی فاکتورها", money(d, "فروش", d.sales.bd("paid")),
                 Theme.SUCCESS), a.kit.lp(-1, -2));
-        sales.addView(a.kit.kv("ماندهٔ اعلام‌شده روی فاکتورها", money(d, "فروش", d.sales.d("remain")),
+        sales.addView(a.kit.kv("ماندهٔ اعلام‌شده روی فاکتورها", money(d, "فروش", d.sales.bd("remain")),
                 Theme.WARNING), a.kit.lp(-1, -2));
         if (d.notes.containsKey("وضعیت تأیید فاکتورها"))
             sales.addView(a.kit.hint("ریز وضعیت تأیید فاکتورها در دسترس نیست."), a.kit.lp(-1, -2));
         for (Row r : d.salesStatus) {
             sales.addView(a.kit.kv(r.s("label"), Money.fa(String.valueOf(r.l("docs"))) + " فاکتور • "
-                    + Money.compactRial(r.d("total")), Theme.INFO), a.kit.lp(-1, -2));
+                    + Money.compactRial(r.bd("total")), Theme.INFO), a.kit.lp(-1, -2));
         }
         content.addView(sales, a.kit.lp(-1, -2));
         content.addView(a.kit.gap(8));
@@ -198,12 +199,12 @@ public class CloseoutScreen extends Screen {
         LinearLayout money = a.kit.card(Theme.SUCCESS);
         money.addView(a.kit.sectionHead("دریافت و پرداختِ ثبت‌شده در روز", null, null), a.kit.lp(-1, -2));
         money.addView(a.kit.kv("قبض‌های دریافت", count(d, "دریافت‌ها", d.receipts.l("count"))
-                + " قبض • " + money(d, "دریافت‌ها", d.receipts.d("total")), Theme.SUCCESS), a.kit.lp(-1, -2));
+                + " قبض • " + money(d, "دریافت‌ها", d.receipts.bd("total")), Theme.SUCCESS), a.kit.lp(-1, -2));
         money.addView(a.kit.kv("ترکیب دریافت", composition(d, "دریافت‌ها", d.receipts), Theme.TEXT), a.kit.lp(-1, -2));
         money.addView(a.kit.kv("کنترل مبلغ دریافت", breakdownStatus(d, "دریافت‌ها", d.receipts),
                 breakdownAccent(d, "دریافت‌ها", d.receipts)), a.kit.lp(-1, -2));
         money.addView(a.kit.kv("قبض‌های پرداخت", count(d, "پرداخت‌ها", d.payments.l("count"))
-                + " قبض • " + money(d, "پرداخت‌ها", d.payments.d("total")), Theme.DANGER), a.kit.lp(-1, -2));
+                + " قبض • " + money(d, "پرداخت‌ها", d.payments.bd("total")), Theme.DANGER), a.kit.lp(-1, -2));
         money.addView(a.kit.kv("ترکیب پرداخت", composition(d, "پرداخت‌ها", d.payments), Theme.TEXT), a.kit.lp(-1, -2));
         money.addView(a.kit.kv("کنترل مبلغ پرداخت", breakdownStatus(d, "پرداخت‌ها", d.payments),
                 breakdownAccent(d, "پرداخت‌ها", d.payments)), a.kit.lp(-1, -2));
@@ -211,7 +212,7 @@ public class CloseoutScreen extends Screen {
                 a.kit.lp(-1, -2));
         String differenceText = d.notes.containsKey("دریافت‌ها") || d.notes.containsKey("فروش")
                 ? "قابل محاسبه نیست؛ یکی از دفاتر در دسترس نیست"
-                : Money.compactRial(d.receipts.d("total") - d.sales.d("paid"));
+                : Money.compactRial(amountOrZero(d.receipts.bd("total")).subtract(amountOrZero(d.sales.bd("paid"))));
         money.addView(a.kit.hint("فاصلهٔ تشخیصی دریافت قبض‌ها با «دریافتیِ روی فاکتورهای همان روز»: "
                 + differenceText
                 + " • این اختلاف الزاماً خطا نیست؛ قبض می‌تواند بابت بدهی قدیمی یا فروش روز دیگری باشد."),
@@ -233,8 +234,7 @@ public class CloseoutScreen extends Screen {
     private void addChecks(String title, String source, List<Row> rows, int accent, Data d, boolean incoming) {
         LinearLayout card = a.kit.card(accent);
         long count = rows == null ? 0 : rows.size();
-        double total = 0;
-        if (rows != null) for (Row r : rows) total += r.d("amount");
+        BigDecimal total = sum(rows);
         card.addView(a.kit.sectionHead(title, "چک‌ها ›", v -> a.nav("cheques")), a.kit.lp(-1, -2));
         card.addView(a.kit.kv("جمع", count(d, source, count) + " فقره • "
                 + money(d, source, total), accent), a.kit.lp(-1, -2));
@@ -252,7 +252,7 @@ public class CloseoutScreen extends Screen {
                 String dueDate = Jalali.disp(r.s("sardate"));
                 if (!eventDate.isEmpty()) eventDate = Money.fa(eventDate);
                 if (!dueDate.isEmpty()) dueDate = Money.fa(dueDate);
-                String extra = Money.compactRial(r.d("amount"));
+                String extra = Money.compactRial(r.bd("amount"));
                 if (!eventDate.isEmpty()) extra += " • " + (incoming ? "دریافت " : "صدور ") + eventDate;
                 if (!dueDate.isEmpty()) extra += " • سررسید " + dueDate;
                 if (!status.isEmpty()) extra += " • " + status;
@@ -269,8 +269,8 @@ public class CloseoutScreen extends Screen {
     private void addReturns(List<Row> rows, Data d) {
         LinearLayout card = a.kit.card(Theme.WARNING);
         long n = 0;
-        double sum = 0;
-        if (rows != null) for (Row r : rows) { n += r.l("docs"); sum += r.d("total"); }
+        BigDecimal sum = BigDecimal.ZERO;
+        if (rows != null) for (Row r : rows) { n += r.l("docs"); sum = sum.add(amountOrZero(r.bd("total"))); }
         card.addView(a.kit.sectionHead("اسناد برگشتی", "برگشتی‌ها ›", v -> a.nav("reports")), a.kit.lp(-1, -2));
         card.addView(a.kit.kv("تعداد و مبلغ", count(d, "اسناد برگشتی", n) + " سند • "
                 + money(d, "اسناد برگشتی", sum), Theme.WARNING), a.kit.lp(-1, -2));
@@ -279,7 +279,7 @@ public class CloseoutScreen extends Screen {
         else if (rows == null || rows.isEmpty()) card.addView(a.kit.hint("برگشتی‌ای برای این روز پیدا نشد"), a.kit.lp(-1, -2));
         else for (Row r : rows)
             card.addView(a.kit.kv(r.s("label"), Money.fa(String.valueOf(r.l("docs")))
-                    + " سند • " + Money.compactRial(r.d("total")), Theme.TEXT), a.kit.lp(-1, -2));
+                    + " سند • " + Money.compactRial(r.bd("total")), Theme.TEXT), a.kit.lp(-1, -2));
         content.addView(card, a.kit.lp(-1, -2));
         content.addView(a.kit.gap(8));
     }
@@ -294,13 +294,13 @@ public class CloseoutScreen extends Screen {
                     a.kit.lp(-1, -2));
         } else {
             card.addView(a.kit.kv("کل فاکتورها", Money.fa(String.valueOf(r.l("totalDocs")))
-                    + " فقره • " + Money.compactRial(r.d("totalAmount")), Theme.TEXT), a.kit.lp(-1, -2));
+                    + " فقره • " + Money.compactRial(r.bd("totalAmount")), Theme.TEXT), a.kit.lp(-1, -2));
         }
         if (d.deliveryQueryOk && d.sharedHandover) {
             card.addView(a.kit.kv("تحویل‌شده", Money.fa(String.valueOf(r.l("deliveredDocs")))
-                    + " • " + Money.compactRial(r.d("deliveredAmount")), Theme.SUCCESS), a.kit.lp(-1, -2));
+                    + " • " + Money.compactRial(r.bd("deliveredAmount")), Theme.SUCCESS), a.kit.lp(-1, -2));
             card.addView(a.kit.kv("باز / نیازمند پیگیری", Money.fa(String.valueOf(r.l("openDocs")))
-                    + " • " + Money.compactRial(r.d("openAmount")), r.l("openDocs") > 0 ? Theme.WARNING : Theme.SUCCESS),
+                    + " • " + Money.compactRial(r.bd("openAmount")), r.l("openDocs") > 0 ? Theme.WARNING : Theme.SUCCESS),
                     a.kit.lp(-1, -2));
         } else if (d.deliveryQueryOk) {
             card.addView(a.kit.hint("وضعیت تحویلِ دستگاه‌های دیگر در دسترس نیست؛ تعداد کل فاکتورها دقیق است اما تحویل‌های باز را نمی‌توان مرکزی تطبیق داد."),
@@ -406,13 +406,22 @@ public class CloseoutScreen extends Screen {
 
     private String snapshotAmount(JSONObject snapshot, String availableKey, String amountKey) {
         if (!snapshot.optBoolean(availableKey, false)) return "نامشخص";
-        return historicalMoney(snapshot, snapshot.optDouble(amountKey, 0));
+        return historicalMoney(snapshot, snapshotDecimal(snapshot, amountKey));
+    }
+
+    private static BigDecimal snapshotDecimal(JSONObject snapshot, String key) {
+        try {
+            String raw = Money.en(snapshot.optString(key, "")).replace("٫", ".").trim();
+            return raw.isEmpty() ? BigDecimal.ZERO : new BigDecimal(raw);
+        } catch (Exception ignored) {
+            return BigDecimal.ZERO;
+        }
     }
 
     /** History is rendered in the unit saved with that snapshot, even if settings later change. */
-    private String historicalMoney(JSONObject snapshot, double rial) {
+    private String historicalMoney(JSONObject snapshot, BigDecimal rial) {
         String unit = snapshot.optString("moneyUnit", Money.unitName());
-        double value = "تومان".equals(unit) ? rial / 10.0 : rial;
+        BigDecimal value = "تومان".equals(unit) ? rial.movePointLeft(1) : rial;
         return Money.compact(value) + " " + unit;
     }
 
@@ -455,11 +464,11 @@ public class CloseoutScreen extends Screen {
             body.addView(a.kit.kv(title, "در آن زمان قابل راستی‌آزمایی نبوده", Theme.INFO), a.kit.lp(-1, -2));
             return;
         }
-        String value = "نقد " + historicalMoney(snap, snap.optDouble(prefix + "Cash", 0))
-                + " • کارت " + historicalMoney(snap, snap.optDouble(prefix + "Card", 0))
-                + " • حواله " + historicalMoney(snap, snap.optDouble(prefix + "Transfer", 0))
-                + " • چک " + historicalMoney(snap, snap.optDouble(prefix + "Cheque", 0))
-                + " • اختلاف " + historicalMoney(snap, snap.optDouble(prefix + "Unexplained", 0));
+        String value = "نقد " + historicalMoney(snap, snapshotDecimal(snap, prefix + "Cash"))
+                + " • کارت " + historicalMoney(snap, snapshotDecimal(snap, prefix + "Card"))
+                + " • حواله " + historicalMoney(snap, snapshotDecimal(snap, prefix + "Transfer"))
+                + " • چک " + historicalMoney(snap, snapshotDecimal(snap, prefix + "Cheque"))
+                + " • اختلاف " + historicalMoney(snap, snapshotDecimal(snap, prefix + "Unexplained"));
         body.addView(a.kit.kv(title, value, Theme.TEXT), a.kit.lp(-1, -2));
     }
 
@@ -467,9 +476,9 @@ public class CloseoutScreen extends Screen {
         LinearLayout body = a.kit.v();
         body.setPadding(Theme.dp(16), Theme.dp(14), Theme.dp(16), Theme.dp(14));
         body.addView(a.kit.text("ثبت جمع‌بندی " + Money.fa(day), 14f, Theme.TEXT, true), a.kit.lp(-1, -2));
-        body.addView(a.kit.hint("فروش " + money(d, "فروش", d.sales.d("total"))
-                + " • دریافت " + money(d, "دریافت‌ها", d.receipts.d("total"))
-                + " • پرداخت " + money(d, "پرداخت‌ها", d.payments.d("total"))), a.kit.lp(-1, -2));
+        body.addView(a.kit.hint("فروش " + money(d, "فروش", d.sales.bd("total"))
+                + " • دریافت " + money(d, "دریافت‌ها", d.receipts.bd("total"))
+                + " • پرداخت " + money(d, "پرداخت‌ها", d.payments.bd("total"))), a.kit.lp(-1, -2));
         if (!d.notes.isEmpty()) body.addView(a.kit.hint("یک یا چند دفتر در دسترس نیست؛ snapshot وضعیت نامشخص را هم ثبت می‌کند."),
                 a.kit.lp(-1, -2));
         Row deliveries = d.deliveries == null ? new Row() : d.deliveries;
@@ -503,8 +512,12 @@ public class CloseoutScreen extends Screen {
         box[0].show();
     }
 
-    private String money(Data d, String source, double value) {
-        return d.notes.containsKey(source) ? "نامشخص" : Money.compactRial(value);
+    private static BigDecimal amountOrZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private String money(Data d, String source, BigDecimal value) {
+        return d.notes.containsKey(source) ? "نامشخص" : Money.compactRial(value == null ? BigDecimal.ZERO : value);
     }
 
     private String count(Data d, String source, long value) {
@@ -513,16 +526,16 @@ public class CloseoutScreen extends Screen {
 
     private String composition(Data d, String source, Row row) {
         if (d.notes.containsKey(source)) return "اطلاعات در دسترس نیست";
-        return "نقد " + Money.compactRial(row.d("cash"))
-                + " • کارت " + Money.compactRial(row.d("pos"))
-                + " • حواله " + Money.compactRial(row.d("havaleh"))
-                + " • چک " + Money.compactRial(row.d("cheque"));
+        return "نقد " + Money.compactRial(row.bd("cash"))
+                + " • کارت " + Money.compactRial(row.bd("pos"))
+                + " • حواله " + Money.compactRial(row.bd("havaleh"))
+                + " • چک " + Money.compactRial(row.bd("cheque"));
     }
 
     private MoneyBreakdown breakdown(Data d, String source, Row row) {
         boolean available = !d.notes.containsKey(source) && row.l("breakdownAvailable") == 1;
-        return MoneyBreakdown.calculate(available, row.d("total"), row.d("cash"), row.d("pos"),
-                row.d("havaleh"), row.d("cheque"));
+        return MoneyBreakdown.calculate(available, row.bd("total"), row.bd("cash"), row.bd("pos"),
+                row.bd("havaleh"), row.bd("cheque"));
     }
 
     private String breakdownStatus(Data d, String source, Row row) {
@@ -530,8 +543,8 @@ public class CloseoutScreen extends Screen {
         MoneyBreakdown b = breakdown(d, source, row);
         if (!b.available) return "ستون‌های لازم برای تفکیک کامل در دسترس نیستند";
         if (b.matches()) return "جمع اجزا با مبلغ قبض سازگار است";
-        String amount = Money.compactRial(Math.abs(b.unexplained));
-        return b.unexplained > 0 ? "مبلغ قبض بیشتر از اجزا: " + amount
+        String amount = Money.compactRial(b.unexplainedExact.abs());
+        return b.unexplainedExact.signum() > 0 ? "مبلغ قبض بیشتر از اجزا: " + amount
                 : "مجموع اجزا بیشتر از قبض: " + amount;
     }
 
@@ -546,12 +559,12 @@ public class CloseoutScreen extends Screen {
         try {
             out.put(key + "BreakdownAvailable", b.available);
             if (!b.available) return;
-            out.put(key + "Cash", row.d("cash"));
-            out.put(key + "Card", row.d("pos"));
-            out.put(key + "Transfer", row.d("havaleh"));
-            out.put(key + "Cheque", row.d("cheque"));
-            out.put(key + "Components", b.componentTotal);
-            out.put(key + "Unexplained", b.unexplained);
+            out.put(key + "Cash", row.bd("cash"));
+            out.put(key + "Card", row.bd("pos"));
+            out.put(key + "Transfer", row.bd("havaleh"));
+            out.put(key + "Cheque", row.bd("cheque"));
+            out.put(key + "Components", b.componentTotalExact);
+            out.put(key + "Unexplained", b.unexplainedExact);
         } catch (Exception ignored) { Diag.ignored("CloseoutScreen:554", ignored); }
     }
 
@@ -566,13 +579,13 @@ public class CloseoutScreen extends Screen {
             o.put("incomingChecksAvailable", !d.notes.containsKey("چک‌های دریافتیِ ثبت‌شده در روز"));
             o.put("outgoingChecksAvailable", !d.notes.containsKey("چک‌های پرداختیِ ثبت‌شده در روز"));
             o.put("deliveryQueryAvailable", d.deliveryQueryOk);
-            o.put("sales", d.sales.d("total"));
+            o.put("sales", d.sales.bd("total"));
             o.put("salesDocs", d.sales.l("docs"));
-            o.put("invoicePaid", d.sales.d("paid"));
-            o.put("invoiceRemain", d.sales.d("remain"));
-            o.put("receipts", d.receipts.d("total"));
+            o.put("invoicePaid", d.sales.bd("paid"));
+            o.put("invoiceRemain", d.sales.bd("remain"));
+            o.put("receipts", d.receipts.bd("total"));
             o.put("receiptCount", d.receipts.l("count"));
-            o.put("payments", d.payments.d("total"));
+            o.put("payments", d.payments.bd("total"));
             o.put("paymentCount", d.payments.l("count"));
             putBreakdownSnapshot(o, d, "receipt", "دریافت‌ها", d.receipts);
             putBreakdownSnapshot(o, d, "payment", "پرداخت‌ها", d.payments);
@@ -581,27 +594,27 @@ public class CloseoutScreen extends Screen {
             o.put("paidCheques", sum(d.outgoingChecks));
             o.put("paidChequeCount", d.outgoingChecks.size());
             long returnCount = 0;
-            double returnAmount = 0;
-            for (Row r : d.returns) { returnCount += r.l("docs"); returnAmount += r.d("total"); }
+            BigDecimal returnAmount = BigDecimal.ZERO;
+            for (Row r : d.returns) { returnCount += r.l("docs"); returnAmount = returnAmount.add(amountOrZero(r.bd("total"))); }
             o.put("returns", returnAmount);
             o.put("returnCount", returnCount);
             Row del = d.deliveries == null ? new Row() : d.deliveries;
             o.put("deliveryTotal", del.l("totalDocs"));
-            o.put("deliveryAmount", del.d("totalAmount"));
+            o.put("deliveryAmount", del.bd("totalAmount"));
             o.put("deliveryStatusShared", d.sharedHandover && d.deliveryQueryOk);
             if (d.deliveryQueryOk && d.sharedHandover) {
                 o.put("delivered", del.l("deliveredDocs"));
                 o.put("openDeliveries", del.l("openDocs"));
-                o.put("openDeliveryAmount", del.d("openAmount"));
+                o.put("openDeliveryAmount", del.bd("openAmount"));
             }
             o.put("moneyUnit", Money.unitName());
         } catch (Exception ignored) { Diag.ignored("CloseoutScreen:597", ignored); }
         return o;
     }
 
-    private static double sum(List<Row> rows) {
-        double s = 0;
-        if (rows != null) for (Row r : rows) s += r.d("amount");
-        return s;
+    private static BigDecimal sum(List<Row> rows) {
+        BigDecimal total = BigDecimal.ZERO;
+        if (rows != null) for (Row r : rows) total = total.add(amountOrZero(r.bd("amount")));
+        return total;
     }
 }

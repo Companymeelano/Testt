@@ -6,13 +6,9 @@ import org.json.JSONObject;
 import ir.meelano.manager.data.Row;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Safe bridge from natural-language questions to the existing, typed Atiran report catalog.
@@ -253,11 +249,7 @@ public final class ReportAssistant {
         if (col.type == ReportCatalog.T_MONEY) {
             try {
                 BigDecimal decimal = new BigDecimal(Money.en(text).replace("٬", "").replace(",", ""));
-                if (Money.isToman()) decimal = decimal.movePointLeft(1);
-                decimal = decimal.setScale(0, RoundingMode.HALF_UP);
-                DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
-                format.setRoundingMode(RoundingMode.HALF_UP);
-                return Money.fa(format.format(decimal).replace(',', '٬')) + " " + Money.unitName();
+                return Money.rialExact(decimal);
             } catch (Exception ignored) {
                 return "مبلغ در منبع قابل‌تفسیر نیست";
             }

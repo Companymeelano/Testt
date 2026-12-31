@@ -210,7 +210,7 @@ public final class HomeNumberFormatter {
         return isolate(formatNumber(value, 0));
     }
 
-    /** Number with up to three fractional digits, used for quantities. */
+    /** Quantity without a fixed fractional-place cutoff. */
     public static String quantity(double value) {
         return isolate(quantityRaw(value));
     }
@@ -224,19 +224,13 @@ public final class HomeNumberFormatter {
 
     private static String quantityRaw(double value) {
         if (!isFinite(value)) return "—";
-        if (Math.abs(value - Math.round(value)) < 0.0005d) return formatNumber(value, 0);
-        DecimalFormat format = new DecimalFormat("#,##0.###", DecimalFormatSymbols.getInstance(Locale.US));
-        format.setGroupingUsed(true);
-        format.setMaximumFractionDigits(3);
-        format.setMinimumFractionDigits(0);
-        format.setRoundingMode(java.math.RoundingMode.HALF_UP);
-        if (Math.abs(value) < 0.0005d) value = 0d;
-        return localizeFormatted(format.format(value));
+        return Money.number(value);
     }
 
-    /** Number with at most one fractional digit, grouped and isolated. */
+    /** Decimal number with every available fractional digit, grouped and isolated. */
     public static String decimal(double value) {
-        return isolate(formatNumber(value, 1));
+        if (!isFinite(value)) return isolate("—");
+        return isolate(Money.number(value));
     }
 
     /** A compact value that is already in the selected display unit, without a currency name. */
@@ -246,71 +240,51 @@ public final class HomeNumberFormatter {
 
     /** Compact Rial amount in the app's selected display unit (Toman or Rial). */
     public static String compactMoney(double rials) {
-        return isolatePhrase(compactUnitRaw(Money.toUnit(rials)) + NNBSP + Money.unitName());
+        if (!isFinite(rials)) return isolatePhrase("—" + NNBSP + Money.unitName());
+        return compactMoney(BigDecimal.valueOf(rials));
     }
 
-    /** Full Rial amount in the selected display unit (Toman or Rial). */
+    public static String compactMoney(BigDecimal rials) {
+        if (rials == null) return isolatePhrase("—" + NNBSP + Money.unitName());
+        return isolatePhrase(Money.compact(Money.toUnitExact(rials)) + NNBSP + Money.unitName());
+    }
+
+    /** Full Rial amount in the selected display unit (Toman or Rial), with every source digit. */
     public static String money(double rials) {
-        return isolatePhrase(formatNumber(Money.toUnit(rials), 0) + NNBSP + Money.unitName());
+        if (!isFinite(rials)) return isolatePhrase("—" + NNBSP + Money.unitName());
+        return money(BigDecimal.valueOf(rials));
     }
 
-    /** Exact Rial amount formatted without converting through binary floating point. */
+    /** Exact Rial amount formatted without converting through binary floating point or rounding. */
     public static String money(BigDecimal rials) {
         if (rials == null) return isolatePhrase("—" + NNBSP + Money.unitName());
-        BigDecimal display = Money.isToman()
-                ? rials.divide(BigDecimal.TEN, 0, java.math.RoundingMode.HALF_UP)
-                : rials.setScale(0, java.math.RoundingMode.HALF_UP);
-        DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
-        format.setRoundingMode(java.math.RoundingMode.HALF_UP);
-        return isolatePhrase(localizeFormatted(format.format(display)) + NNBSP + Money.unitName());
+        return isolatePhrase(Money.number(Money.toUnitExact(rials)) + NNBSP + Money.unitName());
     }
 
-    /** Exact-enough variance display: unlike normal totals, do not hide fractional Rials by rounding. */
+    /** Exact alias retained for callers that previously opted into fractional money separately. */
     public static String preciseMoney(BigDecimal rials) {
-        if (rials == null) return isolatePhrase("—" + NNBSP + Money.unitName());
-        BigDecimal display = Money.isToman() ? rials.movePointLeft(1) : rials;
-        DecimalFormat format = new DecimalFormat("#,##0.#####", DecimalFormatSymbols.getInstance(Locale.US));
-        format.setMaximumFractionDigits(Money.isToman() ? 5 : 4);
-        format.setMinimumFractionDigits(0);
-        format.setRoundingMode(java.math.RoundingMode.HALF_UP);
-        return isolatePhrase(localizeFormatted(format.format(display)) + NNBSP + Money.unitName());
+        return money(rials);
     }
 
     /** Compact Rial value for chart labels; Canvas draws this as an isolated plot annotation. */
     public static String chartMoney(double rials) {
-        return compactUnitRaw(Money.toUnit(rials));
+        if (!isFinite(rials)) return "—";
+        return Money.compact(Money.toUnitExact(BigDecimal.valueOf(rials)));
     }
 
     private static String compactUnitRaw(double value) {
         if (!isFinite(value)) return "—";
-        double absolute = Math.abs(value);
-        double scale = 1d;
-        String suffix = "";
-        if (absolute >= 1_000_000_000_000d) {
-            scale = 1_000_000_000_000d;
-            suffix = " هزار میلیارد";
-        } else if (absolute >= 1_000_000_000d) {
-            scale = 1_000_000_000d;
-            suffix = " میلیارد";
-        } else if (absolute >= 1_000_000d) {
-            scale = 1_000_000d;
-            suffix = " میلیون";
-        } else if (absolute >= 1_000d) {
-            scale = 1_000d;
-            suffix = " هزار";
-        }
-        double scaled = value / scale;
-        int decimals = Math.abs(scaled) >= 100d ? 0 : 1;
-        return formatNumber(scaled, decimals) + suffix;
+        return Money.compact(BigDecimal.valueOf(value));
     }
 
     /** Scale divisor for a chart axis, calculated in the selected display currency. */
     public static double chartScale(double maxRials) {
-        double value = Math.abs(Money.toUnit(maxRials));
-        if (value >= 1_000_000_000_000d) return 1_000_000_000_000d;
-        if (value >= 1_000_000_000d) return 1_000_000_000d;
-        if (value >= 1_000_000d) return 1_000_000d;
-        if (value >= 1_000d) return 1_000d;
+        if (!isFinite(maxRials)) return 1d;
+        BigDecimal value = Money.toUnitExact(BigDecimal.valueOf(maxRials)).abs();
+        if (value.compareTo(new BigDecimal("1000000000000")) >= 0) return 1_000_000_000_000d;
+        if (value.compareTo(new BigDecimal("1000000000")) >= 0) return 1_000_000_000d;
+        if (value.compareTo(new BigDecimal("1000000")) >= 0) return 1_000_000d;
+        if (value.compareTo(new BigDecimal("1000")) >= 0) return 1_000d;
         return 1d;
     }
 
@@ -326,8 +300,9 @@ public final class HomeNumberFormatter {
     /** Compact axis tick in the scale selected by {@link #chartScale(double)}. */
     public static String chartTick(double rials, double scale) {
         if (!isFinite(rials) || !isFinite(scale) || scale <= 0d) return "—";
-        double value = Money.toUnit(rials) / scale;
-        return formatNumber(value, Math.abs(value) >= 100d ? 0 : 1);
+        BigDecimal value = Money.toUnitExact(BigDecimal.valueOf(rials))
+                .divide(BigDecimal.valueOf(scale));
+        return Money.number(value);
     }
 
     /**
@@ -353,45 +328,45 @@ public final class HomeNumberFormatter {
         if (!isFinite(currentRials) || !isFinite(baselineRials)) return "مقایسه در دسترس نیست";
         if (baselineRials <= 0d) return "مبنای مقایسه صفر است؛ درصد تغییر محاسبه نمی‌شود";
         double difference = currentRials - baselineRials;
-        if (Math.abs(difference) < 0.5d) return "بدون تغییر نسبت به " + baseline;
+        if (difference == 0d) return "بدون تغییر نسبت به " + baseline;
         return changeValue(currentRials, baselineRials, percent) + " نسبت به " + baseline;
     }
 
     /** Signed compact currency variance used when a relative percentage would be misleading. */
     public static String signedCompactMoney(double differenceRials) {
         if (!isFinite(differenceRials)) return isolatePhrase("—");
-        if (Math.abs(differenceRials) < 0.5d) return compactMoney(0d);
+        if (differenceRials == 0d) return compactMoney(0d);
         String sign = differenceRials > 0d ? "+" : "−";
-        return isolatePhrase(sign + compactUnitRaw(Money.toUnit(Math.abs(differenceRials)))
-                + NNBSP + Money.unitName());
+        BigDecimal exact = Money.toUnitExact(BigDecimal.valueOf(Math.abs(differenceRials)));
+        return isolatePhrase(sign + Money.compact(exact) + NNBSP + Money.unitName());
     }
 
-    /** Percentage, preserving a negative sign and placing the Persian percent mark with the value. */
+    /** Percentage, preserving every available fractional digit inside its bidi isolate. */
     public static String percent(double value) {
         if (!isFinite(value)) return isolate("—٪");
-        return isolate(formatNumber(value, 1) + "٪");
+        return isolate(Money.number(value) + "٪");
     }
 
     /** Percentage magnitude, for labels whose prose already says «increase», «drop», or similar. */
     public static String percentMagnitude(double value) {
         if (!isFinite(value)) return isolate("—٪");
-        return isolate(formatNumber(Math.abs(value), 1) + "٪");
+        return isolate(Money.number(Math.abs(value)) + "٪");
     }
 
     /** A change percentage with an explicit plus or minus sign, held in one LTR isolate. */
     public static String signedPercent(double value) {
         if (!isFinite(value)) return isolate("—٪");
-        if (Math.abs(value) < 0.05d) return isolate("۰٪");
+        if (value == 0d) return isolate("۰٪");
         String sign = value > 0d ? "+" : "−";
-        return isolate(sign + formatNumber(Math.abs(value), 1) + "٪");
+        return isolate(sign + Money.number(Math.abs(value)) + "٪");
     }
 
     /** Arrow, sign, digits and percent mark form one bidi-isolated directional change. */
     public static String directionalPercent(double value) {
         if (!isFinite(value)) return isolate("—٪");
-        if (Math.abs(value) < 0.05d) return isolate("۰٪");
+        if (value == 0d) return isolate("۰٪");
         String direction = value > 0d ? "↗ +" : "↘ −";
-        return isolate(direction + formatNumber(Math.abs(value), 1) + "٪");
+        return isolate(direction + Money.number(Math.abs(value)) + "٪");
     }
 
     /**

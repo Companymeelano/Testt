@@ -24,6 +24,7 @@ import ir.meelano.manager.core.VisitorVoiceOrderParser;
 import ir.meelano.manager.data.Meta;
 import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
+import ir.meelano.manager.ui.HeroArtwork;
 import ir.meelano.manager.ui.Theme;
 
 import java.math.BigDecimal;
@@ -99,7 +100,12 @@ public final class VisitorDeskScreen extends Screen {
     private static final class CartLine {
         final Product product; BigDecimal qty;
         CartLine(Product product,BigDecimal qty){this.product=product;this.qty=qty;}
-        BigDecimal total(){return product.price.multiply(qty).setScale(2,java.math.RoundingMode.HALF_UP);}
+        BigDecimal total(){return product.price.multiply(qty);}
+    }
+
+    private static final class DayStatus {
+        long visits, invoices, pending;
+        BigDecimal amount = BigDecimal.ZERO;
     }
 
     public VisitorDeskScreen(MainActivity a) {
@@ -112,6 +118,45 @@ public final class VisitorDeskScreen extends Screen {
     @Override public String title(){return "فروش میدانی";}
     @Override public String glyph(){return "🧾";}
     @Override public int accent(){return Theme.GOLD;}
+
+    @Override public String heroArtworkId(){
+        switch(page){
+            case CUSTOMERS:return "visitor_work_customers";
+            case PRODUCTS:return "visitor_work_products";
+            case ROUTE:return "visitor_work_route";
+            case ORDER:return "visitor_work_order";
+            case MY_ORDERS:return "visitor_work_my_orders";
+            case RECEIPT:return "visitor_work_receipt";
+            case REPORTS:return "visitor_work_reports";
+            default:return "visitor_work_home";
+        }
+    }
+
+    private String heroTitle(){
+        switch(page){
+            case CUSTOMERS:return "مشتریان من";
+            case PRODUCTS:return "کالاهای مسیر";
+            case ROUTE:return "ثبت ویزیت";
+            case ORDER:return "پیش‌فاکتور مشتری";
+            case MY_ORDERS:return "سفارش‌های من";
+            case RECEIPT:return "دریافت وجه";
+            case REPORTS:return "گزارش عملکرد";
+            default:return "فروش میدانی";
+        }
+    }
+
+    private String heroSubtitle(){
+        switch(page){
+            case CUSTOMERS:return "مشتریان و ماندهٔ مسیر شما";
+            case PRODUCTS:return "جست‌وجوی کالا و نرخ فروش";
+            case ROUTE:return "بازدید، موقعیت و یادداشت روزانه";
+            case ORDER:return "ثبت و ویرایش اقلام سفارش";
+            case MY_ORDERS:return "وضعیت پیش‌فاکتورهای ارسالی";
+            case RECEIPT:return "پیش‌دریافت و رسیدهای ثبت‌شده";
+            case REPORTS:return "بازدیدها و سفارش‌های روزانه";
+            default:return "کارهای روزانهٔ ویزیت و سفارش";
+        }
+    }
 
     @Override public boolean onBack(){
         if(page!=HOME){page=HOME;render(contentRef);return true;}
@@ -145,13 +190,17 @@ public final class VisitorDeskScreen extends Screen {
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setBackground(Theme.hero(Theme.GOLD));
         hero.setPadding(Theme.dp(13),Theme.dp(9),Theme.dp(13),Theme.dp(9));
-        ImageView heroArt=new ImageView(a);heroArt.setImageResource(Theme.chrome3d(R.drawable.mi_shopping_cart));
-        heroArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        hero.addView(heroArt,new LinearLayout.LayoutParams(Theme.dp(46),Theme.dp(46)));
+        ImageView heroArt=HeroArtwork.forScreen(a,heroArtworkId());
+        if(heroArt==null){
+            heroArt=new ImageView(a);
+            heroArt.setImageResource(Theme.chrome3d(R.drawable.mi_shopping_cart));
+            heroArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        }
+        hero.addView(heroArt,new LinearLayout.LayoutParams(Theme.dp(56),Theme.dp(56)));
         hero.addView(a.kit.space(9));
         LinearLayout heroCopy=a.kit.v();
-        heroCopy.addView(a.kit.text("فروش میدانی",18,Theme.TEXT,true),a.kit.lp(-1,-2));
-        heroCopy.addView(a.kit.text("کارهای روزانهٔ ویزیت و سفارش",11.5f,Theme.MUTED,false),a.kit.lp(-1,-2));
+        heroCopy.addView(a.kit.text(heroTitle(),18,Theme.TEXT,true),a.kit.lp(-1,-2));
+        heroCopy.addView(a.kit.text(heroSubtitle(),11.5f,Theme.MUTED,false),a.kit.lp(-1,-2));
         hero.addView(heroCopy,a.kit.wlp(1f));
         content.addView(hero,a.kit.lp(-1,-2));
         content.addView(a.kit.gap(7));
@@ -219,21 +268,21 @@ public final class VisitorDeskScreen extends Screen {
                     +"(SELECT COUNT_BIG(1) FROM dbo.meelano_prefactors WHERE "+today+" AND "+scope+") AS invoices,"
                     +"(SELECT ISNULL(SUM(ISNULL(grand_total,total_amount)),0) FROM dbo.meelano_prefactors WHERE "+today+" AND "+scope+") AS amount,"
                     +"(SELECT COUNT_BIG(1) FROM dbo.meelano_prefactors WHERE status=N'pending_approval' AND "+scope+") AS pending";
-            long visits=0,invoices=0,pending=0;double amount=0;
+            DayStatus status=new DayStatus();
             try(java.sql.PreparedStatement ps=VisitorData.read(db,sql)){
                 for(int i=0;i<4;i++)bindOwner(ps,ids,1+i*ids.size());
                 try(java.sql.ResultSet rs=ps.executeQuery()){
-                    if(rs.next()){visits=rs.getLong(1);invoices=rs.getLong(2);amount=rs.getDouble(3);pending=rs.getLong(4);}
+                    if(rs.next()){status.visits=rs.getLong(1);status.invoices=rs.getLong(2);status.amount=rs.getBigDecimal(3);status.pending=rs.getLong(4);}
                 }
             }
-            return new double[]{visits,invoices,amount,pending};
-        },new Repo.Cb<double[]>(){
-            @Override public void ok(double[] v){
-                if(v==null||v.length<4)return;
+            return status;
+        },new Repo.Cb<DayStatus>(){
+            @Override public void ok(DayStatus v){
+                if(v==null)return;
                 java.util.List<ir.meelano.manager.ui.Kit.Kpi> kpis=new ArrayList<>();
-                kpis.add(new ir.meelano.manager.ui.Kit.Kpi("بازدید امروز",Money.fa(String.valueOf((long)v[0])),"",Theme.INFO));
-                kpis.add(new ir.meelano.manager.ui.Kit.Kpi("پیش‌فاکتور امروز",Money.fa(String.valueOf((long)v[1])),Money.rial(v[2]),Theme.GOLD));
-                kpis.add(new ir.meelano.manager.ui.Kit.Kpi("در انتظار بررسی",Money.fa(String.valueOf((long)v[3])),"منتظر تأیید مدیر",Theme.WARNING));
+                kpis.add(new ir.meelano.manager.ui.Kit.Kpi("بازدید امروز",Money.fa(String.valueOf(v.visits)),"",Theme.INFO));
+                kpis.add(new ir.meelano.manager.ui.Kit.Kpi("پیش‌فاکتور امروز",Money.fa(String.valueOf(v.invoices)),Money.rial(v.amount),Theme.GOLD));
+                kpis.add(new ir.meelano.manager.ui.Kit.Kpi("در انتظار بررسی",Money.fa(String.valueOf(v.pending)),"منتظر تأیید مدیر",Theme.WARNING));
                 holder.removeAllViews();
                 holder.addView(a.kit.kpiGrid(kpis,3),a.kit.lp(-1,-2));
             }
@@ -336,7 +385,7 @@ public final class VisitorDeskScreen extends Screen {
             String sql="SELECT TOP (300) TRY_CONVERT(bigint,c."+q(key)+"),TRY_CONVERT(nvarchar(250),c."+q(name)+")"
                     +(phone==null?",CAST(N'' AS nvarchar(80))":",TRY_CONVERT(nvarchar(80),c."+q(phone)+")")
                     +(address==null?",CAST(N'' AS nvarchar(300))":",TRY_CONVERT(nvarchar(300),c."+q(address)+")")
-                    +(balance==null?",CAST(NULL AS decimal(19,2))":",TRY_CONVERT(decimal(19,2),c."+q(balance)+")")
+                    +(balance==null?",CAST(NULL AS decimal(38,12))":",TRY_CONVERT(decimal(38,12),c."+q(balance)+")")
                     +" FROM "+m.qTable("CUSTOMERS")+" c WHERE "+owner.predicate
                     +" AND "+VisitorData.activePredicate("c",active)+" ORDER BY c."+q(name);
             List<Customer> out=new ArrayList<>();
@@ -449,8 +498,8 @@ public final class VisitorDeskScreen extends Screen {
         EditText note=a.kit.edit("یادداشت پایان روز (اختیاری)","");
         new AlertDialog.Builder(a).setTitle("گزارش پایان روز").setMessage("گزارش تعداد و مبلغ پیش‌فاکتورهای امروز و بازدیدهای ثبت‌شده را می‌سازد.").setView(note).setNegativeButton("لغو",null).setPositiveButton("ثبت گزارش",(d,w)->{
             final String extra=note.getText().toString().trim();
-            a.repo.run(db->{VisitorIdentity.Identity id=identity(db);VisitorPrefactorWriter.ensureTables(db);ensureVisitTable(db);long count=0,visits=0;double amount=0;
-                try(java.sql.PreparedStatement ps=db.prepareStatement("SELECT COUNT_BIG(1),ISNULL(SUM(ISNULL(grand_total,total_amount)),0) FROM dbo.meelano_prefactors WHERE CONVERT(date,created_at)=CONVERT(date,SYSDATETIME()) AND visitor_id IN ("+placeholders(ownerIds(id).size())+")")){bindOwner(ps,ownerIds(id),1);try(java.sql.ResultSet rs=ps.executeQuery()){if(rs.next()){count=rs.getLong(1);amount=rs.getDouble(2);}}}
+            a.repo.run(db->{VisitorIdentity.Identity id=identity(db);VisitorPrefactorWriter.ensureTables(db);ensureVisitTable(db);long count=0,visits=0;BigDecimal amount=BigDecimal.ZERO;
+                try(java.sql.PreparedStatement ps=db.prepareStatement("SELECT COUNT_BIG(1),ISNULL(SUM(ISNULL(grand_total,total_amount)),0) FROM dbo.meelano_prefactors WHERE CONVERT(date,created_at)=CONVERT(date,SYSDATETIME()) AND visitor_id IN ("+placeholders(ownerIds(id).size())+")")){bindOwner(ps,ownerIds(id),1);try(java.sql.ResultSet rs=ps.executeQuery()){if(rs.next()){count=rs.getLong(1);amount=rs.getBigDecimal(2);}}}
                 try(java.sql.PreparedStatement ps=db.prepareStatement("SELECT COUNT_BIG(1) FROM dbo.meelano_visit_results WHERE CONVERT(date,created_at)=CONVERT(date,SYSDATETIME()) AND visitor_id IN ("+placeholders(ownerIds(id).size())+")")){bindOwner(ps,ownerIds(id),1);try(java.sql.ResultSet rs=ps.executeQuery()){if(rs.next())visits=rs.getLong(1);}}
                 String report="گزارش پایان روز ویزیتور «"+id.displayName+"» • "+Jalali.todayStr()+"\nبازدید ثبت‌شده: "+visits+"\nپیش‌فاکتور امروز: "+count+"\nجمع پیش‌فاکتورها: "+Money.rial(amount)+(extra.isEmpty()?"":"\nیادداشت: "+extra);
                 try(java.sql.Statement st=db.createStatement()){st.execute("IF OBJECT_ID(N'dbo.meelano_day_reports',N'U') IS NULL CREATE TABLE dbo.meelano_day_reports(id bigint IDENTITY(1,1) PRIMARY KEY,visitor_username nvarchar(160) NULL,visitor_id nvarchar(80) NULL,report_text nvarchar(max) NULL,created_at datetime2 NOT NULL DEFAULT SYSDATETIME())");}
@@ -470,7 +519,7 @@ public final class VisitorDeskScreen extends Screen {
             c.addView(a.kit.personRow(selectedCustomer.name,"کد "+Money.fa(String.valueOf(selectedCustomer.code)),"مشتری پیش‌فاکتور","تغییر",Theme.INFO,v->chooseCustomerForOrder()),a.kit.lp(-1,-2));
             c.addView(a.kit.gap(8));
             c.addView(a.kit.btnGhost("＋ انتخاب کالا از فهرست",Theme.GOLD,v->loadProductsForPicker()),a.kit.lp(-1,-2));
-            c.addView(a.kit.btnGhost("▦ اسکن بارکد کالا",Theme.VIOLET,v->a.startScan(code->findProducts(code,1))),a.kit.lp(-1,-2));
+            c.addView(a.kit.btnGhost("▦ اسکن بارکد کالا",Theme.VIOLET,v->a.startScan(code->findProducts(code,BigDecimal.ONE))),a.kit.lp(-1,-2));
             c.addView(a.kit.btnGhost("🎙 گفتن کالا و تعداد",Theme.VIOLET,v->a.startVoiceSearch(text->parseOrderPhrase(text,false))),a.kit.lp(-1,-2));
             c.addView(a.kit.btnGhost("✦ گفت‌وگوی هوشمند برای افزودن کالا",Theme.INFO,v->showAiInput()),a.kit.lp(-1,-2));
             if(!lastAiStatus.isEmpty())c.addView(a.kit.hint(lastAiStatus),a.kit.lp(-1,-2));
@@ -520,7 +569,7 @@ public final class VisitorDeskScreen extends Screen {
                 c.addView(a.kit.hint("قیمت‌ها از گروه پیش‌فرض آتیران خوانده شده‌اند؛ نرخ مبهم نمایش داده نمی‌شود."),a.kit.lp(-1,-2));
                 if(rows.size()>=250)c.addView(a.kit.hint("۲۵۰ قلم نخست نمایش داده شده؛ برای یافتن کالای بیشتر جستجو کنید."),a.kit.lp(-1,-2));
                 for(Product p:rows){
-                    boolean safe=VisitorPricePolicy.isUnambiguous(p.group,p.activePriceRows,p.price.doubleValue());
+                    boolean safe=VisitorPricePolicy.isUnambiguous(p.group,p.activePriceRows,p.price);
                     String detail="کد "+p.code+" • "+p.unit+" • "+(p.stock==null?"موجودی نامشخص":"موجودی "+qty(p.stock));
                     c.addView(a.kit.personRow(p.name,detail,safe?money(p.price):"—",safe?"افزودن":"نرخ نامشخص",
                             safe?Theme.SUCCESS:Theme.DANGER,v->{if(safe){cart.add(new CartLine(p,BigDecimal.ONE));persistDraft();page=ORDER;render(contentRef);}}),a.kit.lp(-1,-2));
@@ -578,8 +627,8 @@ public final class VisitorDeskScreen extends Screen {
         if(search!=null&&!search.trim().isEmpty()){where+=" AND ("+VisitorData.textExpr("i",invName,m.columnType("inventory",invName))+" LIKE N'%'+?+N'%'";binds.add(search.trim());if(invBarcode!=null){where+=" OR TRY_CONVERT(nvarchar(100),i."+q(invBarcode)+") LIKE N'%'+?+N'%'";binds.add(search.trim());}where+=")";}
         String sql="SELECT TOP (250) TRY_CONVERT(nvarchar(100),i."+q(invId)+"),TRY_CONVERT(nvarchar(500),i."+q(invName)+")"
                 +(unit==null?",CAST(N'عدد' AS nvarchar(80))":",TRY_CONVERT(nvarchar(80),i."+q(unit)+")")
-                +",ISNULL(TRY_CONVERT(decimal(19,2),px.price),0),"+(stock==null?"CAST(NULL AS decimal(19,3))":"TRY_CONVERT(decimal(19,3),i."+q(stock)+")")+",ISNULL(px.price_rows,0)"
-                +" FROM "+m.qTable("inventory")+" i OUTER APPLY (SELECT CASE WHEN COUNT_BIG(1)=1 THEN MAX(TRY_CONVERT(decimal(19,2),p."+q(pVal)+")) ELSE 0 END price,COUNT_BIG(1) price_rows FROM "+m.qTable("forosh_price")+" p WHERE "+keyMatch+activeP+") px WHERE "+where+" ORDER BY "+VisitorData.orderText("i",invName,m.columnType("inventory",invName));
+                +",ISNULL(TRY_CONVERT(decimal(38,12),px.price),0),"+(stock==null?"CAST(NULL AS decimal(19,3))":"TRY_CONVERT(decimal(19,3),i."+q(stock)+")")+",ISNULL(px.price_rows,0)"
+                +" FROM "+m.qTable("inventory")+" i OUTER APPLY (SELECT CASE WHEN COUNT_BIG(1)=1 THEN MAX(TRY_CONVERT(decimal(38,12),p."+q(pVal)+")) ELSE 0 END price,COUNT_BIG(1) price_rows FROM "+m.qTable("forosh_price")+" p WHERE "+keyMatch+activeP+") px WHERE "+where+" ORDER BY "+VisitorData.orderText("i",invName,m.columnType("inventory",invName));
         List<Product> out=new ArrayList<>();
         try(java.sql.PreparedStatement ps=VisitorData.read(db,sql)){int n=1;for(Object b:binds)ps.setObject(n++,b);try(java.sql.ResultSet rs=ps.executeQuery()){while(rs.next()){
             BigDecimal p=rs.getBigDecimal(4), st=rs.getBigDecimal(5);long rows=rs.getLong(6);
@@ -591,7 +640,7 @@ public final class VisitorDeskScreen extends Screen {
     private void showProductPicker(List<Product> rows){
         LinearLayout list=a.kit.v();
         for(Product p:rows){
-            boolean safe=VisitorPricePolicy.isUnambiguous(p.group,p.activePriceRows,p.price.doubleValue());
+            boolean safe=VisitorPricePolicy.isUnambiguous(p.group,p.activePriceRows,p.price);
             String detail="کد "+p.code+" • "+p.unit+" • "+(p.stock==null?"موجودی نامشخص":"موجودی "+qty(p.stock))+(safe?" • "+money(p.price):" • نرخ امن موجود نیست");
             list.addView(a.kit.personRow(p.name,detail,safe?money(p.price):"—",safe?"افزودن":"مسدود",safe?Theme.SUCCESS:Theme.DANGER,v->{if(safe)askQuantity(p);}),a.kit.lp(-1,-2));
         }
@@ -602,8 +651,13 @@ public final class VisitorDeskScreen extends Screen {
     private void askQuantity(Product product){
         EditText q=a.kit.edit("تعداد "+product.unit,"1");q.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         new AlertDialog.Builder(a).setTitle(product.name).setView(q).setNegativeButton("لغو",null).setPositiveButton("تأیید افزودن",(d,w)->{
-            try{BigDecimal qty=new BigDecimal(Money.en(q.getText().toString()).replace(',','.'));if(qty.signum()<=0||qty.compareTo(new BigDecimal("100000"))>0)throw new Exception();cart.add(new CartLine(product,qty));persistDraft();render(contentRef);}
-            catch(Exception e){a.kit.toast("تعداد معتبر وارد کنید");}
+            try{
+                String qtyText=Money.en(q.getText().toString()).replace("٬", "").replace('٫','.').replace(',','.').trim();
+                BigDecimal exactQty=new BigDecimal(qtyText);
+                if(exactQty.signum()<=0||exactQty.compareTo(new BigDecimal("100000"))>0
+                        ||Math.max(0,exactQty.stripTrailingZeros().scale())>4)throw new Exception();
+                cart.add(new CartLine(product,exactQty));persistDraft();render(contentRef);
+            }catch(Exception e){a.kit.toast("مقدار معتبر تا چهار رقم اعشار وارد کنید");}
         }).show();
     }
 
@@ -631,22 +685,29 @@ public final class VisitorDeskScreen extends Screen {
                 if(items==null||items.length()==0)throw new Exception("نام/تعداد کالا به شکل قابل‌تأیید تشخیص داده نشد.");
                 if(items.length()!=1)throw new Exception("برای جلوگیری از حذف یا اشتباه در اقلام، هر بار فقط یک کالا را بگویید.");
                 org.json.JSONObject first=items.optJSONObject(0);if(first==null)throw new Exception("پاسخ هوش مصنوعی ساختار معتبر نداشت.");
-                String query=first.optString("product","").trim();double qty=first.optDouble("quantity",0);
-                if(query.length()<2||!Double.isFinite(qty)||qty<=0||qty>10000)throw new Exception("پیشنهاد کالا یا مقدار معتبر نیست.");
-                a.runOnUiThread(()->{lastAiStatus="پیشنهاد هوش مصنوعی: "+query+"، مقدار "+Money.qty(qty)+" — انتخاب کالا و تأیید نهایی لازم است.";render(contentRef);findProducts(query,qty);});
+                String query=first.optString("product","").trim();
+                BigDecimal qty;
+                try { qty = new BigDecimal(first.optString("quantity", "").trim()).stripTrailingZeros(); }
+                catch (NumberFormatException invalidQty) { throw new Exception("مقدار پیشنهادی معتبر نیست."); }
+                if(query.length()<2||qty.signum()<=0||qty.compareTo(new BigDecimal("10000"))>0
+                        ||Math.max(0,qty.scale())>4)throw new Exception("پیشنهاد کالا یا مقدار معتبر نیست.");
+                a.runOnUiThread(()->{lastAiStatus="پیشنهاد هوش مصنوعی: "+query+"، مقدار "+Money.number(qty)+" — انتخاب کالا و تأیید نهایی لازم است.";render(contentRef);findProducts(query,qty);});
             }catch(Exception e){a.runOnUiThread(()->{lastAiStatus="هوش مصنوعی در دسترس نبود؛ ورودی را با روش گفتار ساده یا فهرست کالا امتحان کنید.";render(contentRef);a.kit.toast("تجزیهٔ سفارش انجام نشد: "+e.getMessage());});}
         });
     }
 
-    private void findProducts(String query,double quantity){
+    private void findProducts(String query,BigDecimal quantity){
         a.repo.run(db->loadCatalog(db,query),new Repo.Cb<List<Product>>(){
             @Override public void ok(List<Product> rows){
-                List<Product> safe=new ArrayList<>();for(Product p:rows)if(VisitorPricePolicy.isUnambiguous(p.group,p.activePriceRows,p.price.doubleValue()))safe.add(p);
+                if(quantity==null||quantity.signum()<=0||quantity.compareTo(new BigDecimal("100000"))>0){a.kit.toast("مقدار پیشنهادی معتبر نیست.");return;}
+                BigDecimal requestedQty=quantity.stripTrailingZeros();
+                if(Math.max(0,requestedQty.scale())>4){a.kit.toast("مقدار پیشنهادی بیش از چهار رقم اعشار دارد؛ دستی وارد کنید.");return;}
+                List<Product> safe=new ArrayList<>();for(Product p:rows)if(VisitorPricePolicy.isUnambiguous(p.group,p.activePriceRows,p.price))safe.add(p);
                 if(safe.isEmpty()){a.kit.toast("کالای هم‌نام با نرخ یکتای آتیران پیدا نشد؛ قلمی افزوده نشد.");return;}
                 String[] choices=new String[safe.size()];for(int i=0;i<safe.size();i++)choices[i]=safe.get(i).name+" • "+safe.get(i).unit+" • "+money(safe.get(i).price);
                 new AlertDialog.Builder(a).setTitle("انتخاب دقیق کالا و نرخ").setItems(choices,(d,which)->{
-                    Product p=safe.get(which);if(quantity>100000)return;
-                    new AlertDialog.Builder(a).setTitle("تأیید افزودن به پیش‌نویس").setMessage(p.name+"\nتعداد: "+Money.qty(quantity)+" "+p.unit+"\nقیمت واحد آتیران: "+money(p.price)+"\nمبلغ: "+money(p.price.multiply(BigDecimal.valueOf(quantity)))+"\n\nاین اقدام فقط پیش‌نویس محلی را تغییر می‌دهد.").setNegativeButton("برگشت",null).setPositiveButton("افزودن",(x,y)->{cart.add(new CartLine(p,BigDecimal.valueOf(quantity).setScale(3,java.math.RoundingMode.HALF_UP)));persistDraft();render(contentRef);}).show();
+                    Product p=safe.get(which);
+                    new AlertDialog.Builder(a).setTitle("تأیید افزودن به پیش‌نویس").setMessage(p.name+"\nتعداد: "+qty(requestedQty)+" "+p.unit+"\nقیمت واحد آتیران: "+money(p.price)+"\nمبلغ: "+money(p.price.multiply(requestedQty))+"\n\nاین اقدام فقط پیش‌نویس محلی را تغییر می‌دهد.").setNegativeButton("برگشت",null).setPositiveButton("افزودن",(x,y)->{cart.add(new CartLine(p,requestedQty));persistDraft();render(contentRef);}).show();
                 }).setNegativeButton("لغو",null).show();
             }
             @Override public void fail(String e){a.kit.toast("جستجوی کالا انجام نشد: "+e);}
@@ -703,14 +764,14 @@ public final class VisitorDeskScreen extends Screen {
         c.addView(a.kit.loading("در حال دریافت پیش‌فاکتورهای همین حساب…"),a.kit.lp(-1,-2));
         a.repo.run(db->{VisitorData.beginRead(db);VisitorIdentity.Identity id=identity(db);VisitorPrefactorWriter.ensureTables(db);List<Row> rows=new ArrayList<>();
             try(java.sql.PreparedStatement ps=db.prepareStatement("SELECT TOP (100) id,ISNULL(customer_name,N''),ISNULL(grand_total,0),status,CONVERT(nvarchar(19),created_at,120) FROM dbo.meelano_prefactors WHERE visitor_id IN ("+placeholders(ownerIds(id).size())+") ORDER BY id DESC")){
-                bindOwner(ps,ownerIds(id),1);try(java.sql.ResultSet rs=ps.executeQuery()){while(rs.next()){Row r=new Row();r.put("id",rs.getString(1));r.put("customer",rs.getString(2));r.put("total",rs.getString(3));r.put("status",rs.getString(4));r.put("created",rs.getString(5));rows.add(r);}}
+                bindOwner(ps,ownerIds(id),1);try(java.sql.ResultSet rs=ps.executeQuery()){while(rs.next()){Row r=new Row();r.put("id",rs.getString(1));r.put("customer",rs.getString(2));r.put("total",rs.getBigDecimal(3));r.put("status",rs.getString(4));r.put("created",rs.getString(5));rows.add(r);}}
             }return rows;
-        },new Repo.Cb<List<Row>>(){@Override public void ok(List<Row> rows){c.removeAllViews();c.addView(a.kit.text("پیش‌فاکتورهای من",16,Theme.TEXT,true),a.kit.lp(-1,-2));for(Row r:rows)c.addView(a.kit.personRow("شماره "+r.s("id")+" • "+r.s("customer"),r.s("created"),Money.rial(r.d("total")),statusFa(r.s("status")),Theme.INFO,v->showOrderDetails(r)),a.kit.lp(-1,-2));if(rows.isEmpty())c.addView(a.kit.empty("هنوز پیش‌فاکتوری ثبت نشده است",null),a.kit.lp(-1,-2));}
+        },new Repo.Cb<List<Row>>(){@Override public void ok(List<Row> rows){c.removeAllViews();c.addView(a.kit.text("پیش‌فاکتورهای من",16,Theme.TEXT,true),a.kit.lp(-1,-2));for(Row r:rows)c.addView(a.kit.personRow("شماره "+r.s("id")+" • "+r.s("customer"),r.s("created"),Money.rial(r.bd("total")),statusFa(r.s("status")),Theme.INFO,v->showOrderDetails(r)),a.kit.lp(-1,-2));if(rows.isEmpty())c.addView(a.kit.empty("هنوز پیش‌فاکتوری ثبت نشده است",null),a.kit.lp(-1,-2));}
             @Override public void fail(String e){c.removeAllViews();c.addView(visitorErrorCard("سفارش‌ها دریافت نشدند",e,()->loadMyOrders(c)),a.kit.lp(-1,-2));}});
     }
 
     private void showOrderDetails(Row row){
-        a.repo.run(db->{VisitorIdentity.Identity id=identity(db);List<String> items=new ArrayList<>();try(java.sql.PreparedStatement ps=db.prepareStatement("SELECT i.product_name,i.qty,i.unit,i.amount FROM dbo.meelano_prefactor_items i JOIN dbo.meelano_prefactors p ON p.id=i.prefactor_id WHERE p.id=? AND p.visitor_id IN ("+placeholders(ownerIds(id).size())+") ORDER BY i.id")){ps.setLong(1,Long.parseLong(row.s("id")));bindOwner(ps,ownerIds(id),2);try(java.sql.ResultSet rs=ps.executeQuery()){while(rs.next())items.add(rs.getString(1)+" • "+qty(rs.getBigDecimal(2))+" "+rs.getString(3)+" • "+money(rs.getBigDecimal(4)));}}return items;},new Repo.Cb<List<String>>(){@Override public void ok(List<String> v){StringBuilder b=new StringBuilder("وضعیت: ").append(statusFa(row.s("status"))).append("\nجمع: ").append(Money.rial(row.d("total")));for(String x:v)b.append("\n\n").append(x);new AlertDialog.Builder(a).setTitle("پیش‌فاکتور "+row.s("id")).setMessage(b.toString()).setPositiveButton("بستن",null).show();}@Override public void fail(String e){a.kit.toast(e);}});
+        a.repo.run(db->{VisitorIdentity.Identity id=identity(db);List<String> items=new ArrayList<>();try(java.sql.PreparedStatement ps=db.prepareStatement("SELECT i.product_name,i.qty,i.unit,i.amount FROM dbo.meelano_prefactor_items i JOIN dbo.meelano_prefactors p ON p.id=i.prefactor_id WHERE p.id=? AND p.visitor_id IN ("+placeholders(ownerIds(id).size())+") ORDER BY i.id")){ps.setLong(1,Long.parseLong(row.s("id")));bindOwner(ps,ownerIds(id),2);try(java.sql.ResultSet rs=ps.executeQuery()){while(rs.next())items.add(rs.getString(1)+" • "+qty(rs.getBigDecimal(2))+" "+rs.getString(3)+" • "+money(rs.getBigDecimal(4)));}}return items;},new Repo.Cb<List<String>>(){@Override public void ok(List<String> v){StringBuilder b=new StringBuilder("وضعیت: ").append(statusFa(row.s("status"))).append("\nجمع: ").append(Money.rial(row.bd("total")));for(String x:v)b.append("\n\n").append(x);new AlertDialog.Builder(a).setTitle("پیش‌فاکتور "+row.s("id")).setMessage(b.toString()).setPositiveButton("بستن",null).show();}@Override public void fail(String e){a.kit.toast(e);}});
     }
 
     private void chooseCustomerForOrder(){customerPickerReturnPage=ORDER;loadCustomers(pageBodyRef,true);}
@@ -744,7 +805,7 @@ public final class VisitorDeskScreen extends Screen {
         EditText note=a.kit.edit("شرح دریافت (اختیاری)",receiptNote);note.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int count,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){receiptNote=s.toString();}public void afterTextChanged(android.text.Editable e){}});c.addView(note,a.kit.lp(-1,-2));
         c.addView(a.kit.btnGold("ثبت قبض رسمی آتیران",v->{
             if(receiptCustomer==null){a.kit.toast("مشتری را انتخاب کنید");return;}
-            BigDecimal val;try{val=new BigDecimal(Money.en(amount.getText().toString()).replace(",",""));}catch(Exception ex){a.kit.toast("مبلغ معتبر وارد کنید");return;}
+            BigDecimal val;try{String rawAmount=Money.en(amount.getText().toString()).replace("٬","").replace('٫','.').replace(",","").trim();val=new BigDecimal(rawAmount);}catch(Exception ex){a.kit.toast("مبلغ معتبر وارد کنید");return;}
             if(val.signum()<=0){a.kit.toast("مبلغ باید بزرگ‌تر از صفر باشد");return;}
             if(("pos".equals(receiptMethod)||"transfer".equals(receiptMethod))&&selectedBankId<=0){a.kit.toast("حساب بانکی را انتخاب کنید");return;}
             submitReceipt(receiptCustomer,val,note.getText().toString());
@@ -785,8 +846,8 @@ public final class VisitorDeskScreen extends Screen {
     private void clearDraft(){a.getSharedPreferences("meelano_visitor_draft",0).edit().remove("draft_"+AtiranAuth.sessionUid(a)).apply();}
     private void ensureVisitTable(java.sql.Connection db)throws Exception{try(java.sql.Statement st=db.createStatement()){st.execute("IF OBJECT_ID(N'dbo.meelano_visit_results',N'U') IS NULL CREATE TABLE dbo.meelano_visit_results(id bigint IDENTITY(1,1) PRIMARY KEY,visitor_username nvarchar(160) NULL,visitor_id nvarchar(80) NULL,customer_code nvarchar(100) NULL,customer_name nvarchar(250) NULL,result nvarchar(120) NULL,notes nvarchar(700) NULL,created_at datetime2 NOT NULL DEFAULT SYSDATETIME())");}}
     private static String q(String s){return "["+s.replace("]","]]")+ "]";}
-    private static String money(BigDecimal value){return Money.rial(value==null?0:value.doubleValue());}
-    private static String qty(BigDecimal value){return Money.qty(value==null?0:value.doubleValue());}
+    private static String money(BigDecimal value){return Money.rial(value==null?BigDecimal.ZERO:value);}
+    private static String qty(BigDecimal value){return Money.number(value==null?BigDecimal.ZERO:value);}
     private String statusFa(String s){if("pending_approval".equals(s))return "در انتظار بررسی";if("approved".equals(s))return "تأییدشده";if("rejected".equals(s))return "ردشده";if("invoiced".equals(s))return "فاکتور شده";if("needs_revision".equals(s))return "نیازمند اصلاح";return s==null||s.isEmpty()?"نامشخص":s;}
 
     { restoreDraft(); }

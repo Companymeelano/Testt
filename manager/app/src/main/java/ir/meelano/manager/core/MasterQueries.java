@@ -30,7 +30,7 @@ public final class MasterQueries {
         String activeExpr = active == null ? "1=1" : boolTrue("[" + active + "]");
         String quantity = "TRY_CONVERT(decimal(19,3),[" + vah + "])";
         String value = "ISNULL(SUM(CASE WHEN " + activeExpr + " THEN " + pieces
-                + "*COALESCE(TRY_CONVERT(decimal(19,2)," + (cost == null ? "NULL" : "[" + cost + "]")
+                + "*COALESCE(TRY_CONVERT(decimal(38,12)," + (cost == null ? "NULL" : "[" + cost + "]")
                 + "),0) ELSE 0 END),0)";
         return new Queries.Q("SELECT COUNT_BIG(1) AS count"
                 + ", SUM(CASE WHEN " + activeExpr + " THEN 1 ELSE 0 END) AS active"
@@ -41,8 +41,8 @@ public final class MasterQueries {
                 + ", " + value + " AS value"
                 + ", CAST(" + (reo == null ? "0" : "1") + " AS int) AS reorderKnown"
                 + (reo == null ? ", CAST(0 AS bigint) AS reorderN"
-                : ", SUM(CASE WHEN " + activeExpr + " AND TRY_CONVERT(decimal(19,2),[" + reo + "])>0 AND "
-                + pieces + "<=TRY_CONVERT(decimal(19,2),[" + reo + "]) THEN 1 ELSE 0 END) AS reorderN")
+                : ", SUM(CASE WHEN " + activeExpr + " AND TRY_CONVERT(decimal(38,12),[" + reo + "])>0 AND "
+                + pieces + "<=TRY_CONVERT(decimal(38,12),[" + reo + "]) THEN 1 ELSE 0 END) AS reorderN")
                 + " FROM dbo.inventory");
     }
 
@@ -59,7 +59,7 @@ public final class MasterQueries {
         // Atiran's jam_riali_anb: SUM(((mojkavah*mohvah)+mojkajoz)*inventory_price) WHERE active='t'.
         String where = active == null ? "" : " WHERE " + boolTrue("i.[" + active + "]");
         return new Queries.Q("SELECT " + label + " AS label"
-                + ", ISNULL(SUM(" + stockPieces(m, "i.") + "*COALESCE(TRY_CONVERT(decimal(19,2),"
+                + ", ISNULL(SUM(" + stockPieces(m, "i.") + "*COALESCE(TRY_CONVERT(decimal(38,12),"
                 + (cost == null ? "NULL" : "i.[" + cost + "]") + "),0)),0) AS value"
                 + ", COUNT_BIG(1) AS count FROM dbo.inventory i" + join + where + " GROUP BY " + label + " ORDER BY 2 DESC");
     }
@@ -130,8 +130,8 @@ public final class MasterQueries {
         } else if ("reorder".equals(f.status)) {
             if (p.vah == null || p.reorder == null)
                 throw new Queries.Missing("ستون نقطه سفارش در «کالاها» پیدا نشد");
-            conds.add("(TRY_CONVERT(decimal(19,2),i.[" + p.reorder + "])>0 AND "
-                    + statusPieces + "<=TRY_CONVERT(decimal(19,2),i.[" + p.reorder + "]))");
+            conds.add("(TRY_CONVERT(decimal(38,12),i.[" + p.reorder + "])>0 AND "
+                    + statusPieces + "<=TRY_CONVERT(decimal(38,12),i.[" + p.reorder + "]))");
         }
 
         if (f.kalaGroup >= 0) {
@@ -182,7 +182,7 @@ public final class MasterQueries {
         if ("stock_desc".equals(f.sort) && p.vah != null)
             p.order = (p.useWarehouse ? "TRY_CONVERT(decimal(19,3),ab.vah)" : "TRY_CONVERT(decimal(19,3),i.[" + p.vah + "])") + " DESC";
         if ("price_desc".equals(f.sort) && p.sale != null)
-            p.order = "TRY_CONVERT(decimal(19,2),i.[" + p.sale + "]) DESC";
+            p.order = "TRY_CONVERT(decimal(38,12),i.[" + p.sale + "]) DESC";
         p.order += ", i.[" + p.shka + "] ASC";
         return p;
     }
@@ -200,9 +200,9 @@ public final class MasterQueries {
                 + ", " + (p.vah == null ? "CAST(NULL AS decimal(19,3))" : "TRY_CONVERT(decimal(19,3),i.[" + p.vah + "])") + " AS vah"
                 + ", " + (p.joz == null ? "CAST(NULL AS decimal(19,3))" : "TRY_CONVERT(decimal(19,3),i.[" + p.joz + "])") + " AS joz"
                 + ", " + p.pieces + " AS stockPieces"
-                + ", " + (p.reorder == null ? "CAST(NULL AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),i.[" + p.reorder + "])") + " AS reorderPoint"
-                + ", " + (p.buy == null ? "CAST(NULL AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),i.[" + p.buy + "])") + " AS buy"
-                + ", " + (p.sale == null ? "CAST(NULL AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),i.[" + p.sale + "])") + " AS sale"
+                + ", " + (p.reorder == null ? "CAST(NULL AS decimal(38,12))" : "TRY_CONVERT(decimal(38,12),i.[" + p.reorder + "])") + " AS reorderPoint"
+                + ", " + (p.buy == null ? "CAST(NULL AS decimal(38,12))" : "TRY_CONVERT(decimal(38,12),i.[" + p.buy + "])") + " AS buy"
+                + ", " + (p.sale == null ? "CAST(NULL AS decimal(38,12))" : "TRY_CONVERT(decimal(38,12),i.[" + p.sale + "])") + " AS sale"
                 + ", " + (p.saleKnown ? "CAST(1 AS int)" : "CAST(0 AS int)") + " AS saleKnown"
                 + ", " + activeExpr + " AS active"
                 + ", " + (p.active == null ? "CAST(0 AS int)" : "CAST(1 AS int)") + " AS activeKnown"
@@ -243,7 +243,12 @@ public final class MasterQueries {
             if (c == null) sb.append("CAST(NULL AS nvarchar(200))");
             else if (w.equals("sharh") || w.equals("vahsanj") || w.equals("bastebandi") || w.equals("active")
                     || w.equals("StuffCode") || w.equals("coka")) sb.append(Sql.txt("i", c, 400));
-            else sb.append("TRY_CONVERT(decimal(19,3),i.[").append(c).append("])");
+            else {
+                boolean price = w.equals("buy_price") || w.equals("pure_buy_price")
+                        || w.equals("FinalSalePrice") || w.equals("inventory_price");
+                sb.append("TRY_CONVERT(").append(price ? "decimal(38,12)" : "decimal(19,3)")
+                        .append(",i.[").append(c).append("])");
+            }
             sb.append(" AS ").append(w);
         }
         sb.append(", ").append(grp != null && grpName != null && grpKey != null && m.table("kagroup")
@@ -323,7 +328,7 @@ public final class MasterQueries {
     public static Queries.Q customersSummary(Meta m) throws Queries.Missing {
         String bal = m.must("CUSTOMERS", "مانده", "man", "Balance", "Mandeh");
         String blocked = m.col("CUSTOMERS", "black_list");
-        String b = "TRY_CONVERT(decimal(19,2),[" + bal + "])";
+        String b = "TRY_CONVERT(decimal(38,12),[" + bal + "])";
         return new Queries.Q("SELECT COUNT_BIG(1) AS total"
                 + ", SUM(CASE WHEN " + b + ">0 THEN 1 ELSE 0 END) AS debtorsN"
                 + ", ISNULL(SUM(CASE WHEN " + b + ">0 THEN " + b + " ELSE 0 END),0) AS debtorsSum"
@@ -366,15 +371,15 @@ public final class MasterQueries {
                 ? "OUTER APPLY (SELECT COUNT_BIG(1) cnt, ISNULL(SUM(" + Sql.num("s", saleAmount) + "),0) total"
                 + ", " + (saleDate == null ? "CAST(N'' AS nvarchar(10))" : "ISNULL(MAX(" + Sql.date10("s", saleDate) + "),N'')") + " lastDay"
                 + " FROM " + Sql.dedupe("sailfact", saleNo, "s", saleInner) + ") sf"
-                : "OUTER APPLY (SELECT CAST(0 AS bigint) cnt, CAST(0 AS decimal(19,2)) total, CAST(N'' AS nvarchar(10)) lastDay) sf";
+                : "OUTER APPLY (SELECT CAST(0 AS bigint) cnt, CAST(0 AS decimal(38,12)) total, CAST(N'' AS nvarchar(10)) lastDay) sf";
         String chkShmo = m.col("getchk", "shmo");
         String chkAmount = m.col("getchk", "getchkmab");
         boolean canChk = chkShmo != null && chkAmount != null && m.table("getchk");
         String chkApply = canChk
                 ? "OUTER APPLY (SELECT ISNULL(SUM(" + Sql.num("g", chkAmount) + "),0) total FROM dbo.getchk g"
                 + " WHERE TRY_CONVERT(nvarchar(100),g.[" + chkShmo + "])=TRY_CONVERT(nvarchar(100),c.[" + shmo + "])) ch"
-                : "OUTER APPLY (SELECT CAST(0 AS decimal(19,2)) total) ch";
-        String b = "TRY_CONVERT(decimal(19,2),c.[" + bal + "])";
+                : "OUTER APPLY (SELECT CAST(0 AS decimal(38,12)) total) ch";
+        String b = "TRY_CONVERT(decimal(38,12),c.[" + bal + "])";
         List<Object> binds = new ArrayList<>();
         List<String> conds = new ArrayList<>();
         // A search has to reach every customer. The page cap would otherwise hide
@@ -437,7 +442,7 @@ public final class MasterQueries {
                 + ", " + (tell == null ? "N''" : "COALESCE(" + Sql.txt("c", tell, 100) + ",N'')") + " AS tell"
                 + ", " + (addr == null ? "N''" : "COALESCE(" + Sql.txt("c", addr, 500) + ",N'')") + " AS addr"
                 + ", COALESCE(" + b + ",0) AS balance"
-                + ", " + (credit == null ? "CAST(NULL AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),c.[" + credit + "])") + " AS credit"
+                + ", " + (credit == null ? "CAST(NULL AS decimal(38,12))" : "TRY_CONVERT(decimal(38,12),c.[" + credit + "])") + " AS credit"
                 + ", " + (vis == null || visName == null ? "N''" : "COALESCE(" + Sql.txt("v", visName, 150) + ",N'')") + " AS visitor"
                 + ", " + (route == null || routeName == null ? "N''" : "COALESCE(" + Sql.txt("ms", routeName, 120) + ",N'')") + " AS route"
                 + ", " + (grp == null || grpName == null ? "N''" : "COALESCE(" + Sql.txt("cg", grpName, 120) + ",N'')") + " AS groupName"
@@ -459,12 +464,12 @@ public final class MasterQueries {
         StringBuilder sb = new StringBuilder("SELECT TOP (1) ");
         sb.append(Sql.txt("c", shmo, 100)).append(" AS code, ");
         sb.append(name == null ? Sql.txt("c", shmo, 120) : "COALESCE(" + Sql.txt("c", name, 250) + "," + Sql.txt("c", shmo, 120) + ")").append(" AS name, ");
-        sb.append("COALESCE(TRY_CONVERT(decimal(19,2),c.[").append(bal).append("]),0) AS balance");
+        sb.append("COALESCE(TRY_CONVERT(decimal(38,12),c.[").append(bal).append("]),0) AS balance");
         for (String w : flex) {
             String c = w.equals("addre") ? m.colFlex("CUSTOMERS", "addre", "address", "addr") : m.col("CUSTOMERS", w);
             sb.append(", ");
             if (c == null) sb.append("CAST(NULL AS nvarchar(400))");
-            else if (w.equals("cred")) sb.append("TRY_CONVERT(decimal(19,2),c.[").append(c).append("])");
+            else if (w.equals("cred")) sb.append("TRY_CONVERT(decimal(38,12),c.[").append(c).append("])");
             else if (w.equals("date")) sb.append(Sql.date10("c", c));
             else sb.append(Sql.txt("c", c, 400));
             sb.append(" AS ").append(w);
@@ -619,7 +624,7 @@ public final class MasterQueries {
                 + " FROM " + Sql.dedupe("sailfact", saleNo, "s",
                 "WHERE TRY_CONVERT(nvarchar(50),x.[" + saleVis + "])=TRY_CONVERT(nvarchar(50),t.[" + id + "])" + innerConds
                         + Sql.activeAnd(m.columns("sailfact"), "x")) + ") sf"
-                : "OUTER APPLY (SELECT CAST(0 AS bigint) docs, CAST(0 AS decimal(19,2)) total, CAST(0 AS decimal(19,2)) collected, CAST(0 AS bigint) custs) sf";
+                : "OUTER APPLY (SELECT CAST(0 AS bigint) docs, CAST(0 AS decimal(38,12)) total, CAST(0 AS decimal(38,12)) collected, CAST(0 AS bigint) custs) sf";
         String custVis = m.col("CUSTOMERS", "vis_rdf", "VisitorID");
         String custApply = custVis != null && m.table("CUSTOMERS")
                 ? "OUTER APPLY (SELECT COUNT_BIG(1) allCusts FROM dbo.CUSTOMERS c"
@@ -630,7 +635,7 @@ public final class MasterQueries {
         String goalApply = goalVis != null && goalMab != null && m.table("vis_goals")
                 ? "OUTER APPLY (SELECT ISNULL(SUM(" + Sql.num("g", goalMab) + "),0) goals FROM dbo.vis_goals g"
                 + " WHERE TRY_CONVERT(nvarchar(50),g.[" + goalVis + "])=TRY_CONVERT(nvarchar(50),t.[" + id + "])) gl"
-                : "OUTER APPLY (SELECT CAST(0 AS decimal(19,2)) goals) gl";
+                : "OUTER APPLY (SELECT CAST(0 AS decimal(38,12)) goals) gl";
         return new Queries.Q("SELECT " + Sql.txt("t", id, 60) + " AS id"
                 + ", " + (name == null ? Sql.txt("t", id, 60) : "COALESCE(" + Sql.txt("t", name, 150) + "," + Sql.txt("t", id, 60) + ")") + " AS name"
                 + ", " + (active == null ? "N''" : "COALESCE(" + Sql.txt("t", active, 10) + ",N'')") + " AS active"
@@ -808,7 +813,7 @@ public final class MasterQueries {
      * and its cost is per piece, so the vah quantity alone understates COGS by the pack size.
      */
     static String cogsLine(Meta m, String vahCol, String d, String i) throws Queries.Missing {
-        return linePieces(m, vahCol, d, i) + "*COALESCE(TRY_CONVERT(decimal(19,2)," + i + ".[" + cogsBuyCol(m) + "]),0)";
+        return linePieces(m, vahCol, d, i) + "*COALESCE(TRY_CONVERT(decimal(38,12)," + i + ".[" + cogsBuyCol(m) + "]),0)";
     }
 
     /** Pieces of a sale line: TEDVAH*mohvah + TEDJOZ (Atiran's counting unit). */
@@ -898,9 +903,9 @@ public final class MasterQueries {
         // Sales per day from the header; COGS per day from the lines (avoid fan-out by aggregating separately).
         String sql = "SELECT day AS day, ISNULL(SUM(sales),0) AS sales, ISNULL(SUM(cogs),0) AS cogs"
                 + ", ISNULL(SUM(sales),0)-ISNULL(SUM(cogs),0) AS profit FROM ("
-                + "SELECT " + day + " AS day, " + Sql.num("h", amountCol) + " AS sales, CAST(0 AS decimal(19,2)) AS cogs"
+                + "SELECT " + day + " AS day, " + Sql.num("h", amountCol) + " AS sales, CAST(0 AS decimal(38,12)) AS cogs"
                 + " FROM " + Sql.dedupe("sailfact", numberCol, "h", inner)
-                + " UNION ALL SELECT " + day + " AS day, CAST(0 AS decimal(19,2)) AS sales"
+                + " UNION ALL SELECT " + day + " AS day, CAST(0 AS decimal(38,12)) AS sales"
                 + ", " + cogsLine(m, qty, "d", "i") + " AS cogs"
                 + " FROM " + Sql.dedupe("sailfact", numberCol, "h", inner)
                 + " JOIN dbo.subsailfact d ON TRY_CONVERT(nvarchar(100),d.[" + linkCol + "])=TRY_CONVERT(nvarchar(100),h.[" + numberCol + "])"
@@ -956,6 +961,7 @@ public final class MasterQueries {
         String dc = Sql.dateCond(Sql.date10("x", dateCol), f.from, f.to, binds);
         String inner = "WHERE " + (dc.isEmpty() ? "1=1" : dc)
                 + Sql.activeAnd(cols, "x") + Sql.softAnd(cols, "x");
+        String code = "TRY_CONVERT(nvarchar(100),d.[" + shka + "])";
         String label = "COALESCE(" + (invName == null ? "" : Sql.txt("i", invName, 250) + ",")
                 + Sql.txt("d", shka, 120) + ",N'—')";
         String sales = "ISNULL(SUM(" + Sql.num("d", sum) + "),0)";
@@ -964,6 +970,7 @@ public final class MasterQueries {
         String margin = "CASE WHEN " + sales + "<>0 THEN ROUND(" + profit
                 + "*100.0/" + sales + ",1) ELSE 0 END";
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + label + " AS label"
+                + ", " + code + " AS code"
                 + ", ISNULL(SUM(TRY_CONVERT(decimal(19,3),d.[" + qty + "])),0) AS qty"
                 + ", " + sales + " AS sales, " + cogs + " AS cogs, " + profit + " AS profit"
                 + ", " + margin + " AS margin FROM " + Sql.dedupe("sailfact", numberCol, "h", inner)
@@ -971,7 +978,7 @@ public final class MasterQueries {
                 + "])=TRY_CONVERT(nvarchar(100),h.[" + numberCol + "])"
                 + " LEFT JOIN dbo.inventory i ON TRY_CONVERT(nvarchar(100),i.[" + invShka
                 + "])=TRY_CONVERT(nvarchar(100),d.[" + shka + "])"
-                + " GROUP BY " + label + " HAVING " + sales + ">0 ORDER BY 6 ASC", binds);
+                + " GROUP BY " + code + ", " + label + " HAVING " + sales + ">0 ORDER BY 7 ASC", binds);
     }
 
     /** Other costs (UNION of resolvable sources): label,total. */
@@ -1093,11 +1100,11 @@ public final class MasterQueries {
         if (amount == null) throw new Queries.Missing("«مبلغ فاکتور» در دیتابیس پیدا نشد");
         String shmo = Sql.pick(sail, "shmo", "SHMO");
         String visId = Sql.pick(sail, "vis_rdf", "VisitorID");
-        String remain = "TRY_CONVERT(decimal(19,2),s.[" + amount + "])";
+        String remain = "TRY_CONVERT(decimal(38,12),s.[" + amount + "])";
         if (sail.contains("MabDaryaftFactor") || sail.contains("mabdaryaftfactor"))
-            remain += "-ISNULL(TRY_CONVERT(decimal(19,2),s.[MabDaryaftFactor]),0)";
+            remain += "-ISNULL(TRY_CONVERT(decimal(38,12),s.[MabDaryaftFactor]),0)";
         if (sail.contains("tdf") || sail.contains("TDF"))
-            remain += "-ISNULL(TRY_CONVERT(decimal(19,2),s.[tdf]),0)";
+            remain += "-ISNULL(TRY_CONVERT(decimal(38,12),s.[tdf]),0)";
         String age = "-" + dif + "(s.[t_date])";
         String bk = "CASE WHEN " + dif + "(s.[t_date])>=0 THEN 0 WHEN " + age + "<=30 THEN 1 WHEN " + age
                 + "<=60 THEN 2 WHEN " + age + "<=90 THEN 3 WHEN " + age + "<=180 THEN 4 ELSE 5 END";
@@ -1181,7 +1188,7 @@ public final class MasterQueries {
                 + ", " + (op == null ? "N'عملیات'" : Queries.actLabelExpr(m, "h", op, "an")) + " AS opLabel"
                 + ", " + qty + " AS qty"
                 + ", " + outFlag + " AS outFlag"
-                + ", " + (price == null ? "CAST(NULL AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),h.[" + price + "])") + " AS price"
+                + ", " + (price == null ? "CAST(NULL AS decimal(38,12))" : "TRY_CONVERT(decimal(38,12),h.[" + price + "])") + " AS price"
                 + ", " + (anbar == null ? "CAST(NULL AS nvarchar(60))" : "TRY_CONVERT(nvarchar(60),h.[" + anbar + "])") + " AS warehouse"
                 + ", " + (doc == null ? "CAST(NULL AS nvarchar(80))" : "TRY_CONVERT(nvarchar(80),h.[" + doc + "])") + " AS doc"
                 + ", " + (desc == null ? "N''" : "COALESCE(" + Sql.txt("h", desc, 300) + ",N'')") + " AS descrip"
@@ -1223,8 +1230,8 @@ public final class MasterQueries {
         String join = bankKey != null && m.table("BANK")
                 ? " LEFT JOIN dbo.BANK b ON TRY_CONVERT(nvarchar(60),b.[" + bankKey + "])=TRY_CONVERT(nvarchar(60),h.[" + bank + "])" : "";
         String inExpr = bes != null ? "ISNULL(SUM(" + Sql.num("h", bes) + "),0)"
-                : (single != null ? "ISNULL(SUM(" + Sql.num("h", single) + "),0)" : "CAST(0 AS decimal(19,2))");
-        String outExpr = bed != null ? "ISNULL(SUM(" + Sql.num("h", bed) + "),0)" : "CAST(0 AS decimal(19,2))";
+                : (single != null ? "ISNULL(SUM(" + Sql.num("h", single) + "),0)" : "CAST(0 AS decimal(38,12))");
+        String outExpr = bed != null ? "ISNULL(SUM(" + Sql.num("h", bed) + "),0)" : "CAST(0 AS decimal(38,12))";
         List<Object> binds = new ArrayList<>();
         List<String> conds = new ArrayList<>();
         if (date != null) {
@@ -1252,8 +1259,8 @@ public final class MasterQueries {
                 : "COALESCE(" + Sql.txt("h", bank, 60) + ",N'—')";
         String join = bankKey != null && m.table("BANK")
                 ? " LEFT JOIN dbo.BANK b ON TRY_CONVERT(nvarchar(60),b.[" + bankKey + "])=TRY_CONVERT(nvarchar(60),h.[" + bank + "])" : "";
-        String inExpr = bes != null ? "ISNULL(SUM(" + Sql.num("h", bes) + "),0)" : "CAST(0 AS decimal(19,2))";
-        String outExpr = bed != null ? "ISNULL(SUM(" + Sql.num("h", bed) + "),0)" : "CAST(0 AS decimal(19,2))";
+        String inExpr = bes != null ? "ISNULL(SUM(" + Sql.num("h", bes) + "),0)" : "CAST(0 AS decimal(38,12))";
+        String outExpr = bed != null ? "ISNULL(SUM(" + Sql.num("h", bed) + "),0)" : "CAST(0 AS decimal(38,12))";
         String month = "LEFT(" + Sql.date10("h", date) + ",7)";
         List<Object> binds = new ArrayList<>();
         List<String> conds = new ArrayList<>();
@@ -1274,7 +1281,7 @@ public final class MasterQueries {
         String label = name != null ? "COALESCE(" + Sql.txt("t", name, 200) + "," + (id == null ? "N'—'" : Sql.txt("t", id, 60)) + ")"
                 : (id == null ? "N'صندوق'" : Sql.txt("t", id, 60));
         return new Queries.Q("SELECT " + label + " AS name, "
-                + (bal == null ? "CAST(NULL AS decimal(19,2))" : "TRY_CONVERT(decimal(19,2),[" + bal + "])") + " AS balance"
+                + (bal == null ? "CAST(NULL AS decimal(38,12))" : "TRY_CONVERT(decimal(38,12),[" + bal + "])") + " AS balance"
                 + " FROM dbo.COW ORDER BY 1");
     }
 
@@ -1370,7 +1377,7 @@ public final class MasterQueries {
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + Sql.txt("i", naka, 250) + " AS label"
                 + ", " + Sql.txt("i", shka, 60) + " AS shka"
                 + ", TRY_CONVERT(decimal(19,3),i.[" + vah + "]) AS vah"
-                + ", TRY_CONVERT(decimal(19,3),i.[" + vah + "])*COALESCE(TRY_CONVERT(decimal(19,2)," + (buy == null ? "NULL" : "i.[" + buy + "]") + "),0) AS buyValue"
+                + ", TRY_CONVERT(decimal(19,3),i.[" + vah + "])*COALESCE(TRY_CONVERT(decimal(38,12)," + (buy == null ? "NULL" : "i.[" + buy + "]") + "),0) AS buyValue"
                 + ", s.lastSale AS lastSale"
                 + " FROM dbo.inventory i LEFT JOIN " + agg
                 + " ON s.k=TRY_CONVERT(nvarchar(100),i.[" + shka + "])"
@@ -1403,13 +1410,13 @@ public final class MasterQueries {
         String sales = "ISNULL(SUM(" + Sql.num("d", sum) + "),0)";
         String cogs = "ISNULL(SUM(" + cogsLine(m, qty, "d", "i") + "),0)";
         return new Queries.Q("SELECT TOP (" + Queries.clampTop(top) + ") " + label + " AS label"
-                + ", MIN(" + code + ") AS code, COUNT(DISTINCT h.[" + numberCol + "]) AS docs"
+                + ", " + code + " AS code, COUNT(DISTINCT h.[" + numberCol + "]) AS docs"
                 + ", " + sales + " AS sales, " + cogs + " AS cogs, (" + sales + "-" + cogs + ") AS profit"
                 + " FROM " + Sql.dedupe("sailfact", numberCol, "h", inner)
                 + " JOIN dbo.subsailfact d ON TRY_CONVERT(nvarchar(100),d.[" + linkCol + "])=TRY_CONVERT(nvarchar(100),h.[" + numberCol + "])"
                 + " LEFT JOIN dbo.inventory i ON TRY_CONVERT(nvarchar(100),i.[" + invShka + "])=TRY_CONVERT(nvarchar(100),d.[" + shka + "])"
                 + join
-                + " GROUP BY " + label + " ORDER BY 6 DESC", binds);
+                + " GROUP BY " + code + ", " + label + " ORDER BY 6 DESC", binds);
     }
 
     // =====================================================================================
@@ -1433,7 +1440,7 @@ public final class MasterQueries {
         String inner = "WHERE " + Sql.date10("x", dateCol) + ">=?" + Sql.activeAnd(sail, "x") + Sql.softAnd(sail, "x");
         String agg = "(SELECT TRY_CONVERT(nvarchar(100),h2.[" + partyCol + "]) AS k"
                 + ", MAX(" + Sql.date10("h2", dateCol) + ") AS lastBuy, COUNT_BIG(1) AS cnt"
-                + ", AVG(TRY_CONVERT(decimal(19,2),h2.[" + amountCol + "])) AS avgBuy"
+                + ", AVG(TRY_CONVERT(decimal(38,12),h2.[" + amountCol + "])) AS avgBuy"
                 + " FROM " + Sql.dedupe("sailfact", numberCol, "h2", inner)
                 + " GROUP BY TRY_CONVERT(nvarchar(100),h2.[" + partyCol + "])) g";
         String label = custName == null ? Sql.txt("c", custShmo, 120)
@@ -1450,7 +1457,7 @@ public final class MasterQueries {
         }
         return new Queries.Q("SELECT TOP (200) " + label + " AS name"
                 + ", " + (cell == null ? "N''" : "COALESCE(" + Sql.txt("c", cell, 100) + ",N'')") + " AS cell"
-                + ", " + (bal == null ? "CAST(0 AS decimal(19,2))" : Sql.num("c", bal)) + " AS balance"
+                + ", " + (bal == null ? "CAST(0 AS decimal(38,12))" : Sql.num("c", bal)) + " AS balance"
                 + ", g.lastBuy AS lastBuy, CAST(-1 AS bigint) AS daysAway"
                 + ", g.cnt AS invoices, ISNULL(g.avgBuy,0) AS avgBuy, ISNULL(g.avgBuy,0) AS lostEst"
                 + " FROM dbo.CUSTOMERS c JOIN " + agg
@@ -1484,10 +1491,10 @@ public final class MasterQueries {
         String naExpr = useInv ? "COALESCE(" + Sql.txt("ia", invName, 250) + ",p.ka)" : "p.ka";
         String nbExpr = useInv ? "COALESCE(" + Sql.txt("ib", invName, 250) + ",p.kb)" : "p.kb";
         String avgJoin = "";
-        String valExpr = "CAST(0 AS decimal(19,2))";
+        String valExpr = "CAST(0 AS decimal(38,12))";
         if (sum != null) {
             avgJoin = " LEFT JOIN (SELECT TRY_CONVERT(nvarchar(100),[" + shka + "]) AS k"
-                    + ", AVG(TRY_CONVERT(decimal(19,2),[" + sum + "])) AS v FROM dbo.subsailfact"
+                    + ", AVG(TRY_CONVERT(decimal(38,12),[" + sum + "])) AS v FROM dbo.subsailfact"
                     + " GROUP BY TRY_CONVERT(nvarchar(100),[" + shka + "])) ab ON ab.k=p.kb";
             valExpr = "ISNULL(ab.v,0)";
         }
@@ -1522,7 +1529,7 @@ public final class MasterQueries {
         if (c.shmo == null && c.custName == null) throw new Queries.Missing("ارتباط چک با مشتری قابل تشخیص نیست");
         String backU = "UPPER(LTRIM(RTRIM(TRY_CONVERT(nvarchar(10),h.[" + c.back + "]))))";
         String isB = backU + " IN (N'T',N'1',N'TRUE')";
-        String amt = "TRY_CONVERT(decimal(19,2),h.[" + c.amount + "])";
+        String amt = "TRY_CONVERT(decimal(38,12),h.[" + c.amount + "])";
         String join = (!c.isView && c.shmo != null) ? Queries.custJoin(m, "h", c.shmo, "cu") : "";
         String cellCol = (!c.isView && c.shmo != null) ? m.col("CUSTOMERS", "cell", "mobile", "Mobile") : null;
         String cellExpr = cellCol == null ? "N''" : "COALESCE(" + Sql.txt("cu", cellCol, 100) + ",N'')";
@@ -1589,7 +1596,7 @@ public final class MasterQueries {
         String label = name == null ? Sql.txt("t", id, 60)
                 : "COALESCE(" + Sql.txt("t", name, 150) + "," + Sql.txt("t", id, 60) + ")";
         String selDocs = salesAgg == null ? "CAST(0 AS bigint)" : "ISNULL(sf.docs,0)";
-        String selSales = salesAgg == null ? "CAST(0 AS decimal(19,2))" : "ISNULL(sf.total,0)";
+        String selSales = salesAgg == null ? "CAST(0 AS decimal(38,12))" : "ISNULL(sf.total,0)";
         String selAct = (salesAgg == null || saleShmo == null) ? "CAST(0 AS bigint)" : "ISNULL(sf.act,0)";
         return new Queries.Q("SELECT " + label + " AS name, ISNULL(ca.n,0) AS assigned"
                 + ", " + selAct + " AS active, " + churned + " AS churned"
@@ -1989,7 +1996,7 @@ public final class MasterQueries {
         String dc = Sql.dateCond(Sql.date10("x", dt), day, day, binds);
         String inner = "WHERE " + dc + Sql.activeAnd(cols, "x") + Sql.softAnd(cols, "x");
         String src = Sql.dedupe("sailfact", no, "f", inner);
-        String amount = all == null ? "CAST(0 AS decimal(19,2))" : Sql.num("f", all);
+        String amount = all == null ? "CAST(0 AS decimal(38,12))" : Sql.num("f", all);
         String join = "";
         String handed = "0";
         String open = "0";
@@ -2005,11 +2012,11 @@ public final class MasterQueries {
                 + ", " + (sharedAvailable ? "ISNULL(SUM(" + handed + "),0)" : "CAST(NULL AS bigint)")
                 + " AS deliveredDocs, "
                 + (sharedAvailable ? "ISNULL(SUM(CASE WHEN wh.[no] IS NOT NULL THEN " + amount + " ELSE 0 END),0)"
-                    : "CAST(NULL AS decimal(19,2))") + " AS deliveredAmount, "
+                    : "CAST(NULL AS decimal(38,12))") + " AS deliveredAmount, "
                 + (sharedAvailable ? "ISNULL(SUM(" + open + "),0)" : "CAST(NULL AS bigint)")
                 + " AS openDocs, "
                 + (sharedAvailable ? "ISNULL(SUM(CASE WHEN wh.[no] IS NULL THEN " + amount + " ELSE 0 END),0)"
-                    : "CAST(NULL AS decimal(19,2))") + " AS openAmount, "
+                    : "CAST(NULL AS decimal(38,12))") + " AS openAmount, "
                 + (sharedAvailable ? "1" : "0") + " AS sharedAvailable FROM " + src + " f" + join;
         return new Queries.Q(sql, binds);
     }

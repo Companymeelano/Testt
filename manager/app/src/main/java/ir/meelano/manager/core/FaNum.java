@@ -1,5 +1,6 @@
 package ir.meelano.manager.core;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -60,21 +61,22 @@ public final class FaNum {
     }
 
     /**
-     * Best-effort quantity from free text. Returns null when nothing
-     * numeric is found. Understands «12»، «۱۲»، «12.5»، «دوازده»،
-     * «صد و پنجاه»، «دو هزار» (multiplies follow-ups under 1000 logic).
+     * Best-effort exact quantity from free text. Returns null when nothing
+     * numeric is found. Understands Persian/Arabic/Latin digits, decimal separators,
+     * and the existing Persian number words.
      */
-    public static Double parse(String text) {
+    public static BigDecimal parseExact(String text) {
         if (text == null) return null;
-        String t = Money.en(text).replace(",", "").replace("٬", "").trim();
+        String t = Money.en(text).replace(",", "").replace("٬", "")
+                .replace("٫", ".").trim();
         if (t.isEmpty()) return null;
         // Plain number anywhere in the text wins.
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("(\\d+(?:\\.\\d+)?)").matcher(t);
         if (m.find()) {
             try {
-                return Double.parseDouble(m.group(1));
-            } catch (Exception ignored) { Diag.ignored("FaNum:77", ignored); }
+                return new BigDecimal(m.group(1));
+            } catch (NumberFormatException ignored) { Diag.ignored("FaNum:77", ignored); }
         }
         // Persian words: split on spaces/و.
         String w = t.replace("ي", "ی").replace("ك", "ک").replace("‌", " ")
@@ -99,6 +101,12 @@ public final class FaNum {
             }
         }
         if (!any) return null;
-        return (double) (total + cur);
+        return BigDecimal.valueOf(total + cur);
+    }
+
+    /** Compatibility view for older double-only callers. */
+    public static Double parse(String text) {
+        BigDecimal exact = parseExact(text);
+        return exact == null ? null : exact.doubleValue();
     }
 }

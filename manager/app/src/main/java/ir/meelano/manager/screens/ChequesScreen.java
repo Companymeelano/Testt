@@ -389,7 +389,7 @@ public class ChequesScreen extends Screen {
         LinearLayout side = a.kit.v();
         side.setGravity(android.view.Gravity.END);
         side.setPadding(Theme.dp(8), 0, 0, 0);
-        side.addView(a.kit.text(Money.rial(row.d("amount")), 13.5f, Theme.GOLD_SOFT, true), a.kit.lp(-2, -2));
+        side.addView(a.kit.text(Money.rial(row.bd("amount")), 13.5f, Theme.GOLD_SOFT, true), a.kit.lp(-2, -2));
         if (pill != null && !pill.isEmpty()) {
             android.widget.LinearLayout.LayoutParams pp = a.kit.lp(-2, -2);
             pp.setMargins(0, Theme.dp(6), 0, 0);
@@ -536,7 +536,7 @@ public class ChequesScreen extends Screen {
     private void openDetail(final Row r, final boolean inc) {
         LinearLayout body = a.kit.v();
         body.addView(a.kit.kv("شماره", Money.fa(r.s("num")), Theme.TEXT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("مبلغ", Money.rial(r.d("amount")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("مبلغ", Money.rial(r.bd("amount")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
         body.addView(a.kit.kv("سررسید", Jalali.dispFa(r.s("sardate")), Theme.TEXT), a.kit.lp(-1, -2));
         int dd = daysUntil(r.s("sardate"));
         if (dd != Integer.MIN_VALUE) {
@@ -551,7 +551,7 @@ public class ChequesScreen extends Screen {
         if (!Jalali.disp(r.s("getdate")).isEmpty())
             body.addView(a.kit.kv(incoming ? "تاریخ دریافت" : "تاریخ صدور", Jalali.dispFa(r.s("getdate")), Theme.TEXT), a.kit.lp(-1, -2));
         if (!r.s("descrip").isEmpty()) body.addView(a.kit.kv("شرح", r.s("descrip"), Theme.MUTED), a.kit.lp(-1, -2));
-        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(r.d("amount")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
+        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(r.bd("amount")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
 
         ScrollView sv = new ScrollView(a);
         sv.addView(body);

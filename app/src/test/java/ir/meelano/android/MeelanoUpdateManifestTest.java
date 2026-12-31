@@ -7,28 +7,50 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 public class MeelanoUpdateManifestTest {
+    private static final String TEST_SIGNER_SHA256 = "c".repeat(64);
+    private static final String APK_URL =
+            "https://raw.githubusercontent.com/Companymeelano/Testt/arena/3a131779-testt/dist/MEELANO-v7.0.11-release.apk";
+
     private JSONObject manifest() throws Exception {
         JSONObject json = new JSONObject();
-        json.put("versionCode", 203);
-        json.put("versionName", "7.0.3");
+        json.put("versionCode", 211);
+        json.put("versionName", "7.0.11");
         json.put("packageName", MeelanoUpdateManifest.PACKAGE_NAME);
-        json.put("url", "https://github.com/Companymeelano/Testt/releases/download/apk-v7-0-3/MEELANO-v7.0.3-release.apk");
+        json.put("url", APK_URL);
         json.put("sha256", "a".repeat(64));
-        json.put("signerSha256", MeelanoUpdateManifest.RELEASE_SIGNER_SHA256);
+        json.put("signerSha256", TEST_SIGNER_SHA256);
         json.put("size", 2_700_000);
         return json;
     }
 
     @Test public void acceptsNewerWellFormedRelease() throws Exception {
-        MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 202);
-        assertEquals(203, parsed.versionCode);
-        assertEquals("7.0.3", parsed.versionName);
+        MeelanoUpdateManifest parsed = MeelanoUpdateManifest.parse(manifest().toString(), 210, TEST_SIGNER_SHA256);
+        assertEquals(211, parsed.versionCode);
+        assertEquals("7.0.11", parsed.versionName);
         assertEquals(2_700_000, parsed.size);
+        assertEquals(APK_URL, parsed.url);
+    }
+
+    @Test public void productionParserUsesOnlyTheBuildConfigSignerPin() throws Exception {
+        String pinned = MeelanoUpdateManifest.RELEASE_SIGNER_SHA256;
+        JSONObject json = manifest();
+        json.put("signerSha256", pinned);
+        if (pinned != null && pinned.matches("[0-9a-fA-F]{64}")) {
+            assertEquals(pinned.toLowerCase(java.util.Locale.ROOT),
+                    MeelanoUpdateManifest.parse(json.toString(), 210).signerSha256);
+        } else {
+            try {
+                MeelanoUpdateManifest.parse(json.toString(), 210);
+                fail("A build without a valid release signer pin accepted an update");
+            } catch (Exception expected) {
+                // Debug builds deliberately have no release signer pin.
+            }
+        }
     }
 
     @Test public void rejectsSameOrOlderVersion() throws Exception {
-        assertRejected(manifest().toString(), 203);
-        assertRejected(manifest().toString(), 204);
+        assertRejected(manifest().toString(), 211);
+        assertRejected(manifest().toString(), 212);
     }
 
     @Test public void rejectsUnexpectedPackageHostAndSigner() throws Exception {
@@ -42,6 +64,20 @@ public class MeelanoUpdateManifestTest {
 
         json = manifest();
         json.put("signerSha256", "b".repeat(64));
+        assertRejected(json.toString(), 200);
+    }
+
+    @Test public void rejectsWrongBranchArtifactVersionAndURLDecorations() throws Exception {
+        JSONObject json = manifest();
+        json.put("url", APK_URL.replace("arena/3a131779-testt", "arena/another-branch"));
+        assertRejected(json.toString(), 200);
+
+        json = manifest();
+        json.put("url", APK_URL.replace("7.0.11", "7.0.6"));
+        assertRejected(json.toString(), 200);
+
+        json = manifest();
+        json.put("url", APK_URL + "?download=1");
         assertRejected(json.toString(), 200);
     }
 
@@ -60,8 +96,12 @@ public class MeelanoUpdateManifestTest {
     }
 
     private static void assertRejected(String json, long installedCode) throws Exception {
+        assertRejected(json, installedCode, TEST_SIGNER_SHA256);
+    }
+
+    private static void assertRejected(String json, long installedCode, String expectedSignerSha256) throws Exception {
         try {
-            MeelanoUpdateManifest.parse(json, installedCode);
+            MeelanoUpdateManifest.parse(json, installedCode, expectedSignerSha256);
             fail("Invalid update manifest was accepted");
         } catch (Exception expected) {
             // Expected rejection by validation policy.

@@ -51,16 +51,18 @@ final class VisitorAtiranRules {
         String active = m.col("forosh_price", "active", "Active");
         if (key == null || price == null || active == null)
             throw new Exception("ستون نرخ یا وضعیت فعال‌بودن آن در forosh_price پیدا نشد.");
-        String sql = "SELECT COUNT_BIG(1),MIN(TRY_CONVERT(decimal(19,2)," + q(price) + ")) FROM "
+        String sql = "SELECT COUNT_BIG(1),MIN(TRY_CONVERT(decimal(38,12)," + q(price) + ")) FROM "
                 + m.qTable("forosh_price") + " WHERE TRY_CONVERT(nvarchar(100)," + q(key) + ")=?"
                 + (active == null ? "" : " AND " + VisitorData.activePredicate(null, active));
         try (PreparedStatement ps = VisitorData.read(c, sql)) {
             ps.setString(1, line.code);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next() || !VisitorPricePolicy.isUnambiguous(group, rs.getLong(1), rs.getDouble(2)))
+                if (!rs.next())
                     throw new Exception("نرخ کالا «" + line.name + "» در آتیران مبهم، غیرفعال یا ناموجود است.");
                 BigDecimal actual = rs.getBigDecimal(2);
-                if (actual == null || actual.subtract(line.price).abs().compareTo(new BigDecimal("0.01")) > 0)
+                if (!VisitorPricePolicy.isUnambiguous(group, rs.getLong(1), actual))
+                    throw new Exception("نرخ کالا «" + line.name + "» در آتیران مبهم، غیرفعال یا ناموجود است.");
+                if (actual.compareTo(line.price) != 0)
                     throw new Exception("قیمت «" + line.name + "» تغییر کرده است؛ سبد را تازه‌سازی کنید.");
             }
         }

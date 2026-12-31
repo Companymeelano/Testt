@@ -3,9 +3,9 @@ package ir.meelano.manager.core;
 /**
  * The naming rule of the 3D artwork.
  *
- * Every 3D picture has a name that starts with {@code icon3d_}. The nut look uses the emerald
- * set, the dark look its own set and the ivory look the gold set, so the artwork of a section
- * is chosen by the theme. The emerald twin of a picture is the same subject in the emerald set:
+ * Every 3D picture has a name that starts with {@code icon3d_}. The MEELANO emerald look uses
+ * the emerald set, the obsidian look its own set and the ivory look the gold set, so the artwork
+ * of a section is chosen by the theme. The emerald twin of a picture is the same subject in the emerald set:
  * {@code icon3d_medal_sales} becomes {@code icon3d_emerald_sales} and
  * {@code icon3d_customers} becomes {@code icon3d_emerald_customers}.
  *

@@ -14,4 +14,8 @@ public class ThemeSpacingTest {
         assertEquals(12, Theme.snapSpacingDp(10));
         assertEquals(32, Theme.snapSpacingDp(30));
     }
+
+    @Test public void actionableControlsUseTheSharedFortyEightDpMinimum() {
+        assertEquals(48, Theme.TOUCH_TARGET_DP);
+    }
 }

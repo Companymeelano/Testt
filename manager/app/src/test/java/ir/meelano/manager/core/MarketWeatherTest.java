@@ -19,10 +19,18 @@ public class MarketWeatherTest {
         List<MarketWeather.Rate> rows = MarketWeather.parseRates(rates("269500", "26431500", "267675000", "false"));
         assertEquals(3, rows.size());
         assertEquals("دلار آزاد", rows.get(0).label);
-        assertEquals(269500L, rows.get(0).toman);
+        assertEquals(new java.math.BigDecimal("269500"), rows.get(0).toman);
         assertEquals("طلای ۱۸ عیار (گرم)", rows.get(1).label);
         assertEquals("سکه امامی", rows.get(2).label);
-        assertEquals(-0.5d, rows.get(1).changePct, 0.0001d);
+        assertEquals(new java.math.BigDecimal("-0.5"), rows.get(1).changePct);
+    }
+
+    @Test public void retainsFractionalTomanPricesWithoutIntegerRounding() throws Exception {
+        String json = rates("269500.1250", "26431500", "267675000", "false")
+                .replace("\"change_pct\":-0.5", "\"change_pct\":-0.125");
+        List<MarketWeather.Rate> rows = MarketWeather.parseRates(json);
+        assertEquals(new java.math.BigDecimal("269500.125"), rows.get(0).toman);
+        assertEquals(new java.math.BigDecimal("-0.125"), rows.get(1).changePct);
     }
 
     @Test public void rejectsStaleMissingWrongCurrencyAndInvalidPrices() {

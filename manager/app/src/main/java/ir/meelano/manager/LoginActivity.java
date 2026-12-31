@@ -75,9 +75,9 @@ public class LoginActivity extends Activity {
         android.widget.FrameLayout halo = new android.widget.FrameLayout(this);
         android.graphics.drawable.GradientDrawable glow = new android.graphics.drawable.GradientDrawable();
         glow.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        // Nut theme: a warm gold halo (GOLD is emerald there, which read as grey mud on ivory).
-        int haloRgb = Theme.isNuts() ? 0xFFE2BE5E : Theme.GOLD;
-        glow.setColors(new int[]{Theme.alpha(haloRgb, Theme.isNuts() ? 110 : 90), Theme.alpha(haloRgb, 0)});
+        // Follow the current brand accent so the halo stays coherent across the three skins.
+        int haloRgb = Theme.GOLD;
+        glow.setColors(new int[]{Theme.alpha(haloRgb, 90), Theme.alpha(haloRgb, 0)});
         glow.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
         glow.setGradientRadius(Theme.dp(96));
         halo.setBackground(glow);

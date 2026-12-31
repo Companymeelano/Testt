@@ -7,9 +7,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The naming rule of the 3D artwork. The nut look shows the emerald set, so every picture
- * must be able to find its emerald twin; otherwise a section keeps the small gold medallion
- * and looks tiny next to the emerald pictures.
+ * The naming rule of the 3D artwork. The MEELANO emerald look uses the emerald set, so every
+ * picture must be able to find its emerald twin; otherwise a section keeps the smaller gold art
+ * and looks inconsistent next to the emerald pictures.
  */
 public class IconArtTest {
     @Test public void aMedallionFindsItsEmeraldTwin() {

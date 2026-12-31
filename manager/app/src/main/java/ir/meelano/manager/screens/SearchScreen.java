@@ -176,7 +176,7 @@ public class SearchScreen extends Screen {
                 String code = r.s("code");
                 if (code.isEmpty()) code = shka;
                 View v = a.kit.invRow(r.s("naka"), "کد " + Money.fa(code), r.s("groupName"),
-                        "موجودی " + Money.qty(r.d("vah")), Money.rial(r.d("sale")),
+                        "موجودی " + Money.qty(r.bd("vah")), Money.rial(r.bd("sale")),
                         v2 -> {
                             Screen s = a.screen("products");
                             if (s instanceof ProductsScreen) ((ProductsScreen) s).openProduct(shka);
@@ -196,7 +196,7 @@ public class SearchScreen extends Screen {
                 boolean settled = Math.abs(r.d("remain")) <= AtiranSchema.SETTLE_TOLERANCE
                         || "t".equalsIgnoreCase(r.s("tasvieh").trim());
                 View v = a.kit.invoiceRow("فاکتور " + Money.fa(no), r.s("customer"),
-                        Jalali.shortLabel(r.s("date")), Money.rial(r.d("total")),
+                        Jalali.shortLabel(r.s("date")), Money.rial(r.bd("total")),
                         settled ? "settled" : "unsettled", v2 -> gotoFiltered("sales", no));
                 LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
                 p.setMargins(0, 0, 0, Theme.dp(10));
@@ -210,7 +210,7 @@ public class SearchScreen extends Screen {
             for (Row r : d.chq) {
                 final String num = r.s("num");
                 View v = a.kit.docRow("چک " + Money.fa(num), r.s("customer"),
-                        Jalali.shortLabel(r.s("sardate")), Money.rial(r.d("amount")),
+                        Jalali.shortLabel(r.s("sardate")), Money.rial(r.bd("amount")),
                         "سررسید " + Jalali.shortLabel(r.s("sardate")), v2 -> gotoFiltered("cheques", num));
                 LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
                 p.setMargins(0, 0, 0, Theme.dp(10));

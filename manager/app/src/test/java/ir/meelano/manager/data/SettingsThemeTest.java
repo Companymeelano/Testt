@@ -8,8 +8,9 @@ public class SettingsThemeTest {
     @Test public void themeNormalizationKeepsEverySupportedSkinAndFailsSafely() {
         assertEquals("dark", Settings.normalizeThemeMode("dark"));
         assertEquals("light", Settings.normalizeThemeMode("light"));
-        assertEquals("nuts", Settings.normalizeThemeMode("nuts"));
-        assertEquals("nuts", Settings.normalizeThemeMode(null));
-        assertEquals("nuts", Settings.normalizeThemeMode("unknown"));
+        assertEquals("meelano", Settings.normalizeThemeMode("meelano"));
+        assertEquals("meelano", Settings.normalizeThemeMode("nuts"));
+        assertEquals("meelano", Settings.normalizeThemeMode(null));
+        assertEquals("meelano", Settings.normalizeThemeMode("unknown"));
     }
 }

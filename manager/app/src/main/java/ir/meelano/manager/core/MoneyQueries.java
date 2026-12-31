@@ -58,7 +58,7 @@ public final class MoneyQueries {
         String mab = m.col("dar", "mab", "Mab", "MAB");
         if (mab == null) return "(" + parts + ")";
         String ref = (a == null || a.trim().isEmpty()) ? "[" + mab + "]" : a + ".[" + mab + "]";
-        return "COALESCE(TRY_CONVERT(decimal(19,2)," + ref + "),(" + parts + "))";
+        return "COALESCE(TRY_CONVERT(decimal(38,12)," + ref + "),(" + parts + "))";
     }
 
     /**
@@ -133,7 +133,7 @@ public final class MoneyQueries {
         String latest = posLatestVersionCondition(m, "pd", gh, pp, flag);
         String latestWhere = latest.isEmpty() ? "" : " AND " + latest;
         String sum = "(SELECT SUM(CASE WHEN " + test + " THEN " + Sql.num("pd", amount)
-                + " ELSE CAST(0 AS decimal(19,2)) END) FROM dbo.PosDetails pd WHERE " + match + latestWhere + ")";
+                + " ELSE CAST(0 AS decimal(38,12)) END) FROM dbo.PosDetails pd WHERE " + match + latestWhere + ")";
         String unknown = "EXISTS(SELECT 1 FROM dbo.PosDetails pd WHERE " + match + latestWhere + " AND NOT " + known + ")";
         return "CASE WHEN " + unknown + " THEN " + fallback + " ELSE COALESCE(" + sum + "," + fallback + ") END";
     }
@@ -281,8 +281,8 @@ public final class MoneyQueries {
             String sel = "SELECT " + day + " AS day, " + parts.cash + " AS amt FROM dbo.dar h WHERE "
                     + Sql.join(conds, " AND ") + Sql.activeAnd(cols, "h") + Sql.softAnd(cols, "h");
             sides.add(p == 0
-                    ? "SELECT x.day AS day, x.amt AS inAmt, CAST(0 AS decimal(19,2)) AS outAmt FROM (" + sel + ") x"
-                    : "SELECT x.day AS day, CAST(0 AS decimal(19,2)) AS inAmt, x.amt AS outAmt FROM (" + sel + ") x");
+                    ? "SELECT x.day AS day, x.amt AS inAmt, CAST(0 AS decimal(38,12)) AS outAmt FROM (" + sel + ") x"
+                    : "SELECT x.day AS day, CAST(0 AS decimal(38,12)) AS inAmt, x.amt AS outAmt FROM (" + sel + ") x");
         }
         return new Queries.Q("SELECT z.day AS day, ISNULL(SUM(z.inAmt),0) AS receipts, ISNULL(SUM(z.outAmt),0) AS payments"
                 + ", ISNULL(SUM(z.inAmt),0)-ISNULL(SUM(z.outAmt),0) AS net, COUNT_BIG(1) AS docs"
@@ -541,7 +541,7 @@ public final class MoneyQueries {
                     + ", " + Sql.date10("h", headDate) + " AS date"
                     + ", " + Queries.custNameExpr(m, "h", headShmo, "cu") + " AS customer"
                     + ", " + Sql.num("h", headAmount) + " AS total"
-                    + ", CAST(0 AS decimal(19,2)) AS paidSettled"
+                    + ", CAST(0 AS decimal(38,12)) AS paidSettled"
                     + " FROM dbo.dar dr JOIN dbo.[" + head + "] h"
                     + " ON TRY_CONVERT(nvarchar(80),h.[" + headNo + "])=TRY_CONVERT(nvarchar(80),dr.[" + d.shfac + "])"
                     + Queries.custJoin(m, "h", headShmo, "cu")
@@ -565,7 +565,7 @@ public final class MoneyQueries {
         List<String> parts = new ArrayList<>();
         if (d.shfac != null) {
             parts.add("SELECT " + Sql.txt("dr", d.ghno, 60) + " AS ghno, " + Sql.date10("dr", d.date) + " AS date"
-                    + ", " + darTotal("dr", d, m) + " AS total, CAST(0 AS decimal(19,2)) AS settled"
+                    + ", " + darTotal("dr", d, m) + " AS total, CAST(0 AS decimal(38,12)) AS settled"
                     + " FROM dbo.dar dr WHERE dr.[p]=? AND TRY_CONVERT(nvarchar(80),dr.[" + d.shfac + "])=?"
                     + " AND NULLIF(TRY_CONVERT(nvarchar(80),dr.[" + d.shfac + "]),N'0') IS NOT NULL");
             binds.add(p);
@@ -816,7 +816,7 @@ public final class MoneyQueries {
         if (m.col(arch, c.amount) == null || m.col(arch, c.st) == null) return activeLive;
 
         String[][] cols = {
-                {c.amount, "decimal(19,2)"}, {c.st, "nvarchar(80)"},
+                {c.amount, "decimal(38,12)"}, {c.st, "nvarchar(80)"},
                 {c.num, "nvarchar(120)"}, {c.bank, "nvarchar(200)"},
                 {c.branch, "nvarchar(200)"}, {c.acc, "nvarchar(200)"},
                 {c.sardate, "nvarchar(40)"}, {c.getdate, "nvarchar(40)"},

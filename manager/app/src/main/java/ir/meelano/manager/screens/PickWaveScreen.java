@@ -203,7 +203,7 @@ public class PickWaveScreen extends Screen {
             String id = invoice.s("id");
             CheckBox cb = new CheckBox(a);
             cb.setText("فاکتور " + Money.fa(id) + " • " + invoice.s("cust")
-                    + " • " + Money.compactMoney(invoice.d("amount"))
+                    + " • " + Money.compactMoney(invoice.bd("amount"))
                     + (invoice.s("visitor").isEmpty() ? "" : " • " + invoice.s("visitor")));
             cb.setTextColor(Theme.TEXT);
             cb.setTypeface(Theme.face(false));

@@ -31,6 +31,20 @@ public class WarehouseCountDraftTest {
         assertTrue(state.hasWork());
     }
 
+    @Test public void exactFractionalCountRoundTripsAsTextWithoutDoubleCoercion() throws Exception {
+        JSONArray lines = new JSONArray();
+        lines.put(new JSONObject()
+                .put(WarehouseWriter.L_STOCK, "900719925474099.125")
+                .put(WarehouseWriter.L_COUNTED, "900719925474099.375"));
+
+        WarehouseCountDraft.State state = WarehouseCountDraft.decode(
+                WarehouseCountDraft.encode("1405/07/06", "", "", lines, 1), "1405/07/07");
+
+        JSONObject count = state.lines.getJSONObject(0);
+        assertEquals("900719925474099.125", count.getString(WarehouseWriter.L_STOCK));
+        assertEquals("900719925474099.375", count.getString(WarehouseWriter.L_COUNTED));
+    }
+
     @Test public void corruptAndUnsupportedDraftsFallBackSafely() {
         WarehouseCountDraft.State corrupt = WarehouseCountDraft.decode("{broken", "1405/07/06");
         assertEquals("1405/07/06", corrupt.day);

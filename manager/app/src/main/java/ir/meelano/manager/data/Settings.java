@@ -271,24 +271,30 @@ public final class Settings {
         return true;
     }
 
-    // ---------------- luxury theme ----------------
-    /** "dark" (Midnight Gold), "light" (Ivory Royal), or "nuts" (Nut & Dry Fruit). */
+    // ---------------- MEELANO theme ----------------
+    /** "dark" (Midnight Gold), "light" (Ivory), or "meelano" (Executive Emerald). */
     public String themeMode() {
-        // Mark the older migration as complete without replacing an explicit user selection.
-        // The previous v39 migration wrote "nuts" unconditionally and overwrote a saved dark/light choice.
+        // Complete older migrations without replacing a saved user selection.
         if (!p.getBoolean("theme_dark_default_v38", false))
             p.edit().putBoolean("theme_dark_default_v38", true).apply();
         if (!p.getBoolean("theme_nuts_default_v39", false)) {
             android.content.SharedPreferences.Editor edit = p.edit();
-            if (!p.contains("theme_mode")) edit.putString("theme_mode", "nuts");
+            if (!p.contains("theme_mode")) edit.putString("theme_mode", "meelano");
             edit.putBoolean("theme_nuts_default_v39", true).apply();
         }
-        return normalizeThemeMode(p.getString("theme_mode", "nuts"));
+        String stored = p.getString("theme_mode", "meelano");
+        String normalized = normalizeThemeMode(stored);
+        // Earlier releases stored the third choice as "nuts". Canonicalize that preference
+        // to the MEELANO identity once, preserving the user's selected slot without old artwork.
+        if (!normalized.equals(stored)) p.edit().putString("theme_mode", normalized).apply();
+        return normalized;
     }
 
     /** Pure, fail-safe theme normalization; exposed for regression tests. */
     public static String normalizeThemeMode(String mode) {
-        return "light".equals(mode) ? "light" : "dark".equals(mode) ? "dark" : "nuts";
+        if ("dark".equals(mode)) return "dark";
+        if ("light".equals(mode)) return "light";
+        return "meelano";
     }
 
     public void setThemeMode(String mode) {

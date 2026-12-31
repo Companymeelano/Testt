@@ -20,6 +20,8 @@ public class VisitorWorkflowTest {
         assertFalse(VisitorPricePolicy.isUnambiguous(3, 2, 125000));
         assertFalse(VisitorPricePolicy.isUnambiguous(3, 0, 125000));
         assertFalse(VisitorPricePolicy.isUnambiguous(3, 1, 0));
+        assertTrue(VisitorPricePolicy.isUnambiguous(3, 1, new BigDecimal("123.456789012345")));
+        assertFalse(VisitorPricePolicy.isUnambiguous(3, 1, new BigDecimal("0.000")));
     }
 
     @Test public void visitorIdentityRejectsDisabledAndMalformedFlags() {
@@ -35,15 +37,40 @@ public class VisitorWorkflowTest {
     @Test public void voiceOrderParsingConvertsPersianNumeralsAndProductPhrase() {
         VisitorVoiceOrderParser.Request request = VisitorVoiceOrderParser.parse("۲ بسته پسته اکبری لطفاً اضافه کن");
         assertTrue(request.isValid());
-        assertEquals(2d, request.quantity, 0.0001d);
+        assertEquals(new BigDecimal("2"), request.quantity);
         assertEquals("بسته", request.requestedUnit);
         assertEquals("پسته اکبری", request.productQuery);
+    }
+
+    @Test public void voiceOrderQuantityKeepsFourFractionalDigitsExactly() {
+        VisitorVoiceOrderParser.Request request = VisitorVoiceOrderParser.parse("۱٫۲۳۴۵ کیلو پسته");
+        assertTrue(request.isValid());
+        assertEquals(new BigDecimal("1.2345"), request.quantity);
+        assertEquals("کیلو", request.requestedUnit);
+        assertEquals("پسته", request.productQuery);
     }
 
     @Test public void preinvoiceLineTotalUsesRialPrecision() {
         VisitorPrefactorWriter.Line line = new VisitorPrefactorWriter.Line("12", "کالا", "عدد",
                 new BigDecimal("2.5"), new BigDecimal("123.45"), 2, BigDecimal.TEN);
-        assertEquals(new BigDecimal("308.63"), line.total());
+        assertEquals(new BigDecimal("308.625"), line.total());
+
+        VisitorPrefactorWriter.Line subRial = new VisitorPrefactorWriter.Line("13", "کالای دقیق", "عدد",
+                new BigDecimal("1.2345"), new BigDecimal("123.456789"), 2, BigDecimal.TEN);
+        assertEquals(new BigDecimal("152.4074060205"), subRial.total());
+    }
+
+    @Test public void visitorAmountsFitTheirDatabaseScaleWithoutSilentRounding() {
+        assertEquals(4, VisitorPrefactorWriter.decimalScale(new BigDecimal("1.23450000")));
+        assertTrue(VisitorPrefactorWriter.fitsSqlDecimal(new BigDecimal("1.2345"), 19, 4));
+        assertTrue(VisitorPrefactorWriter.fitsSqlDecimal(BigDecimal.ZERO, 1, 1));
+        assertFalse(VisitorPrefactorWriter.fitsSqlDecimal(new BigDecimal("1.23456"), 19, 4));
+        assertTrue(VisitorPrefactorWriter.fitsSqlDecimal(
+                new BigDecimal("99999999999999999999999999.999999999999"), 38, 12));
+        assertFalse(VisitorPrefactorWriter.fitsSqlDecimal(new BigDecimal("1E+27"), 38, 12));
+        assertTrue(VisitorPrefactorWriter.fitsSqlDecimal(
+                new BigDecimal("9999999999999999999999.9999999999999999"), 38, 16));
+        assertFalse(VisitorPrefactorWriter.fitsSqlDecimal(new BigDecimal("1E+23"), 38, 16));
     }
 
     @Test public void visitorCannotOpenUnscopedManagementListsOrGenericAssistant() {

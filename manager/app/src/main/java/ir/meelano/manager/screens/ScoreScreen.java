@@ -13,6 +13,7 @@ import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -64,11 +65,12 @@ public class ScoreScreen extends Screen {
                     box.addView(a.kit.empty("تأمین‌کننده‌ای یافت نشد", null), a.kit.lp(-1, -2));
                     return;
                 }
-                double total = 0;
+                BigDecimal total = BigDecimal.ZERO;
                 boolean anyBuy = false;
                 for (Row r : rows) {
-                    total += r.d("buySum");
-                    if (r.d("buySum") > 0 || r.l("buyN") > 0) anyBuy = true;
+                    BigDecimal buySum = r.bd("buySum");
+                    if (buySum != null) total = total.add(buySum);
+                    if ((buySum != null && buySum.signum() > 0) || r.l("buyN") > 0) anyBuy = true;
                 }
                 List<Kit.Kpi> kpis = new ArrayList<>();
                 kpis.add(new Kit.Kpi("تأمین‌کننده", Money.fa(String.valueOf(rows.size())), "",
@@ -85,11 +87,11 @@ public class ScoreScreen extends Screen {
                     Row r = rows.get(i);
                     String medal = i < 3 ? medals[i] + " " : "";
                     String sub = Money.fa(String.valueOf(r.l("buyN"))) + " خرید • "
-                            + Money.compactMoney(r.d("buySum"));
+                            + Money.compactMoney(r.bd("buySum"));
                     if (r.l("pishN") > 0)
                         sub += " • " + Money.fa(String.valueOf(r.l("pishN"))) + " پیش‌فاکتور باز";
                     View v = a.kit.personRow(medal + r.s("name"), sub,
-                            "مانده " + Money.fa(Money.compact(r.d("bal"))),
+                            "مانده " + Money.fa(Money.compact(r.bd("bal"))),
                             "#" + Money.fa(String.valueOf(i + 1)), Theme.GOLD, null);
                     LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
                     p.setMargins(0, 0, 0, Theme.dp(10));
@@ -114,9 +116,9 @@ public class ScoreScreen extends Screen {
                 Row o = new Row();
                 o.put("name", r.s("name"));
                 o.put("buy", Money.fa(String.valueOf(r.l("buyN"))) + " / "
-                        + Money.fa(Money.compact(r.d("buySum"))));
+                        + Money.fa(Money.compact(r.bd("buySum"))));
                 o.put("pish", Money.fa(String.valueOf(r.l("pishN"))));
-                o.put("bal", Money.fa(Money.compact(r.d("bal"))));
+                o.put("bal", Money.fa(Money.compact(r.bd("bal"))));
                 out.add(o);
             }
             ReportCatalog.Col[] cols = new ReportCatalog.Col[]{

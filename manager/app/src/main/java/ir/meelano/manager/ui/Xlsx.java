@@ -5,15 +5,16 @@ import android.content.Context;
 import ir.meelano.manager.ShareProvider;
 import ir.meelano.manager.core.Jalali;
 import ir.meelano.manager.core.LicenseStore;
+import ir.meelano.manager.core.Money;
 import ir.meelano.manager.core.ReportCatalog;
 import ir.meelano.manager.data.Row;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -52,31 +53,46 @@ public final class Xlsx {
         String sub = safe(subtitle);
         if (!sub.isEmpty()) sub += "  •  ";
         sub += LicenseStore.brandName(c) + " • " + Jalali.todayStr();
+        boolean hasMoney = false;
+        for (ReportCatalog.Col col : cols) if (col.type == ReportCatalog.T_MONEY) { hasMoney = true; break; }
+        if (hasMoney) sub += " • مبالغِ دقیق به‌صورت متن، با واحد " + Money.unitName()
+                + "؛ ذخیرهٔ آتیران: ریال؛ جمع فقط از مقادیر ثبت‌شده";
         sheet.append(cellStr("A" + r, sh.add(sub), 2));
         rowClose(sheet);
         // Header.
         r++;
         rowOpen(sheet, r, 22);
         sheet.append(cellStr(colName(1) + r, sh.add("ردیف"), 3));
-        for (int i = 0; i < cols.length; i++)
-            sheet.append(cellStr(colName(i + 2) + r, sh.add(safe(cols[i].title)), 3));
+        for (int i = 0; i < cols.length; i++) {
+            String header = safe(cols[i].title);
+            if (cols[i].type == ReportCatalog.T_MONEY) header += " (" + Money.unitName() + ")";
+            sheet.append(cellStr(colName(i + 2) + r, sh.add(header), 3));
+        }
         rowClose(sheet);
-        // Data.
-        double[] sums = new double[cols.length];
+        // Monetary XML cells are stored as exact text: spreadsheets commonly round numeric
+        // cells beyond 15 significant digits, while Atiran money columns carry four decimals.
+        BigDecimal[] sums = new BigDecimal[cols.length];
+        boolean[] hasSum = new boolean[cols.length];
+        for (int j = 0; j < sums.length; j++) sums[j] = BigDecimal.ZERO;
         for (int i = 0; i < n; i++) {
             r++;
             Row row = rows.get(i);
             boolean zebra = (i % 2 == 1);
             rowOpen(sheet, r, 18);
-            sheet.append(cellNum(colName(1) + r, i + 1, zebra ? 6 : 4));
+            sheet.append(cellNum(colName(1) + r, BigDecimal.valueOf(i + 1L), zebra ? 6 : 4, sh));
             for (int j = 0; j < cols.length; j++) {
                 String ref = colName(j + 2) + r;
                 if (cols[j].type == ReportCatalog.T_MONEY) {
-                    double v = row.d(cols[j].key);
-                    sums[j] += v;
-                    sheet.append(cellNum(ref, v, zebra ? 7 : 5));
+                    BigDecimal amount = row.bd(cols[j].key);
+                    if (amount == null) {
+                        sheet.append(cellStr(ref, sh.add("ثبت نشده"), zebra ? 6 : 4));
+                    } else {
+                        sums[j] = sums[j].add(amount);
+                        hasSum[j] = true;
+                        sheet.append(cellStr(ref, sh.add(Money.rialExact(amount)), zebra ? 6 : 4));
+                    }
                 } else if (cols[j].type == ReportCatalog.T_NUM) {
-                    sheet.append(cellNum(ref, row.d(cols[j].key), zebra ? 6 : 4));
+                    sheet.append(cellNum(ref, row.bd(cols[j].key), zebra ? 6 : 4, sh));
                 } else if (cols[j].type == ReportCatalog.T_DATE) {
                     sheet.append(cellStr(ref, sh.add(Jalali.disp(row.s(cols[j].key))), zebra ? 6 : 4));
                 } else {
@@ -93,7 +109,8 @@ public final class Xlsx {
         sheet.append(cellStr(colName(1) + r, sh.add("جمع"), 8));
         for (int j = 0; j < cols.length; j++) {
             String ref = colName(j + 2) + r;
-            if (cols[j].type == ReportCatalog.T_MONEY) sheet.append(cellNum(ref, sums[j], 9));
+            if (cols[j].type == ReportCatalog.T_MONEY) sheet.append(cellStr(ref,
+                    sh.add(hasSum[j] ? "جمع ثبت‌شده: " + Money.rialExact(sums[j]) : "مقدار ثبت‌شده‌ای نیست"), 8));
             else sheet.append(cellStr(ref, sh.add(""), 8));
         }
         rowClose(sheet);
@@ -121,7 +138,7 @@ public final class Xlsx {
     // ---------------- sheet helpers ----------------
 
     private static int widthOf(ReportCatalog.Col col) {
-        if (col.type == ReportCatalog.T_MONEY) return 20;
+        if (col.type == ReportCatalog.T_MONEY) return 30;
         if (col.type == ReportCatalog.T_TEXT) return 26;
         if (col.type == ReportCatalog.T_DATE) return 15;
         return 12;
@@ -153,12 +170,15 @@ public final class Xlsx {
         return "<c r=\"" + ref + "\" s=\"" + style + "\" t=\"s\"><v>" + si + "</v></c>";
     }
 
-    private static String cellNum(String ref, double v, int style) {
-        String t;
-        if (Double.isNaN(v) || Double.isInfinite(v)) t = "0";
-        else if (Math.abs(v - Math.round(v)) < 0.0001) t = String.valueOf(Math.round(v));
-        else t = String.format(Locale.US, "%.2f", v);
-        return "<c r=\"" + ref + "\" s=\"" + style + "\"><v>" + t + "</v></c>";
+    private static String cellNum(String ref, BigDecimal value, int style, Shared shared) {
+        if (value == null) return cellStr(ref, shared.add("—"), style);
+        BigDecimal exact = value.stripTrailingZeros();
+        if (exact.scale() < 0) exact = exact.setScale(0);
+        String raw = exact.toPlainString();
+        // Excel numeric cells retain only about 15 significant digits. Keep larger values
+        // as exact text rather than silently changing the source in the exported workbook.
+        if (exact.precision() > 15) return cellStr(ref, shared.add(raw), style);
+        return "<c r=\"" + ref + "\" s=\"" + style + "\"><v>" + raw + "</v></c>";
     }
 
     private static String safe(String s) {

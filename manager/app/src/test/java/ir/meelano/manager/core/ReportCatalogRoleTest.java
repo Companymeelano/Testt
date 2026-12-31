@@ -33,6 +33,36 @@ public class ReportCatalogRoleTest {
         assertEquals("تحلیل ویزیتور و مسیر", ReportCatalog.byId("visitor_scorecard").section);
     }
 
+    @Test public void exitPermitQueueIsVisibleToCompanyManagersAccountingAndSalesLeadership() {
+        ReportCatalog.Spec report = ReportCatalog.byId("exit_permit_daily");
+        assertNotNull(report);
+        assertTrue(ReportCatalog.availableToRole(report, RoleStore.ADMIN));
+        assertTrue(ReportCatalog.availableToRole(report, RoleStore.ACCOUNTANT));
+        assertTrue(ReportCatalog.availableToRole(report, RoleStore.SALES_MANAGER));
+        for (String role : RoleStore.ALL) {
+            if (!RoleStore.ADMIN.equals(role) && !RoleStore.ACCOUNTANT.equals(role)
+                    && !RoleStore.SALES_MANAGER.equals(role))
+                assertFalse("exit-permit report must not be visible to " + role,
+                        ReportCatalog.availableToRole(report, role));
+        }
+        assertFalse(ReportCatalog.availableToRole(report, null));
+    }
+
+    @Test public void costBasisProfitabilityReportsAreLimitedToManagementAndAccounting() {
+        String[] ids = {"profit_by_customer", "low_margin_products"};
+        for (String id : ids) {
+            ReportCatalog.Spec report = ReportCatalog.byId(id);
+            assertNotNull(report);
+            assertTrue(ReportCatalog.availableToRole(report, RoleStore.ADMIN));
+            assertTrue(ReportCatalog.availableToRole(report, RoleStore.ACCOUNTANT));
+            for (String role : RoleStore.ALL) {
+                if (!RoleStore.ADMIN.equals(role) && !RoleStore.ACCOUNTANT.equals(role))
+                    assertFalse(id + " must not be visible to " + role,
+                            ReportCatalog.availableToRole(report, role));
+            }
+        }
+    }
+
     @Test public void companyManagerRetainsTheEntireReportCatalog() {
         for (ReportCatalog.Spec report : ReportCatalog.ALL) {
             assertNotNull(report);

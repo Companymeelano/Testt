@@ -55,9 +55,9 @@ import java.util.Locale;
 /** Seed-only instrumentation preview for real Light/Dark, 100%/130% dashboard and sales-chart captures. */
 @RunWith(AndroidJUnit4.class)
 public final class HomeDashboardScreenshotTest {
-    @Test public void captureThemesAndVerifyLargeFontNutsAccessibility() throws Exception {
+    @Test public void captureThemesAndVerifyLargeFontMeelanoAccessibility() throws Exception {
         Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        verifyLargeFontNuts(target);
+        verifyLargeFontMeelano(target);
         verifyEmptyCashPositionOffersDirectOpeningBalanceAction(target);
         capture(target, "light", "home-dashboard-light.png");
         capture(target, "dark", "home-dashboard-dark.png");
@@ -347,13 +347,17 @@ public final class HomeDashboardScreenshotTest {
                 width >= 320 && height >= 480);
     }
 
-    /** Exercise the preserved Nuts identity with the app's largest text setting. */
-    private void verifyLargeFontNuts(Context target) throws Exception {
-        Activity activity = startPreview(target, "nuts", 3);
+    /** Exercise the MEELANO executive-emerald identity with the largest text setting. */
+    private void verifyLargeFontMeelano(Context target) throws Exception {
+        Activity activity = startPreview(target, "meelano", 3);
         try {
-            assertTrue("Nuts theme did not remain active", Theme.isNuts());
-            assertEquals("Nuts theme must use the shared flat brand mark", R.drawable.mi_diamond, Theme.logoRes());
-            assertEquals("Nuts theme gold accent was not preserved", DesignTokens.GOLD, Theme.GOLD);
+            assertTrue("MEELANO emerald skin did not remain active", Theme.isMeelano());
+            assertEquals("MEELANO skin must use its emerald crown-M mark",
+                    R.drawable.meelano_emerald, Theme.logoRes());
+            assertEquals("MEELANO emerald accent was not applied",
+                    DesignTokens.APP_DARK_ACCENT, Theme.GOLD);
+            assertEquals("MEELANO deep-emerald canvas was not applied",
+                    DesignTokens.NIGHT_BG, Theme.BG);
             assertEquals("Largest text setting was not applied", 1.3f, Theme.fontScale(), 0.001f);
             verifyShellInteractions(activity);
         } finally {

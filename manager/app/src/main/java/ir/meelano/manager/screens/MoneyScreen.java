@@ -45,6 +45,9 @@ public class MoneyScreen extends Screen {
     public String id() { return p == 0 ? "dar_in" : "dar_out"; }
 
     @Override
+    public String heroArtworkId() { return tab == 0 ? id() : id() + "_banks"; }
+
+    @Override
     public String title() { return p == 0 ? "دریافت‌ها" : "پرداخت‌ها"; }
 
     @Override
@@ -155,11 +158,11 @@ public class MoneyScreen extends Screen {
 
         Row s = d.summary == null ? new Row() : d.summary;
         List<Kit.Kpi> kpis = new ArrayList<>();
-        kpis.add(new Kit.Kpi("جمع", Money.compactRial(s.d("total")), Money.fa(String.valueOf(s.l("count"))) + " قبض", accent()));
-        kpis.add(new Kit.Kpi("نقد", Money.compactRial(s.d("cash")), "", Theme.SUCCESS));
-        kpis.add(new Kit.Kpi("کارت", Money.compactRial(s.d("pos")), "", Theme.INFO));
-        kpis.add(new Kit.Kpi("حواله", Money.compactRial(s.d("havaleh")), "", Theme.VIOLET));
-        kpis.add(new Kit.Kpi("چک", Money.compactRial(s.d("cheque")), "", Theme.GOLD));
+        kpis.add(new Kit.Kpi("جمع", Money.compactRial(s.bd("total")), Money.fa(String.valueOf(s.l("count"))) + " قبض", accent()));
+        kpis.add(new Kit.Kpi("نقد", Money.compactRial(s.bd("cash")), "", Theme.SUCCESS));
+        kpis.add(new Kit.Kpi("کارت", Money.compactRial(s.bd("pos")), "", Theme.INFO));
+        kpis.add(new Kit.Kpi("حواله", Money.compactRial(s.bd("havaleh")), "", Theme.VIOLET));
+        kpis.add(new Kit.Kpi("چک", Money.compactRial(s.bd("cheque")), "", Theme.GOLD));
         content.addView(a.kit.kpiGrid(kpis, 2), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(12));
 
@@ -264,7 +267,7 @@ public class MoneyScreen extends Screen {
             String pill = r.s("kind");
             if (pill.isEmpty()) pill = "—";
             View v = a.kit.docRow("قبض " + Money.fa(ghno), r.s("customer"),
-                    Jalali.shortLabel(r.s("date")), Money.rial(r.d("total")),
+                    Jalali.shortLabel(r.s("date")), Money.rial(r.bd("total")),
                     pill, methodColor(r), receiptFoot(r), v2 -> openDetail(ghno));
             LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
             p.setMargins(0, 0, 0, Theme.dp(10));
@@ -372,18 +375,18 @@ public class MoneyScreen extends Screen {
         body.addView(a.kit.kv("تاریخ", Jalali.dispFa(head.s("date")), Theme.TEXT), a.kit.lp(-1, -2));
         body.addView(a.kit.kv("طرف‌حساب", head.s("customer"), Theme.TEXT), a.kit.lp(-1, -2));
         if (!head.s("kind").isEmpty()) body.addView(a.kit.kv("نوع", head.s("kind"), Theme.TEXT), a.kit.lp(-1, -2));
-        if (head.d("cash") > 0) body.addView(a.kit.kv("نقد", Money.rial(head.d("cash")), Theme.TEXT), a.kit.lp(-1, -2));
-        if (head.d("pos") > 0) body.addView(a.kit.kv("کارت", Money.rial(head.d("pos")), Theme.TEXT), a.kit.lp(-1, -2));
-        if (head.d("havaleh") > 0) body.addView(a.kit.kv("حواله", Money.rial(head.d("havaleh")), Theme.TEXT), a.kit.lp(-1, -2));
+        if (head.d("cash") > 0) body.addView(a.kit.kv("نقد", Money.rial(head.bd("cash")), Theme.TEXT), a.kit.lp(-1, -2));
+        if (head.d("pos") > 0) body.addView(a.kit.kv("کارت", Money.rial(head.bd("pos")), Theme.TEXT), a.kit.lp(-1, -2));
+        if (head.d("havaleh") > 0) body.addView(a.kit.kv("حواله", Money.rial(head.bd("havaleh")), Theme.TEXT), a.kit.lp(-1, -2));
         if (head.d("cheque") > 0)
-            body.addView(a.kit.kv("چک (" + Money.fa(String.valueOf(head.l("chkCount"))) + " فقره)", Money.rial(head.d("cheque")), Theme.TEXT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("جمع", Money.rial(head.d("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+            body.addView(a.kit.kv("چک (" + Money.fa(String.valueOf(head.l("chkCount"))) + " فقره)", Money.rial(head.bd("cheque")), Theme.TEXT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("جمع", Money.rial(head.bd("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
         if (!head.s("descrip").isEmpty()) body.addView(a.kit.kv("شرح", head.s("descrip"), Theme.MUTED), a.kit.lp(-1, -2));
         if (!head.s("username").isEmpty()) body.addView(a.kit.kv("ثبت‌کننده", head.s("username"), Theme.TEXT), a.kit.lp(-1, -2));
         String doneDate = Jalali.disp(head.s("doneDate"));
         if (!doneDate.isEmpty() && !doneDate.equals(Jalali.disp(head.s("date"))))
             body.addView(a.kit.kv("تاریخ ثبت", Jalali.dispFa(doneDate), Theme.MUTED), a.kit.lp(-1, -2));
-        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.d("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
+        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.bd("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
         if (!head.s("linkNo").isEmpty()) {
             final String linkNo = head.s("linkNo");
             final String target = p == 0 ? "sales" : "buy";

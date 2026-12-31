@@ -1,9 +1,12 @@
 package ir.meelano.manager.core;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+
+import java.math.BigDecimal;
 
 /** محاسبهٔ پیش‌فاکتور خرید: پله‌ها، ترتیب تخفیف‌ها، مالیات دوحالتی، گردکردن و بسته‌بندی. */
 public class PurchasePreinvoiceTest {
@@ -28,6 +31,74 @@ public class PurchasePreinvoiceTest {
         assertEquals(9.875, back.lines.get(0).taxPct, 0d);
         assertEquals(2.125, back.cashDiscPct, 0d);
         assertEquals(1.2345, back.lines.get(0).discs.get(0).v1, 0d);
+    }
+
+    @Test
+    public void bigDecimalInputsAndCalculatedAmountsRemainExactBeyondDoublePrecision() {
+        PurchasePreinvoice.Draft d = new PurchasePreinvoice.Draft();
+        PurchasePreinvoice.Line line = new PurchasePreinvoice.Line("X", "مقدار دقیق", "عدد",
+                new java.math.BigDecimal("1.2345"),
+                new java.math.BigDecimal("123456789012345.6789"), java.math.BigDecimal.ZERO);
+        line.setTaxPercent(java.math.BigDecimal.ZERO);
+        d.lines.add(line);
+
+        PurchasePreinvoice.Totals totals = PurchasePreinvoice.compute(d);
+        java.math.BigDecimal expected = new java.math.BigDecimal("1.2345")
+                .multiply(new java.math.BigDecimal("123456789012345.6789"));
+        assertEquals(expected.stripTrailingZeros(), totals.goodsValue().stripTrailingZeros());
+        assertEquals(expected.stripTrailingZeros(), totals.payableValue().stripTrailingZeros());
+        PurchasePreinvoice.Draft restored = PurchasePreinvoice.unpack(PurchasePreinvoice.pack(d));
+        assertEquals(new java.math.BigDecimal("1.2345"), restored.lines.get(0).quantityValue());
+        assertEquals(new java.math.BigDecimal("123456789012345.6789"),
+                restored.lines.get(0).priceValue());
+    }
+
+    @Test
+    public void legacyV1PayloadStillUnpacksExactDecimalsAndCanBeRepacked() {
+        String legacyV1 = "v1|old-id|42|1710000000000|30|add|thousand|1.25|Supplier|SUP|NID|555|Address|Buyer|BUY|Note|draft|1710000000001|old-user"
+                + ";SKU|کالا|کیلوگرم|1.2345|12345.67|10000.5|9.75|2.5|ROW_PERCENT:1.2345:0:";
+
+        PurchasePreinvoice.Draft restored = PurchasePreinvoice.unpack(legacyV1);
+
+        assertEquals("old-id", restored.id);
+        assertEquals("thousand", restored.rounding);
+        assertEquals(new BigDecimal("1.25"), restored.cashDiscountPercentValue());
+        assertEquals(new BigDecimal("1.2345"), restored.lines.get(0).quantityValue());
+        assertEquals(new BigDecimal("12345.67"), restored.lines.get(0).priceValue());
+        assertEquals(new BigDecimal("1.2345"), restored.lines.get(0).discs.get(0).value1());
+        PurchasePreinvoice.Draft repacked = PurchasePreinvoice.unpack(PurchasePreinvoice.pack(restored));
+        assertEquals(new BigDecimal("12345.67"), repacked.lines.get(0).priceValue());
+        assertEquals(new BigDecimal("1.2345"), repacked.lines.get(0).discs.get(0).value1());
+    }
+
+    @Test
+    public void mutationsThroughLegacyDoubleFieldsDoNotLeaveExactValuesStale() {
+        PurchasePreinvoice.Draft draft = new PurchasePreinvoice.Draft();
+        PurchasePreinvoice.Line line = new PurchasePreinvoice.Line();
+        line.setQty(new BigDecimal("1.2345"));
+        line.setPrice(new BigDecimal("2.5"));
+        line.setTaxPercent(BigDecimal.ZERO);
+        line.qty = 2.5;
+        line.price = 4.25;
+        draft.lines.add(line);
+        draft.setCashDiscountPercent(new BigDecimal("1.25"));
+        draft.cashDiscPct = 10.0;
+
+        PurchasePreinvoice.Totals totals = PurchasePreinvoice.compute(draft);
+
+        assertEquals(new BigDecimal("2.5"), line.quantityValue());
+        assertEquals(new BigDecimal("4.25"), line.priceValue());
+        assertEquals(new BigDecimal("10.625"), totals.goodsValue());
+        assertEquals(new BigDecimal("9.5625"), totals.payableValue());
+        line.total = 11.0;
+        assertEquals(new BigDecimal("11.0"), line.totalValue());
+        totals.goods = 12.5;
+        assertEquals(new BigDecimal("12.5"), totals.goodsValue());
+
+        PurchasePreinvoice.Disc discount = new PurchasePreinvoice.Disc(
+                PurchasePreinvoice.DiscType.ROW_PERCENT, new BigDecimal("1.2345"), BigDecimal.ZERO, "");
+        discount.v1 = 2.5;
+        assertEquals(new BigDecimal("2.5"), discount.value1());
     }
 
     @Test
@@ -83,11 +154,26 @@ public class PurchasePreinvoiceTest {
     }
 
     @Test
-    public void roundingToThousand() {
+    public void legacyRoundingSettingCannotChangeTheExactAmount() {
         PurchasePreinvoice.Draft d = draft(3, 333_333.7, 0);
         d.rounding = "thousand";
         PurchasePreinvoice.Totals t = PurchasePreinvoice.compute(d);
-        assertEquals(1_000_000, t.goods, 0.01);
+        assertEquals(1_000_001.1, t.goods, 0.01);
+    }
+
+    @Test
+    public void decimalArithmeticAvoidsBinaryFloatingPointArtifactsWithoutCurrencyRounding() {
+        PurchasePreinvoice.Draft d = new PurchasePreinvoice.Draft();
+        PurchasePreinvoice.Line line = new PurchasePreinvoice.Line("D", "قلم اعشاری", "عدد", 0.1, 0.3, 0);
+        line.taxPct = 0;
+        d.lines.add(line);
+
+        PurchasePreinvoice.Totals totals = PurchasePreinvoice.compute(d);
+
+        assertEquals(0.03, totals.goods, 0d);
+        assertEquals(0.03, totals.payable, 0d);
+        assertTrue(PreinvoiceExport.summaryText(d, totals).contains("۰٫۰۳"));
+        assertFalse(PreinvoiceExport.summaryText(d, totals).contains("000000000000"));
     }
 
     @Test
@@ -193,14 +279,14 @@ public class PurchasePreinvoiceTest {
         assertEquals(1_617_000, t.grand, 1.0);
     }
 
-    @Test public void allRoundingModes() {
+    @Test public void allLegacyRoundingFlagsAreIgnoredForMoney() {
         PurchasePreinvoice.Draft d = draft(1, 123_456.7, 0);
         d.lines.get(0).taxPct = 0;
-        d.rounding = "rial"; assertEquals(123457, PurchasePreinvoice.compute(d).goods, 0.5);
-        d.rounding = "toman"; assertEquals(123460, PurchasePreinvoice.compute(d).goods, 0.5);
-        d.rounding = "hundred"; assertEquals(123500, PurchasePreinvoice.compute(d).goods, 0.5);
-        d.rounding = "thousand"; assertEquals(123000, PurchasePreinvoice.compute(d).goods, 0.5);
-        d.rounding = "none"; assertEquals(123456.7, PurchasePreinvoice.compute(d).goods, 0.01);
+        for (String mode : new String[]{"rial", "toman", "hundred", "thousand", "none"}) {
+            d.rounding = mode;
+            assertEquals(mode, 123_456.7, PurchasePreinvoice.compute(d).goods, 0.01);
+        }
+        assertEquals(123_456.7, PurchasePreinvoice.round(123_456.7, "thousand"), 0d);
     }
 
     @Test public void invalidInputNeverSilentlyZero() {

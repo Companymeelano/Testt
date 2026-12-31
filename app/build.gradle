@@ -9,13 +9,28 @@ plugins {
     id 'com.android.application'
 }
 
-// کلید امضا: از keystore.properties خوانده می‌شود (این فایل در گیت نیست).
-// اگر فایل نباشد، نسخهٔ release با کلید debug امضا می‌شود تا build متوقف نشود.
+// Release signing is explicit. Never fall back to the debug key for a release build.
+// Release builds also pin the rotated certificate in BuildConfig for the in-app updater.
+// Local builds may use the ignored keystore.properties file plus the new certificate fingerprint; CI supplies these as secrets.
 def keystoreProps = new Properties()
 def keystorePropsFile = rootProject.file('keystore.properties')
 if (keystorePropsFile.exists()) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
+def releaseStorePath = keystoreProps.getProperty('storeFile') ?: System.getenv('MEELANO_SIGNING_STORE_FILE')
+def releaseStorePassword = keystoreProps.getProperty('storePassword') ?: System.getenv('MEELANO_SIGNING_STORE_PASSWORD')
+def releaseKeyAlias = keystoreProps.getProperty('keyAlias') ?: System.getenv('MEELANO_SIGNING_KEY_ALIAS')
+def releaseKeyPassword = keystoreProps.getProperty('keyPassword') ?: System.getenv('MEELANO_SIGNING_KEY_PASSWORD')
+def releaseSignerSha256 = (System.getenv('MEELANO_SIGNING_CERT_SHA256') ?: '').trim().toLowerCase()
+def releaseSignerBuildConfigValue = '"' + releaseSignerSha256 + '"'
+def exposedLegacySignerSha256 = '1a2ed0dd70759d6e10c77a4641eeeb8f15972b76d99af351470216955b46d616'
+def releaseSignerReady = releaseSignerSha256 ==~ /[0-9a-f]{64}/ && releaseSignerSha256 != exposedLegacySignerSha256
+def releaseStoreFile = releaseStorePath ? rootProject.file(releaseStorePath) : null
+def releaseSigningReady = releaseStoreFile != null && releaseStoreFile.isFile()
+        && releaseStorePassword != null && !releaseStorePassword.isEmpty()
+        && releaseKeyAlias != null && !releaseKeyAlias.trim().isEmpty()
+        && releaseKeyPassword != null && !releaseKeyPassword.isEmpty()
+        && releaseSignerReady
 
 // نسخهٔ SDK قابل تنظیم از خط فرمان (برای CI یا SDK قدیمی‌تر):
 //   gradle assembleDebug -PmeelanoCompileSdk=35
@@ -28,25 +43,27 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk meelanoSdk
-        versionCode 203
-        versionName '7.0.3'
+        versionCode 211
+        versionName '7.0.11'
         resourceConfigurations += ['fa', 'en']
         vectorDrawables.useSupportLibrary = false
     }
 
-    if (keystoreProps.getProperty('storeFile')) {
+    if (releaseSigningReady) {
         signingConfigs {
             release {
-                storeFile rootProject.file(keystoreProps.getProperty('storeFile'))
-                storePassword keystoreProps.getProperty('storePassword')
-                keyAlias keystoreProps.getProperty('keyAlias')
-                keyPassword keystoreProps.getProperty('keyPassword')
+                storeFile releaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
 
     buildTypes {
         debug {
+            // Debug builds intentionally have no trusted updater signer pin.
+            buildConfigField 'String', 'MEELANO_RELEASE_SIGNER_SHA256', '""'
             applicationIdSuffix '.debug'
             versionNameSuffix '-debug'
             minifyEnabled false
@@ -58,7 +75,8 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (keystoreProps.getProperty('storeFile')) signingConfig signingConfigs.release
+            buildConfigField 'String', 'MEELANO_RELEASE_SIGNER_SHA256', releaseSignerBuildConfigValue
+            signingConfig = releaseSigningReady ? signingConfigs.release : null
         }
     }
 
@@ -70,7 +88,8 @@ android {
             resValue 'string', 'meelano_edition_key', 'visitor'
         }
         // The original licensed all-in-one app. Keep its established package ID so it updates
-        // MEELANO v6.x in place, keeps local data/license state, and retains the original gold-D icon.
+        // MEELANO v6.x in place and keeps local data/license state; the launcher now uses the
+        // emerald-and-gold distribution-box emblem.
         unified {
             dimension 'edition'
             applicationId 'ir.meelano.visitor'
@@ -120,6 +139,22 @@ android {
     buildFeatures {
         buildConfig true
         resValues true
+    }
+}
+
+// Release assembly/package tasks fail closed without a dedicated keystore and complete credentials.
+def validateReleaseSigning = tasks.register('validateReleaseSigning') {
+    doLast {
+        if (!releaseSigningReady || !releaseStoreFile.isFile()) {
+            throw new GradleException('Release signing is not configured. Provide a dedicated rotated keystore, all signing credentials, and its new SHA-256 certificate fingerprint; debug-key fallback is disabled.')
+        }
+    }
+}
+tasks.configureEach { task ->
+    def taskName = task.name.toLowerCase()
+    if ((taskName.startsWith('assemble') || taskName.startsWith('bundle') || taskName.startsWith('package'))
+            && taskName.endsWith('release')) {
+        task.dependsOn(validateReleaseSigning)
     }
 }
 

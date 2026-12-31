@@ -85,6 +85,13 @@ public final class ReportCatalog {
     /** Report visibility is role-based as well as screen-based; a hidden row cannot be opened by search. */
     public static boolean availableToRole(Spec spec, String role) {
         if (spec == null) return false;
+        // This is an operational sales/dispatch queue, so sales leadership needs it as
+        // well as company management and accounting. It contains no profit or ledger detail.
+        if ("exit_permit_daily".equals(spec.id))
+            return RoleStore.ADMIN.equals(role) || RoleStore.ACCOUNTANT.equals(role)
+                    || RoleStore.SALES_MANAGER.equals(role);
+        if ("profit_by_customer".equals(spec.id) || "low_margin_products".equals(spec.id))
+            return RoleStore.ADMIN.equals(role) || RoleStore.ACCOUNTANT.equals(role);
         return !RoleStore.SALES_MANAGER.equals(role) || SALES_MANAGER_REPORTS.contains(spec.id);
     }
 
@@ -103,6 +110,32 @@ public final class ReportCatalog {
             s("cheques_today", "سررسیدهای امروز و فردا", "ویژه مدیر", "چک‌های دریافتی با سررسید امروز یا فردا — اقدام فوری", false,
                     new Col[]{c("num", "شماره", T_TEXT), c("customer", "مشتری", T_TEXT), c("bank", "بانک", T_TEXT),
                             c("amount", "مبلغ", T_MONEY), c("sardate", "سررسید", T_DATE)},
+                    C_NONE, "", ""),
+            s("exit_permit_daily", "صف بررسی مجوزهای خروج امروز", "ویژه مدیر",
+                    "تاریخ مجوز از taraz.date__؛ فاکتور جاری یکتا پس از رتبه‌بندی rdf__ و اعمال active/Deleted؛ مبالغ جداگانه از sailfact.all و sailfact.all_fel هستند و تأیید حسابداری، وصول یا مانده را اثبات نمی‌کنند. لمس مجوز، صف استثنا و ریزفاکتور را باز می‌کند.",
+                    false,
+                    new Col[]{c("permitId", "شماره مجوز", T_NUM), c("permitDate", "تاریخ مجوز", T_DATE),
+                            c("vehicle", "خودرو", T_TEXT), c("driver", "رانندهٔ مجوز", T_TEXT),
+                            c("plannedDistributor", "موزع مجوز • taraz", T_TEXT),
+                            c("permitDataConflict", "تعارض دادهٔ ردیف‌های taraz (۱=بله)", T_NUM),
+                            c("invoiceCount", "فاکتور جاری یکتا", T_NUM),
+                            c("invoiceNumbers", "شمارهٔ فاکتورهای جاری", T_TEXT),
+                            c("allTotal", "جمع مقادیر ثبت‌شدهٔ sailfact.all", T_MONEY),
+                            c("allMissingCount", "فاکتور فاقد مقدار all", T_NUM),
+                            c("allFelTotal", "جمع مقادیر ثبت‌شدهٔ sailfact.all_fel", T_MONEY),
+                            c("allFelMissingCount", "فاکتور فاقد مقدار all_fel", T_NUM),
+                            c("amountReviewCount", "اختلاف/مبلغ ناقص all/all_fel", T_NUM),
+                            c("deliveryConfirmedCount", "تأییدشده", T_NUM),
+                            c("deliveryUnregisteredCount", "ثبت‌نشده", T_NUM),
+                            c("deliveryUnknownCount", "نامشخص", T_NUM),
+                            c("deliveryConflictCount", "متعارض", T_NUM),
+                            c("distributorMatchCount", "موزع مطابق", T_NUM),
+                            c("distributorMismatchCount", "موزع متفاوت", T_NUM),
+                            c("distributorUnknownCount", "مقایسهٔ موزع نامشخص", T_NUM),
+                            c("visitorMissingCount", "ویزیتور ناموجود • sailfact.vis_rdf", T_NUM),
+                            c("statusMissingCount", "Status خام ناموجود • بدون تفسیر", T_NUM),
+                            c("permitDataConflictCount", "تعارض دادهٔ مجوز • taraz", T_NUM),
+                            c("exceptionInvoiceCount", "فاکتور نیازمند بررسی", T_NUM)},
                     C_NONE, "", ""),
             s("dying_stock", "اتمام موجودی فوری", "ویژه مدیر", "کالاهایی که تا ۷ روز آینده تمام می‌شوند — سفارش بدهید", false,
                     new Col[]{c("label", "کالا", T_TEXT), c("vah", "موجودی", T_NUM), c("daily", "فروش روزانه", T_NUM),
@@ -337,6 +370,24 @@ public final class ReportCatalog {
             s("profit_group_share", "سهم گروه‌ها از سود", "سود و زیان", "درصد سهم هر گروه کالا از کل سود دوره", true,
                     new Col[]{c("label", "گروه", T_TEXT), c("profit", "سود", T_MONEY), c("share", "سهم (٪)", T_NUM)},
                     C_DONUT, "label", "profit"),
+            s("profit_by_product", "سود کالاها", "سود و زیان",
+                    "فروش، بهای تمام‌شده و سود هر کالا؛ بهای تمام‌شده بر مبنای قیمت خرید موجودی است و هزینه‌های عملیاتی جدا هستند.", true,
+                    new Col[]{c("label", "کالا", T_TEXT), c("qty", "مقدار", T_NUM), c("sales", "فروش", T_MONEY),
+                            c("cogs", "بهای تمام‌شده", T_MONEY), c("profit", "سود ناخالص", T_MONEY)},
+                    C_BARS, "label", "profit"),
+            s("profit_by_customer", "سود ناخالص به تفکیک مشتری", "سود و زیان",
+                    "رتبه‌بندی مشتریان بر پایهٔ فروش منهای بهای خرید کالاهای فروخته‌شده در بازه؛ هزینه‌های عملیاتی و سربار جدا هستند.", true,
+                    new Col[]{c("label", "مشتری", T_TEXT), c("code", "کد مشتری", T_TEXT), c("docs", "فاکتور", T_NUM),
+                            c("sales", "فروش", T_MONEY), c("cogs", "بهای تمام‌شده", T_MONEY),
+                            c("profit", "سود ناخالص", T_MONEY)},
+                    C_BARS, "label", "profit"),
+            s("low_margin_products", "کم‌حاشیه‌ترین کالاها", "سود و زیان",
+                    "کالاهای دارای فروش در بازه، از کمترین حاشیهٔ سود به بیشترین؛ مبنای بهای تمام‌شده، قیمت خرید موجودی است.", true,
+                    new Col[]{c("label", "کالا", T_TEXT), c("code", "کد کالا", T_TEXT),
+                            c("qty", "مقدار", T_NUM), c("sales", "فروش", T_MONEY),
+                            c("cogs", "بهای تمام‌شده", T_MONEY), c("profit", "سود", T_MONEY),
+                            c("margin", "حاشیهٔ سود ٪", T_NUM)},
+                    C_NONE, "", ""),
             s("profit_loss_products", "کالاهای زیان‌ده", "سود و زیان", "کالاهایی که در دوره زیر بهای خرید فروخته شده‌اند — باید قیمت بازنگری شود", true,
                     new Col[]{c("label", "کالا", T_TEXT), c("qty", "مقدار", T_NUM), c("sales", "فروش", T_MONEY),
                             c("cogs", "بهای تمام‌شده", T_MONEY), c("profit", "زیان", T_MONEY)},
@@ -493,10 +544,6 @@ public final class ReportCatalog {
                     new Col[]{c("sanad", "شماره سند", T_TEXT), c("date", "تاریخ", T_DATE), c("rows", "ردیف", T_NUM),
                             c("debit", "بدهکار", T_MONEY), c("credit", "بستانکار", T_MONEY)},
                     C_NONE, "", ""),
-            s("profit_by_product", "سود کالاها", "سود و زیان", "حاشیه سود هر کالا (مبنای قیمت خرید)", true,
-                    new Col[]{c("label", "کالا", T_TEXT), c("qty", "مقدار", T_NUM), c("sales", "فروش", T_MONEY),
-                            c("cogs", "بهای تمام‌شده", T_MONEY), c("profit", "سود", T_MONEY)},
-                    C_BARS, "label", "profit"),
             s("profit_costs", "سرفصل‌ها و هزینه‌ها", "هزینه‌ها",
                     "هزینه‌های جانبی، غیرمستقیم و کسری انبار به تفکیک سرفصل — سهم هر سرفصل در نمودار", true,
                     new Col[]{c("label", "سرفصل", T_TEXT), c("total", "جمع", T_MONEY), c("docs", "تعداد سند", T_NUM)},
@@ -558,6 +605,7 @@ public final class ReportCatalog {
         Filter ff = f.copy();
         ff.page = 0;
         if ("today_top".equals(id)) { ff.from = Jalali.todayStr(); ff.to = ff.from; ff.top = 20; return Queries.factorTopProducts(m, true, ff, 20); }
+        if ("exit_permit_daily".equals(id)) return ExitPermitQueries.permitsOn(m, Jalali.todayStr());
         if ("cheques_today".equals(id)) return MoneyQueries.chequeDue(m, true, 1);
         if ("dying_stock".equals(id)) return MasterQueries.stockForecast(m, ff);
         if ("fresh_debtors".equals(id)) { ff.status = "debt"; ff.sort = "debt"; ff.top = 200; return MasterQueries.customersList(m, ff); }
@@ -610,6 +658,8 @@ public final class ReportCatalog {
         if ("profit_monthly".equals(id)) return MasterQueries.profitMonthly(m, ff);
         if ("profit_group".equals(id)) return ProfitReports.byGroup(m, ff, 50);
         if ("profit_group_share".equals(id)) return ProfitReports.groupShare(m, ff, 50);
+        if ("profit_by_customer".equals(id)) return MasterQueries.profitByCustomer(m, ff, 100);
+        if ("low_margin_products".equals(id)) return MasterQueries.lowMarginProducts(m, ff, 100);
         if ("profit_loss_products".equals(id)) return ProfitReports.lossProducts(m, ff, 100);
         if ("profit_margin_bands".equals(id)) return ProfitReports.marginBands(m, ff);
         if ("profit_discount_daily".equals(id)) return ProfitReports.discountDaily(m, ff);

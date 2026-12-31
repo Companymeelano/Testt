@@ -16,6 +16,7 @@ import ir.meelano.manager.core.ReportCatalog;
 import ir.meelano.manager.core.WarehouseWriter;
 import ir.meelano.manager.core.WarehouseCountDb;
 import ir.meelano.manager.core.WarehouseCountDraft;
+import ir.meelano.manager.core.WarehouseCountMath;
 import ir.meelano.manager.core.WarehouseSync;
 import ir.meelano.manager.core.RoleStore;
 import ir.meelano.manager.data.Meta;
@@ -23,6 +24,7 @@ import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -59,6 +61,31 @@ public class ShomarshScreen extends Screen {
     private boolean localDraftLoaded;
     private boolean restoredLocalDraft;
     private long restoredAt;
+
+    private static BigDecimal parseDecimal(String raw) {
+        return WarehouseWriter.parseDecimalInput(raw);
+    }
+
+    private static BigDecimal checkedCount(String raw) {
+        BigDecimal value = parseDecimal(raw).stripTrailingZeros();
+        if (value.signum() < 0 || !WarehouseWriter.fitsSqlDecimal(value, 18, 3))
+            throw new NumberFormatException("count exceeds decimal(18,3)");
+        return value;
+    }
+
+    private static BigDecimal lineQty(JSONObject line, String key) {
+        if (line == null) return BigDecimal.ZERO;
+        try { return parseDecimal(line.optString(key, "0")); }
+        catch (Exception ignored) { return BigDecimal.ZERO; }
+    }
+
+    private static String qtyText(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
+    private static boolean hasVariance(BigDecimal diff) {
+        return WarehouseCountMath.hasVariance(diff);
+    }
 
     private String activeRole() {
         String role = AtiranAuth.sessionRole(a);
@@ -198,16 +225,17 @@ public class ShomarshScreen extends Screen {
             final int idx = i;
             JSONObject ln = lines.optJSONObject(i);
             if (ln == null) continue;
-            double counted = ln.optDouble(WarehouseWriter.L_COUNTED, 0);
-            double stock = ln.optDouble(WarehouseWriter.L_STOCK, 0);
-            double diff = counted - stock;
+            BigDecimal counted = lineQty(ln, WarehouseWriter.L_COUNTED);
+            BigDecimal stock = lineQty(ln, WarehouseWriter.L_STOCK);
+            BigDecimal diff = counted.subtract(stock);
+            boolean equalWithinTolerance = !hasVariance(diff);
             boolean blind = blindMode();
-            String detail = blind ? "شمرده " + Money.fa(fmtNum(counted))
-                    : "سیستم " + Money.fa(fmtNum(stock)) + " • شمرده " + Money.fa(fmtNum(counted));
-            String pill = blind ? "ثبت‌شده" : (Math.abs(diff) < 0.001 ? "✓" : Money.fa(fmtNum(diff)));
+            String detail = blind ? "شمرده " + fmtNum(counted)
+                    : "سیستم " + fmtNum(stock) + " • شمرده " + fmtNum(counted);
+            String pill = blind ? "ثبت‌شده" : (equalWithinTolerance ? "✓" : fmtNum(diff));
             View v = a.kit.personRow(ln.optString(WarehouseWriter.L_NAKA, "—"),
                     detail, blind ? "" : "مغایرت " + pill,
-                    "✕", blind ? Theme.INFO : (Math.abs(diff) < 0.001 ? Theme.SUCCESS : Theme.DANGER),
+                    "✕", blind ? Theme.INFO : (equalWithinTolerance ? Theme.SUCCESS : Theme.DANGER),
                     v2 -> {
                         JSONArray keep = new JSONArray();
                         for (int k = 0; k < lines.length(); k++) {
@@ -274,8 +302,8 @@ public class ShomarshScreen extends Screen {
                         int variance = 0;
                         for (int i = 0; i < ls.length(); i++) {
                             JSONObject ln = ls.optJSONObject(i);
-                            if (ln != null && Math.abs(ln.optDouble(WarehouseWriter.L_COUNTED, 0)
-                                    - ln.optDouble(WarehouseWriter.L_STOCK, 0)) > 0.001) variance++;
+                            if (ln != null && hasVariance(lineQty(ln, WarehouseWriter.L_COUNTED)
+                                    .subtract(lineQty(ln, WarehouseWriter.L_STOCK)))) variance++;
                         }
                         String sub = Money.fa(doc.optString("day", "")) + " • "
                                 + doc.optString("anbar", "سراسری") + " • "
@@ -308,9 +336,9 @@ public class ShomarshScreen extends Screen {
         for (int i = 0; i < ls.length(); i++) {
             JSONObject ln = ls.optJSONObject(i);
             if (ln == null) continue;
-            double stock = ln.optDouble(WarehouseWriter.L_STOCK, 0);
-            double counted = ln.optDouble(WarehouseWriter.L_COUNTED, 0);
-            if (Math.abs(counted - stock) > 0.001 && ln.optString("reason", "").trim().isEmpty()) return true;
+            BigDecimal diff = lineQty(ln, WarehouseWriter.L_COUNTED)
+                    .subtract(lineQty(ln, WarehouseWriter.L_STOCK));
+            if (hasVariance(diff) && ln.optString("reason", "").trim().isEmpty()) return true;
         }
         return false;
     }
@@ -326,17 +354,17 @@ public class ShomarshScreen extends Screen {
         for (int i = 0; i < ls.length(); i++) {
             JSONObject ln = ls.optJSONObject(i);
             if (ln == null) continue;
-            double stock = ln.optDouble(WarehouseWriter.L_STOCK, 0);
-            double counted = ln.optDouble(WarehouseWriter.L_COUNTED, 0);
-            double diff = counted - stock;
+            BigDecimal stock = lineQty(ln, WarehouseWriter.L_STOCK);
+            BigDecimal counted = lineQty(ln, WarehouseWriter.L_COUNTED);
+            BigDecimal diff = counted.subtract(stock);
             String detail = "کد " + ln.optString(WarehouseWriter.L_SHKA, "")
-                    + " • سیستم " + Money.fa(fmtNum(stock))
-                    + " • شمرده " + Money.fa(fmtNum(counted))
-                    + " • اختلاف " + Money.fa(fmtNum(diff));
+                    + " • سیستم " + fmtNum(stock)
+                    + " • شمرده " + fmtNum(counted)
+                    + " • اختلاف " + fmtNum(diff);
             String reason = ln.optString("reason", "").trim();
             if (!reason.isEmpty()) detail += " • علت/توضیح انباردار: " + reason;
             body.addView(a.kit.kv(ln.optString(WarehouseWriter.L_NAKA, "—"), detail,
-                    Math.abs(diff) > 0.001 ? Theme.WARNING : Theme.SUCCESS), a.kit.lp(-1, -2));
+                    hasVariance(diff) ? Theme.WARNING : Theme.SUCCESS), a.kit.lp(-1, -2));
         }
         body.addView(a.kit.hint("تأیید فقط وضعیت بررسی را ثبت می‌کند؛ تعدیل موجودی مستقیماً ارسال نمی‌شود. اگر علت مغایرتی ثبت نشده، پیش از تأیید علت یا اقدام مدیر را یادداشت کنید."),
                 a.kit.lp(-1, -2));
@@ -381,9 +409,8 @@ public class ShomarshScreen extends Screen {
         });
     }
 
-    private String fmtNum(double v) {
-        if (Math.abs(v - Math.round(v)) < 0.001) return String.valueOf(Math.round(v));
-        return String.format(java.util.Locale.US, "%.2f", v);
+    private String fmtNum(BigDecimal value) {
+        return Money.number(value);
     }
 
     private void pickAnbar() {
@@ -446,14 +473,15 @@ public class ShomarshScreen extends Screen {
                     }
                     for (Row r : rows) {
                         final Row row = r;
+                        BigDecimal stockValue = row.bd("stock");
+                        final BigDecimal stock = stockValue == null ? BigDecimal.ZERO : stockValue;
                         String label = blindMode() ? row.s("name") + " • کد " + row.s("code")
-                                : row.s("name") + " • سیستم: " + Money.fa(fmtNum(row.d("stock")));
+                                : row.s("name") + " • سیستم: " + fmtNum(stock);
                         results.addView(a.kit.btnGhost(label, Theme.GOLD, v -> {
                             try {
                                 box[0].dismiss();
                             } catch (Exception ignored) { Diag.ignored("ShomarshScreen:453", ignored); }
-                            countedDialog(row.s("code"), row.s("name"),
-                                    row.s("unit"), row.d("stock"));
+                            countedDialog(row.s("code"), row.s("name"), row.s("unit"), stock);
                         }), a.kit.lp(-1, -2));
                     }
                 }
@@ -471,43 +499,31 @@ public class ShomarshScreen extends Screen {
     }
 
     private void countedDialog(final String code, final String name, final String unit,
-            final double stock) {
+            final BigDecimal stock) {
         LinearLayout b = a.kit.v();
         b.setPadding(Theme.dp(16), Theme.dp(16), Theme.dp(16), Theme.dp(16));
         b.addView(a.kit.kv("کالا", name.isEmpty() ? "—" : name, Theme.TEXT), a.kit.lp(-1, -2));
         if (!blindMode()) {
-            b.addView(a.kit.kv("موجودی سیستم", Money.fa(fmtNum(stock)) + " " + unit, Theme.TEXT),
+            b.addView(a.kit.kv("موجودی سیستم", fmtNum(stock) + " " + unit, Theme.TEXT),
                     a.kit.lp(-1, -2));
         }
-        final EditText e = a.kit.editNum("تعداد شمرده‌شده *", "");
-        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-                | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        final EditText e = a.kit.editDecimalNum("تعداد شمرده‌شده *", "");
         b.addView(e, a.kit.lp(-1, -2));
         final EditText reason = a.kit.edit("توضیح/علت احتمالی اختلاف (اختیاری در شمارش کور)", "");
         reason.setMinLines(2);
         b.addView(reason, a.kit.lp(-1, -2));
         final AlertDialog[] box = new AlertDialog[1];
         b.addView(a.kit.btn("ثبت شمارش", v -> {
-            String raw = Money.en(e.getText().toString()).trim()
-                    .replace("٬", "").replace('٫', '.').replace(',', '.');
-            if (raw.isEmpty()) {
-                a.kit.toast("تعداد شمرده‌شده را وارد کنید");
-                return;
-            }
-            final double c;
+            final BigDecimal counted;
             try {
-                c = Double.parseDouble(raw);
+                counted = checkedCount(e.getText().toString());
             } catch (Exception invalid) {
-                a.kit.toast("تعداد معتبر نیست");
-                return;
-            }
-            if (Double.isNaN(c) || Double.isInfinite(c) || c < 0) {
-                a.kit.toast("تعداد باید عددی معتبر و صفر یا بیشتر باشد");
+                a.kit.toast("تعداد باید صفر یا بیشتر و در ظرفیت decimal(18,3) باشد");
                 return;
             }
             String cause = reason.getText().toString().trim();
-            if (!blindMode() && Math.abs(c - stock) > 0.001 && cause.isEmpty()) {
+            BigDecimal diff = counted.subtract(stock);
+            if (!blindMode() && hasVariance(diff) && cause.isEmpty()) {
                 a.kit.toast("برای شمارشی که مغایرت دارد علت یا توضیح را ثبت کنید");
                 return;
             }
@@ -516,8 +532,8 @@ public class ShomarshScreen extends Screen {
                 ln.put(WarehouseWriter.L_SHKA, code);
                 ln.put(WarehouseWriter.L_NAKA, name);
                 ln.put(WarehouseWriter.L_UNIT, unit == null ? "" : unit);
-                ln.put(WarehouseWriter.L_STOCK, stock);
-                ln.put(WarehouseWriter.L_COUNTED, c);
+                ln.put(WarehouseWriter.L_STOCK, qtyText(stock));
+                ln.put(WarehouseWriter.L_COUNTED, qtyText(counted));
                 ln.put("reason", cause);
                 boolean replaced = false;
                 if (code != null && !code.trim().isEmpty()) {
@@ -526,8 +542,8 @@ public class ShomarshScreen extends Screen {
                         if (old != null && code.equals(old.optString(WarehouseWriter.L_SHKA, ""))) {
                             old.put(WarehouseWriter.L_NAKA, name);
                             old.put(WarehouseWriter.L_UNIT, unit == null ? "" : unit);
-                            old.put(WarehouseWriter.L_STOCK, stock);
-                            old.put(WarehouseWriter.L_COUNTED, c);
+                            old.put(WarehouseWriter.L_STOCK, qtyText(stock));
+                            old.put(WarehouseWriter.L_COUNTED, qtyText(counted));
                             old.put("reason", cause);
                             replaced = true;
                             break;
@@ -540,9 +556,8 @@ public class ShomarshScreen extends Screen {
                     box[0].dismiss();
                 } catch (Exception ignored) { Diag.ignored("ShomarshScreen:540", ignored); }
                 if (content != null) render(content);
-                double diff = c - stock;
-                if (!blindMode() && Math.abs(diff) > 0.001)
-                    a.kit.toast("⚠ مغایرت: " + Money.fa(fmtNum(diff)));
+                if (!blindMode() && hasVariance(diff))
+                    a.kit.toast("⚠ مغایرت: " + fmtNum(diff));
             } catch (Exception ex) {
                 a.kit.toast("ثبت ممکن نشد");
             }
@@ -611,16 +626,16 @@ public class ShomarshScreen extends Screen {
             for (int i = 0; i < lines.length(); i++) {
                 JSONObject ln = lines.optJSONObject(i);
                 if (ln == null) continue;
-                double stock = ln.optDouble(WarehouseWriter.L_STOCK, 0);
-                double counted = ln.optDouble(WarehouseWriter.L_COUNTED, 0);
+                BigDecimal stock = lineQty(ln, WarehouseWriter.L_STOCK);
+                BigDecimal counted = lineQty(ln, WarehouseWriter.L_COUNTED);
                 Row r = new Row();
                 r.put("name", ln.optString(WarehouseWriter.L_NAKA, ""));
                 if (!blindMode()) {
-                    r.put("stock", Money.fa(fmtNum(stock)));
-                    r.put("counted", Money.fa(fmtNum(counted)));
-                    r.put("diff", Money.fa(fmtNum(counted - stock)));
+                    r.put("stock", fmtNum(stock));
+                    r.put("counted", fmtNum(counted));
+                    r.put("diff", fmtNum(counted.subtract(stock)));
                 } else {
-                    r.put("counted", Money.fa(fmtNum(counted)));
+                    r.put("counted", fmtNum(counted));
                 }
                 rows.add(r);
             }

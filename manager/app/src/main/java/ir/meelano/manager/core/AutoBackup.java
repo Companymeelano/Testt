@@ -27,7 +27,8 @@ public final class AutoBackup {
 
     static final String ACT_AUTO = "ir.meelano.manager.AUTO_BACKUP";
     private static final int REQ = 7007;
-    private static final int NOTIF_ID = 7008;
+    // Notify's end-of-day summary uses 7008. Keep this independent so neither card replaces the other.
+    static final int NOTIF_ID = 7014;
     private static final String CH = "meelano_due";
 
     /** Arm (or re-arm) the daily alarm at the user's hour. */

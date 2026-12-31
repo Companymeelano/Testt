@@ -104,6 +104,7 @@ public final class FilterSheet {
                 }
             } catch (Exception ignored) { Diag.ignored("FilterSheet:104", ignored); }
             search.setPadding(Theme.dp(14), Theme.dp(10), Theme.dp(14), Theme.dp(10));
+            search.setMinimumHeight(Theme.dp(Theme.TOUCH_TARGET_DP));
             search.setSingleLine(true);
             search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
             search.setOnEditorActionListener((v, actionId, ev) -> {

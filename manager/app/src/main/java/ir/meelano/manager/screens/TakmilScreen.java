@@ -18,6 +18,7 @@ import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.Theme;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -83,7 +84,11 @@ public class TakmilScreen extends Screen {
             if (ls != null) {
                 for (int i = 0; i < ls.length(); i++) {
                     JSONObject ln = ls.optJSONObject(i);
-                    if (ln != null && ln.optDouble(WarehouseWriter.L_PRICE, 0) > 0) priced++;
+                    if (ln != null) {
+                        try {
+                            if (decimalInput(ln.optString(WarehouseWriter.L_PRICE, "0")).signum() > 0) priced++;
+                        } catch (NumberFormatException ignored) { Diag.ignored("TakmilScreen:priced", ignored); }
+                    }
                 }
             }
             View v = a.kit.personRow(
@@ -141,12 +146,17 @@ public class TakmilScreen extends Screen {
                         ? ln.optString(WarehouseWriter.L_NNAME, "")
                         : ln.optString(WarehouseWriter.L_NAKA, "");
                 body.addView(a.kit.text((i + 1) + ". " + (nm.isEmpty() ? "—" : nm)
-                        + " — " + Money.fa(ln.optString(WarehouseWriter.L_QTY, "0")) + " "
+                        + " — " + displayDecimal(ln.optString(WarehouseWriter.L_QTY, "0")) + " "
                         + ln.optString(WarehouseWriter.L_UNIT, ""), 12.5f, Theme.TEXT, true),
                         a.kit.lp(-1, -2));
-                double p0 = ln.optDouble(WarehouseWriter.L_PRICE, 0);
-                EditText e = a.kit.editNum("فی واحد (تومان)",
-                        p0 > 0 ? String.valueOf((long) p0) : "");
+                BigDecimal p0;
+                try {
+                    p0 = decimalInput(ln.optString(WarehouseWriter.L_PRICE, "0"));
+                } catch (NumberFormatException invalid) {
+                    p0 = BigDecimal.ZERO;
+                }
+                EditText e = a.kit.editDecimalNum("فی واحد (تومان)",
+                        p0.signum() > 0 ? p0.stripTrailingZeros().toPlainString() : "");
                 body.addView(e, a.kit.lp(-1, -2));
                 priceEdits.add(e);
             }
@@ -184,23 +194,49 @@ public class TakmilScreen extends Screen {
         dlg.show();
     }
 
+    private static BigDecimal decimalInput(String raw) {
+        return WarehouseWriter.parseDecimalInput(raw);
+    }
+
+    private static String displayDecimal(String raw) {
+        try {
+            return Money.number(decimalInput(raw));
+        } catch (Exception ignored) {
+            return Money.fa(raw);
+        }
+    }
+
     /** Read price edits back into the lines. Strict = all must be > 0. */
     private boolean readPrices(JSONArray ls, List<EditText> edits, boolean strict) {
         if (ls == null) return false;
         try {
-            for (int i = 0; i < ls.length() && i < edits.size(); i++) {
+            int editIndex = 0;
+            for (int i = 0; i < ls.length(); i++) {
                 JSONObject ln = ls.optJSONObject(i);
                 if (ln == null) continue;
-                double p = 0;
+                if (editIndex >= edits.size()) return false;
+                BigDecimal price;
+                String rawPrice = edits.get(editIndex++).getText().toString();
                 try {
-                    p = Double.parseDouble(
-                            Money.en(edits.get(i).getText().toString()).trim());
-                } catch (Exception ignored) { Diag.ignored("TakmilScreen:197", ignored); }
-                if (strict && p <= 0) {
+                    price = rawPrice.trim().isEmpty() ? BigDecimal.ZERO
+                            : decimalInput(rawPrice).stripTrailingZeros();
+                } catch (NumberFormatException invalid) {
+                    a.kit.toast("فی قلم " + Money.fa(String.valueOf(i + 1)) + " معتبر نیست");
+                    return false;
+                }
+                if (price.signum() < 0) {
+                    a.kit.toast("فی قلم " + Money.fa(String.valueOf(i + 1)) + " نمی‌تواند منفی باشد");
+                    return false;
+                }
+                if (strict && price.signum() == 0) {
                     a.kit.toast("فی قلم " + Money.fa(String.valueOf(i + 1)) + " وارد نشده");
                     return false;
                 }
-                ln.put(WarehouseWriter.L_PRICE, p);
+                ln.put(WarehouseWriter.L_PRICE, price.toPlainString());
+            }
+            if (editIndex != edits.size()) {
+                a.kit.toast("ردیف‌های پیش‌نویس با ورودی‌های قیمت هم‌خوان نیستند");
+                return false;
             }
             return true;
         } catch (Exception e) {
@@ -214,30 +250,32 @@ public class TakmilScreen extends Screen {
         final String user = AtiranAuth.sessionUser(a);
         a.repo.run(c -> {
             List<String> warnings = new ArrayList<>();
+            String type = d.optString(WarehouseWriter.D_TYPE, WarehouseWriter.BUY);
+            boolean salesSide = WarehouseWriter.CUSTRET.equals(type);
+            String headerTable = salesSide ? "sailfact_pish" : "buyfact_pish";
+            String lineTable = salesSide ? "subsailfact_pish" : "subbuyfact_pish";
+            WarehouseWriter.validateCompletePricesExact(c, headerTable, lineTable,
+                    d.optJSONArray(WarehouseWriter.D_LINES));
             List<WarehouseWriter.Stmt> stmts = WarehouseWriter.buildDoc(c, d, uid, user, warnings);
             WarehouseWriter.execute(c, stmts);
             long docNo = d.optLong("_postedNo", 0);
-            String type = d.optString(WarehouseWriter.D_TYPE, WarehouseWriter.BUY);
-            boolean salesSide = WarehouseWriter.CUSTRET.equals(type);
-            double total = WarehouseWriter.completePrices(c,
-                    salesSide ? "sailfact_pish" : "buyfact_pish",
-                    salesSide ? "subsailfact_pish" : "subbuyfact_pish",
-                    salesSide ? "shfacfo" : "shfackh", docNo,
+            BigDecimal total = WarehouseWriter.completePricesExact(c,
+                    headerTable, lineTable, salesSide ? "shfacfo" : "shfackh", docNo,
                     d.optJSONArray(WarehouseWriter.D_LINES), warnings);
-            warnings.add("TOTAL:" + total);
+            warnings.add("TOTAL:" + total.stripTrailingZeros().toPlainString());
             warnings.add("DOCNO:" + docNo);
             return warnings;
         }, new Repo.Cb<List<String>>() {
             @Override
             public void ok(List<String> warnings) {
                 WarehouseWriter.deleteDraft(a, d.optInt(WarehouseWriter.D_NO, 0));
-                double total = 0;
+                BigDecimal total = BigDecimal.ZERO;
                 String docNo = "";
                 if (warnings != null) {
                     for (String w : warnings) {
                         if (w.startsWith("TOTAL:")) {
                             try {
-                                total = Double.parseDouble(w.substring(6));
+                                total = new BigDecimal(w.substring(6));
                             } catch (Exception ignored) { Diag.ignored("TakmilScreen:240", ignored); }
                         }
                         if (w.startsWith("DOCNO:")) docNo = w.substring(6);
@@ -255,7 +293,7 @@ public class TakmilScreen extends Screen {
         });
     }
 
-    private void receiptPdf(JSONObject d, String docNo, double total) {
+    private void receiptPdf(JSONObject d, String docNo, BigDecimal total) {
         try {
             String t = d.optString(WarehouseWriter.D_TYPE, WarehouseWriter.BUY);
             String sub = WarehouseWriter.faPartyRole(t) + ": "
@@ -269,18 +307,19 @@ public class TakmilScreen extends Screen {
                 for (int i = 0; i < ls.length(); i++) {
                     JSONObject ln = ls.optJSONObject(i);
                     if (ln == null) continue;
-                    double q = 0, p = 0;
+                    BigDecimal q = BigDecimal.ZERO;
+                    BigDecimal p = BigDecimal.ZERO;
                     try {
-                        q = Double.parseDouble(Money.en(ln.optString(WarehouseWriter.L_QTY, "0")));
-                        p = ln.optDouble(WarehouseWriter.L_PRICE, 0);
+                        q = decimalInput(ln.optString(WarehouseWriter.L_QTY, "0"));
+                        p = decimalInput(ln.optString(WarehouseWriter.L_PRICE, "0"));
                     } catch (Exception ignored) { Diag.ignored("TakmilScreen:275", ignored); }
                     Row r = new Row();
                     r.put("name", ln.optBoolean(WarehouseWriter.L_NEW, false)
                             ? ln.optString(WarehouseWriter.L_NNAME, "")
                             : ln.optString(WarehouseWriter.L_NAKA, ""));
-                    r.put("qty", Money.fa(ln.optString(WarehouseWriter.L_QTY, "0")));
-                    r.put("price", Money.fa(Money.compact(p)));
-                    r.put("sum", Money.fa(Money.compact(q * p)));
+                    r.put("qty", displayDecimal(ln.optString(WarehouseWriter.L_QTY, "0")));
+                    r.put("price", Money.compact(p));
+                    r.put("sum", Money.compact(q.multiply(p)));
                     rows.add(r);
                 }
             }

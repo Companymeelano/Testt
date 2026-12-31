@@ -46,8 +46,8 @@ public final class FinanceReports {
         return new Queries.Q("SELECT " + month + " AS month"
                 + ", " + sumIf(rcv, Sql.num("h", mab)) + " AS receipts"
                 + ", " + sumIf(pay, Sql.num("h", mab)) + " AS payments"
-                + ", " + (tdIn == null ? "CAST(0 AS decimal(19,2))" : "ISNULL(SUM(" + Sql.num("h", tdIn) + "),0)") + " AS discountIn"
-                + ", " + (tdOut == null ? "CAST(0 AS decimal(19,2))" : "ISNULL(SUM(" + Sql.num("h", tdOut) + "),0)") + " AS discountOut"
+                + ", " + (tdIn == null ? "CAST(0 AS decimal(38,12))" : "ISNULL(SUM(" + Sql.num("h", tdIn) + "),0)") + " AS discountIn"
+                + ", " + (tdOut == null ? "CAST(0 AS decimal(38,12))" : "ISNULL(SUM(" + Sql.num("h", tdOut) + "),0)") + " AS discountOut"
                 + " FROM dbo.dar h " + where + " GROUP BY " + month + " ORDER BY 1", binds);
     }
 

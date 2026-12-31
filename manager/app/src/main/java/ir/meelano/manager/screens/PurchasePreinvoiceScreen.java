@@ -12,9 +12,9 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import ir.meelano.manager.MainActivity;
 import ir.meelano.manager.core.HomeNumberFormatter;
@@ -64,11 +64,10 @@ public class PurchasePreinvoiceScreen extends Screen {
         totalRefs.clear();
         live = content;
 
+        content.addView(a.kit.hero(glyph(), title(),
+                "ثبت اقلام خرید، تخفیف‌ها و جمع نهایی سند محلی", accent(), heroArtworkId()), a.kit.lp(-1, -2));
+        content.addView(a.kit.gap(10));
         LinearLayout head = a.kit.card(Theme.INFO);
-        head.addView(a.kit.text("▤ پیش‌فاکتور خرید", 15f, Theme.TEXT, true), a.kit.lp(-1, -2));
-        head.addView(a.kit.hint("کالاهایی که هنوز فاکتور خریدشان ثبت نشده؛ قیمت، اختلاف، تخفیف پله‌ای، مالیات و عوارض در یک سند."),
-                a.kit.lp(-1, -2));
-        head.addView(a.kit.gap(8));
         head.addView(draftPicker(), a.kit.lp(-1, -2));
         content.addView(head, a.kit.lp(-1, -2));
         content.addView(a.kit.gap(10));
@@ -195,7 +194,8 @@ public class PurchasePreinvoiceScreen extends Screen {
         c.addView(pair(field("خریدار (فروشگاه)", draft.buyerName, v -> draft.buyerName = v, false),
                 field("کد خریدار", draft.buyerCode, v -> draft.buyerCode = v, false)));
         c.addView(pair(field("سررسید (روز)", String.valueOf(draft.dueDays), v -> draft.dueDays = (int) num(v), true),
-                field("تخفیف نقدی پایانی (٪)", str(draft.cashDiscPct), v -> draft.cashDiscPct = num(v), true)));
+                field("تخفیف نقدی پایانی (٪)", str(draft.cashDiscountPercentValue()),
+                        v -> draft.setCashDiscountPercent(exact(v)), true)));
         c.addView(a.kit.gap(6));
         LinearLayout modes = a.kit.h();
         modes.addView(a.kit.text("مالیات: " + ("incl".equals(draft.taxMode) ? "قیمت شامل مالیات" : "افزوده‌شده"),
@@ -204,27 +204,9 @@ public class PurchasePreinvoiceScreen extends Screen {
             draft.taxMode = "incl".equals(draft.taxMode) ? PurchasePreinvoice.TAX_ADD : PurchasePreinvoice.TAX_INCLUSIVE;
             render(live);
         }), a.kit.lp(-2, -2));
-        modes.addView(a.kit.btnGhost("گردکردن: " + roundFa(), Theme.INFO, v -> {
-            draft.rounding = nextRounding();
-            render(live);
-        }), a.kit.lp(-2, -2));
         c.addView(modes, a.kit.lp(-1, -2));
         c.addView(a.kit.hint("تاریخ سند: " + PreinvoiceExport.dateText(draft.dateTs)), a.kit.lp(-1, -2));
         return c;
-    }
-
-    private String roundFa() {
-        if ("toman".equals(draft.rounding)) return "تومان";
-        if ("hundred".equals(draft.rounding)) return "صد ریال";
-        if ("thousand".equals(draft.rounding)) return "هزار ریال";
-        if ("rial".equals(draft.rounding)) return "ریال";
-        return "بدون گرد";
-    }
-
-    private String nextRounding() {
-        String[] r = PurchasePreinvoice.ROUNDINGS;
-        for (int i = 0; i < r.length; i++) if (r[i].equals(draft.rounding)) return r[(i + 1) % r.length];
-        return r[0];
     }
 
     // --------------------------------------------------------------- اقلام
@@ -253,11 +235,11 @@ public class PurchasePreinvoiceScreen extends Screen {
         box.addView(pair(field("کد کالا", l.code, v -> l.code = v, false),
                 field("نام کالا", l.name, v -> l.name = v, false)));
         box.addView(pair(field("واحد شمارش", l.unit, v -> l.unit = v, false),
-                field("تعداد", str(l.qty), v -> l.qty = num(v), true)));
-        box.addView(pair(field("قیمت واحد (ریال)", str(l.price), v -> l.price = num(v), true),
-                field("قیمت مرجع (ریال)", str(l.refPrice), v -> l.refPrice = num(v), true)));
-        box.addView(pair(field("مالیات ٪", str(l.taxPct), v -> l.taxPct = num(v), true),
-                field("عوارض ٪", str(l.dutyPct), v -> l.dutyPct = num(v), true)));
+                field("تعداد", str(l.quantityValue()), v -> l.setQty(exact(v)), true)));
+        box.addView(pair(field("قیمت واحد (ریال)", str(l.priceValue()), v -> l.setPrice(exact(v)), true),
+                field("قیمت مرجع (ریال)", str(l.referencePriceValue()), v -> l.setRefPrice(exact(v)), true)));
+        box.addView(pair(field("مالیات ٪", str(l.taxPercentValue()), v -> l.setTaxPercent(exact(v)), true),
+                field("عوارض ٪", str(l.dutyPercentValue()), v -> l.setDutyPercent(exact(v)), true)));
         LinearLayout act = a.kit.h();
         act.addView(a.kit.btnGhost("تخفیف‌ها (" + Money.fa(String.valueOf(l.discs.size())) + ")", Theme.GOLD,
                 v -> discountDialog(l)), actParams());
@@ -291,7 +273,8 @@ public class PurchasePreinvoiceScreen extends Screen {
         v1.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         body.addView(v1, a.kit.lp(-1, -2));
         final EditText v2 = a.kit.edit("سقف ریالی (فقط کد تخفیف؛ ۰ = بدون سقف)", "");
-        v2.setInputType(InputType.TYPE_CLASS_NUMBER);
+        v2.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED);
         body.addView(v2, a.kit.lp(-1, -2));
         final EditText spec = a.kit.edit("پله‌ها مانند 10:5,50:10 یا نام کد تخفیف", "");
         body.addView(spec, a.kit.lp(-1, -2));
@@ -307,8 +290,8 @@ public class PurchasePreinvoiceScreen extends Screen {
         }
         body.addView(a.kit.btn("افزودن تخفیف", v -> {
             PurchasePreinvoice.DiscType t = PurchasePreinvoice.DiscType.values()[type.getSelectedItemPosition()];
-            l.discs.add(new PurchasePreinvoice.Disc(t, num(v1.getText().toString()),
-                    num(v2.getText().toString()), spec.getText().toString().trim()));
+            l.discs.add(new PurchasePreinvoice.Disc(t, exact(v1.getText().toString()),
+                    exact(v2.getText().toString()), spec.getText().toString().trim()));
             render(live);
         }), a.kit.lp(-1, -2));
         a.kit.dialog("تخفیف‌های قلم", body, true).show();
@@ -395,26 +378,28 @@ public class PurchasePreinvoiceScreen extends Screen {
         for (int i = 0; i < draft.lines.size() && i < lineRefs.size(); i++) {
             PurchasePreinvoice.Line l = draft.lines.get(i);
             LineRefs r = lineRefs.get(i);
-            r.total.setText("جمع قلم: " + Money.fa(String.valueOf(Math.round(l.total))) + " ریال");
-            if (l.refPrice > 0) {
-                r.diff.setText("اختلاف با مرجع: " + Money.fa(String.valueOf(Math.round(l.diffAmt))) + " ریال ("
-                        + Money.fa(String.format(Locale.US, "%.1f", l.diffPct)) + "٪)");
-                r.diff.setTextColor(l.diffAmt > 0 ? Theme.DANGER : l.diffAmt < 0 ? Theme.SUCCESS : Theme.MUTED);
+            r.total.setText("جمع قلم: " + Money.number(l.totalValue()) + " ریال");
+            if (l.referencePriceValue().signum() > 0) {
+                BigDecimal difference = l.differenceValue();
+                r.diff.setText("اختلاف با مرجع: " + Money.number(difference) + " ریال ("
+                        + Money.number(l.differencePercentValue()) + "٪)");
+                r.diff.setTextColor(difference.signum() > 0 ? Theme.DANGER
+                        : difference.signum() < 0 ? Theme.SUCCESS : Theme.MUTED);
             } else {
                 r.diff.setText("قیمت مرجع وارد نشده؛ اختلاف محاسبه نمی‌شود.");
                 r.diff.setTextColor(Theme.MUTED);
             }
         }
         String[] vals = {
-                "جمع اقلام: " + Money.fa(String.valueOf(Math.round(t.goods))) + " ریال",
-                "تخفیفات: " + Money.fa(String.valueOf(Math.round(t.discSum))) + " ریال ("
-                        + Money.fa(String.format(Locale.US, "%.1f", t.discPct)) + "٪)",
-                "مالیات: " + Money.fa(String.valueOf(Math.round(t.tax))) + " ریال",
-                "عوارض: " + Money.fa(String.valueOf(Math.round(t.duty))) + " ریال",
-                "جمع کل: " + Money.fa(String.valueOf(Math.round(t.grand))) + " ریال",
-                "تخفیف نقدی پایانی: " + Money.fa(String.valueOf(Math.round(t.cashDisc))) + " ریال",
-                "قابل پرداخت: " + Money.fa(String.valueOf(Math.round(t.payable))) + " ریال",
-                "اختلاف کل با مرجع: " + Money.fa(String.valueOf(Math.round(t.diff))) + " ریال"};
+                "جمع اقلام: " + Money.number(t.goodsValue()) + " ریال",
+                "تخفیفات: " + Money.number(t.discountSumValue()) + " ریال ("
+                        + Money.number(t.discountPercentValue()) + "٪)",
+                "مالیات: " + Money.number(t.taxValue()) + " ریال",
+                "عوارض: " + Money.number(t.dutyValue()) + " ریال",
+                "جمع کل: " + Money.number(t.grandValue()) + " ریال",
+                "تخفیف نقدی پایانی: " + Money.number(t.cashDiscountValue()) + " ریال",
+                "قابل پرداخت: " + Money.number(t.payableValue()) + " ریال",
+                "اختلاف کل با مرجع: " + Money.number(t.differenceValue()) + " ریال"};
         for (int i = 0; i < totalRefs.size() && i < vals.length; i++) totalRefs.get(i).setText(vals[i]);
     }
 
@@ -451,13 +436,22 @@ public class PurchasePreinvoiceScreen extends Screen {
         return PersianNumber.valueOrZero(s);
     }
 
+    private static BigDecimal exact(String raw) {
+        String normalized = Money.en(raw == null ? "" : raw)
+                .replace(",", "").replace("٬", "").replace("،", "")
+                .replace("٫", ".").trim();
+        if (normalized.isEmpty()) return BigDecimal.ZERO;
+        try { return new BigDecimal(normalized); }
+        catch (NumberFormatException invalid) { return BigDecimal.ZERO; }
+    }
+
     private static void showNumError(EditText e, String raw) {
         PersianNumber.Result r = PersianNumber.parse(raw);
         if (r.error != null) e.setError(r.error);
         else e.setError(null);
     }
 
-    private static String str(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.format(Locale.US, "%.2f", v);
+    private static String str(BigDecimal value) {
+        return value == null ? "0" : value.stripTrailingZeros().toPlainString();
     }
 }

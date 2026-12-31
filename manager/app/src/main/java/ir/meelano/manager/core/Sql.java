@@ -21,16 +21,16 @@ public final class Sql {
         return (alias == null || alias.trim().isEmpty() ? "" : alias + ".") + q(col);
     }
 
-    /** Money-safe number: COALESCE(TRY_CONVERT(decimal(19,2), …), 0). */
+    /** Money-safe number: COALESCE(TRY_CONVERT(decimal(38,12), …), 0). */
     public static String num(String alias, String col) {
-        if (col == null || col.trim().isEmpty()) return "CAST(0 AS decimal(19,2))";
-        return "COALESCE(TRY_CONVERT(decimal(19,2)," + ref(alias, col) + "),0)";
+        if (col == null || col.trim().isEmpty()) return "CAST(0 AS decimal(38,12))";
+        return "COALESCE(TRY_CONVERT(decimal(38,12)," + ref(alias, col) + "),0)";
     }
 
     /** Nullable number (for SUM without turning NULL into 0 twice). */
     public static String numNull(String alias, String col) {
-        if (col == null || col.trim().isEmpty()) return "CAST(NULL AS decimal(19,2))";
-        return "TRY_CONVERT(decimal(19,2)," + ref(alias, col) + ")";
+        if (col == null || col.trim().isEmpty()) return "CAST(NULL AS decimal(38,12))";
+        return "TRY_CONVERT(decimal(38,12)," + ref(alias, col) + ")";
     }
 
     /** Text of a column. */

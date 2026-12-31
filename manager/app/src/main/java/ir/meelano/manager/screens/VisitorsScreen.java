@@ -195,7 +195,7 @@ public class VisitorsScreen extends Screen {
             String medal = i < 3 ? medals[i] : String.valueOf(i + 1);
             String ach = rr.d("goals") > 0 ? Money.pct(rr.d("sales") * 100.0 / rr.d("goals")) : "—";
             View rv = a.kit.personRow(Money.fa(medal) + " • " + rr.s("name"),
-                    "فروش " + Money.compactRial(rr.d("sales")) + " • تحقق هدف " + ach,
+                    "فروش " + Money.compactRial(rr.bd("sales")) + " • تحقق هدف " + ach,
                     Money.fa(String.valueOf(rr.l("invoices"))) + " فاکتور",
                     "رتبه " + Money.fa(String.valueOf(i + 1)),
                     i == 0 ? Theme.GOLD : accent(), v2 -> openDetail(rr));
@@ -208,11 +208,11 @@ public class VisitorsScreen extends Screen {
         for (Row r : d.perf) {
             final Row row = r;
             double goals = r.d("goals");
-            String side = goals > 0 ? Money.pct(r.d("sales") * 100.0 / goals) : Money.compactRial(r.d("sales"));
+            String side = goals > 0 ? Money.pct(r.d("sales") * 100.0 / goals) : Money.compactRial(r.bd("sales"));
             String pill = goals > 0 ? "تحقق هدف" : "فروش";
             boolean off = isOff(r.s("active"));
             View v = a.kit.personRow(row.s("name"),
-                    "فروش " + Money.compactRial(row.d("sales")) + " • " + Money.fa(String.valueOf(row.l("invoices"))) + " فاکتور • " + Money.fa(String.valueOf(row.l("customers"))) + " مشتری"
+                    "فروش " + Money.compactRial(row.bd("sales")) + " • " + Money.fa(String.valueOf(row.l("invoices"))) + " فاکتور • " + Money.fa(String.valueOf(row.l("customers"))) + " مشتری"
                             + (off ? " • غیرفعال" : ""),
                     side, pill, goals > 0 && row.d("sales") >= goals ? Theme.SUCCESS : accent(),
                     v2 -> openDetail(row));
@@ -288,13 +288,13 @@ public class VisitorsScreen extends Screen {
         LinearLayout body = a.kit.v();
         body.addView(a.kit.kv("ویزیتور", h.s("name"), Theme.TEXT), a.kit.lp(-1, -2));
         if (!h.s("phone").isEmpty()) body.addView(a.kit.kv("تلفن", Money.fa(h.s("phone")), Theme.TEXT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("فروش بازه", Money.rial(h.d("sales")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("فروش بازه", Money.rial(h.bd("sales")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
         body.addView(a.kit.kv("فاکتورها", Money.fa(String.valueOf(h.l("invoices"))), Theme.TEXT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("وصول فاکتور", Money.rial(h.d("collected")), Theme.SUCCESS), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("وصول فاکتور", Money.rial(h.bd("collected")), Theme.SUCCESS), a.kit.lp(-1, -2));
         body.addView(a.kit.kv("مشتریان فعال", Money.fa(String.valueOf(h.l("customers"))), Theme.TEXT), a.kit.lp(-1, -2));
         body.addView(a.kit.kv("کل مشتریان", Money.fa(String.valueOf(h.l("allCustomers"))), Theme.TEXT), a.kit.lp(-1, -2));
         if (h.d("goals") > 0) {
-            body.addView(a.kit.kv("هدف", Money.rial(h.d("goals")), Theme.TEXT), a.kit.lp(-1, -2));
+            body.addView(a.kit.kv("هدف", Money.rial(h.bd("goals")), Theme.TEXT), a.kit.lp(-1, -2));
             double ach = h.d("sales") / h.d("goals");
             Charts.Gauge gg = new Charts.Gauge(a);
             gg.set(ach, Money.pct(ach * 100));

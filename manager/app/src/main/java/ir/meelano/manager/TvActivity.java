@@ -259,8 +259,8 @@ public class TvActivity extends Activity {
     }
 
     private void slideSales() {
-        slideBox.addView(big("فروش امروز", Money.rial(data.salesDay.d("total")),
-                Money.fa(String.valueOf(data.salesDay.l("docs"))) + " فاکتور • دریافت امروز " + Money.compactRial(data.inDay.d("total")),
+        slideBox.addView(big("فروش امروز", Money.rial(data.salesDay.bd("total")),
+                Money.fa(String.valueOf(data.salesDay.l("docs"))) + " فاکتور • دریافت امروز " + Money.compactRial(data.inDay.bd("total")),
                 Theme.GOLD), kit.lp(-1, -2));
         slideBox.addView(kit.gap(10));
         if (data.daily != null && !data.daily.isEmpty()) {
@@ -303,7 +303,7 @@ public class TvActivity extends Activity {
         }
         for (Row r : data.debtors) {
             View v = kit.personRow(r.s("party"), "کد " + Money.fa(r.s("code")),
-                    Money.rial(r.d("amount")), "مانده بدهی", Theme.DANGER, null);
+                    Money.rial(r.bd("amount")), "مانده بدهی", Theme.DANGER, null);
             LinearLayout.LayoutParams p = kit.lp(-1, -2);
             p.setMargins(0, 0, 0, Theme.dp(8));
             slideBox.addView(v, p);
@@ -439,7 +439,7 @@ public class TvActivity extends Activity {
         mid.addView(kit.text(sub, 14f, Theme.MUTED, false), kit.lp(-1, -2));
         row.addView(mid, kit.wlp(1f));
         row.addView(kit.space(10));
-        TextView amt = kit.text(Money.compactRial(r.d("amount")), 17f,
+        TextView amt = kit.text(Money.compactRial(r.bd("amount")), 17f,
                 handed ? Theme.MUTED : Theme.GOLD, true);
         amt.setGravity(Gravity.END);
         row.addView(amt, kit.lp(-2, -2));

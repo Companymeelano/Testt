@@ -2,38 +2,26 @@ package ir.meelano.manager.data;
 
 import org.junit.Test;
 
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+/** Regression coverage for the dashboard widgets that this build actually exposes. */
 public class HomeFeatureDefaultsTest {
-    @Test public void firstThreeNewHomeFeaturesAreEnabledAndLaterOnesStayOff() {
+    @Test public void defaultOrderContainsEachActiveWidgetExactlyOnce() {
         String[] order = Settings.HOME_ORDER_DEFAULT.split(",");
-        String[] selected = Settings.HOME_SECTIONS_DEFAULT.split(",");
-        Set<String> enabled = new HashSet<>(Arrays.asList(selected));
-
-        assertEquals("smart_report", order[0]);
-        assertEquals("closeout", order[1]);
-        assertEquals("cash_position", order[2]);
-        assertTrue(enabled.contains("smart_report"));
-        assertTrue(enabled.contains("closeout"));
-        assertTrue(enabled.contains("cash_position"));
-        assertEquals("only the first three features are enabled by default", 3, enabled.size());
-        for (int i = 3; i < 9; i++) assertTrue("unexpected default-on feature: " + order[i], !enabled.contains(order[i]));
+        Set<String> unique = new HashSet<>();
+        for (String key : order) assertTrue("duplicate/empty dashboard key: " + key, unique.add(key));
+        assertEquals(7, order.length);
+        assertEquals("kpis", order[0]);
+        assertEquals("alerts", order[1]);
+        assertEquals("due", order[2]);
+        assertEquals("returns", order[3]);
+        assertEquals("sales_insight", order[4]);
+        assertEquals("cash_mix", order[5]);
+        assertEquals("eod", order[6]);
     }
 
-    @Test public void defaultOrderKeepsEachDashboardCategoryContiguous() {
-        String[] order = Settings.HOME_ORDER_DEFAULT.split(",");
-        assertEquals("cash_mix", order[3]);
-        assertEquals("due", order[4]);
-        assertEquals("eod", order[5]);
-        assertEquals("top_performers", order[6]);
-        assertEquals("forecast_7d", order[9]);
-        assertEquals("quick_actions", order[11]);
-        assertEquals("market", order[13]);
-        assertEquals("returns", order[14]);
-    }
 }

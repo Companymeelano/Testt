@@ -24,6 +24,7 @@ import android.widget.Space;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import ir.meelano.manager.MainActivity;
 import ir.meelano.manager.R;
 import ir.meelano.manager.core.Jalali;
 import ir.meelano.manager.core.Money;
@@ -46,10 +47,8 @@ public final class Kit {
     public TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(a);
         t.setText(s == null ? "" : s);
-        // Legibility floor, then two multipliers. fontScale is the user's own zoom
-        // choice; typeScale grows type with the screen so labels stay readable on the
-        // large displays of high-end phones. Only type is scaled - layout metrics
-        // stay in dp.
+        // Legibility floor, then the user's explicit in-app zoom. Android's system
+        // font scale is still honored by setTextSize(SP); device width never changes type.
         //
         // v37.1: micro type (tile labels, captions, badges) is small ON PURPOSE — it
         // sits under a value inside a tile that has a fixed share of the row. The old
@@ -160,31 +159,66 @@ public final class Kit {
 
     // ---------------- hero & sections ----------------
     public View hero(String glyph, String title, String subtitle, int accent) {
+        String screenId = a instanceof MainActivity ? ((MainActivity) a).currentScreenId() : null;
+        return hero(glyph, title, subtitle, accent, screenId);
+    }
+
+    /** Hero variant for nested tabs and report details that have their own artwork id. */
+    public View hero(String glyph, String title, String subtitle, int accent, String artworkId) {
         LinearLayout c = v();
         c.setBackground(Theme.hero(accent));
-        c.setPadding(Theme.dp(16), Theme.dp(16), Theme.dp(16), Theme.dp(15));
+        c.setPadding(Theme.dp(12), Theme.dp(8), Theme.dp(12), Theme.dp(8));
+        c.setMinimumHeight(Theme.dp(56));
         LinearLayout head = h();
-        int heroVector = MeelanoIcons.iconFor(glyph);
-        // The emblem of a title follows the skin: the nut look shows the emerald artwork.
-        int hero3d = heroVector == 0 ? 0 : Theme.chrome3d(heroVector);
-        boolean use3dHero = heroVector != 0 && Theme.isIcon3d(hero3d);
-        if (use3dHero) {
-            ImageView emblem = new ImageView(a);
-            emblem.setImageResource(hero3d);
-            emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            emblem.setContentDescription(null);
-            head.addView(emblem, new LinearLayout.LayoutParams(Theme.dp(58), Theme.dp(58)));
+        ImageView artwork = HeroArtwork.forScreen(a, artworkId);
+        if (artwork != null) {
+            head.addView(artwork, new LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)));
         } else {
-            TextView g = text(glyph, 30, accent, true);
-            g.setGravity(Gravity.CENTER);
-            g.setBackground(Theme.avatar(Theme.alpha(accent, 60)));
-            head.addView(g, new LinearLayout.LayoutParams(Theme.dp(58), Theme.dp(58)));
+            int heroVector = MeelanoIcons.iconFor(glyph);
+            // Without a bundled illustration, prominent hero emblems may use the 3D brand art.
+            int hero3d = heroVector == 0 ? 0 : Theme.chrome3d(heroVector);
+            boolean use3dHero = heroVector != 0 && Theme.isIcon3d(hero3d);
+            FrameLayout badge = new FrameLayout(a);
+            badge.setBackground(Theme.avatar(Theme.alpha(accent, Theme.isLight() ? 22 : 28)));
+            int badgeSize = 40;
+            if (use3dHero) {
+                ImageView emblem = new ImageView(a);
+                emblem.setImageResource(hero3d);
+                emblem.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                emblem.setContentDescription(null);
+                FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(
+                        Theme.dp(30), Theme.dp(30), Gravity.CENTER);
+                badge.addView(emblem, ep);
+            } else if (heroVector != 0) {
+                ImageView emblem = new ImageView(a);
+                try {
+                    android.graphics.drawable.Drawable d = a.getDrawable(heroVector).mutate();
+                    d.setTint(accent);
+                    emblem.setImageDrawable(d);
+                } catch (Exception ignored) { Diag.ignored("Kit:heroIcon", ignored); }
+                FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams(
+                        Theme.dp(22), Theme.dp(22), Gravity.CENTER);
+                badge.addView(emblem, ep);
+            } else {
+                TextView fallback = text(glyph, 22, accent, true);
+                fallback.setGravity(Gravity.CENTER);
+                badge.addView(fallback, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+            }
+            head.addView(badge, new LinearLayout.LayoutParams(Theme.dp(badgeSize), Theme.dp(badgeSize)));
         }
-        head.addView(space(10));
+        head.addView(space(8));
         LinearLayout copy = v();
-        copy.setPadding(Theme.dp(2), 0, 0, 0);
-        copy.addView(title(title), lp(-1, -2));
-        if (subtitle != null && !subtitle.isEmpty()) copy.addView(sub(subtitle), lp(-1, -2));
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = text(title, 17.5f, Theme.TEXT, true);
+        heading.setMaxLines(2);
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(heading, lp(-1, -2));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView detail = sub(subtitle);
+            detail.setMaxLines(1);
+            detail.setEllipsize(TextUtils.TruncateAt.END);
+            copy.addView(detail, lp(-1, -2));
+        }
         head.addView(copy, wlp(1f));
         c.addView(head, lp(-1, -2));
         return c;
@@ -194,18 +228,16 @@ public final class Kit {
         final int accent = sectionAccent(title);
         LinearLayout r = h();
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(Theme.dp(3), Theme.dp(4), Theme.dp(3), Theme.dp(7));
+        r.setPadding(Theme.dp(4), Theme.dp(4), Theme.dp(4), Theme.dp(8));
 
         int sectionGlyph = sectionIcon(title);
-        boolean useLarge3d = Theme.isIcon3d(Theme.icon3d(sectionGlyph));
         FrameLayout badge = new FrameLayout(a);
-        badge.setBackground(Theme.avatar(Theme.alpha(accent, Theme.isLight() ? 38 : 48)));
-        ImageView symbol = icon(sectionGlyph, accent, useLarge3d ? 28 : 17);
-        int symbolSize = useLarge3d ? 30 : 20;
+        badge.setBackground(Theme.avatar(Theme.alpha(accent, Theme.isLight() ? 22 : 28)));
+        ImageView symbol = icon(sectionGlyph, accent, 20);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(
-                Theme.dp(symbolSize), Theme.dp(symbolSize), Gravity.CENTER);
+                Theme.dp(20), Theme.dp(20), Gravity.CENTER);
         badge.addView(symbol, sp);
-        int badgeSize = useLarge3d ? 42 : 34;
+        int badgeSize = 32;
         r.addView(badge, new LinearLayout.LayoutParams(Theme.dp(badgeSize), Theme.dp(badgeSize)));
         r.addView(space(8));
 
@@ -216,6 +248,7 @@ public final class Kit {
         if (actionLabel != null && action != null) {
             TextView b = text(actionLabel, 10.5f, accent, true);
             b.setPadding(Theme.dp(9), Theme.dp(6), Theme.dp(9), Theme.dp(6));
+            b.setMinimumHeight(Theme.dp(Theme.TOUCH_TARGET_DP));
             b.setBackground(Theme.ghostButton(accent));
             b.setContentDescription(actionLabel.replace("›", "") + "؛ باز کردن");
             Theme.pressable(b);
@@ -231,7 +264,7 @@ public final class Kit {
         if (s.contains("هشدار")) return R.drawable.mi_warning;
         // Dashboard comparisons and trends are analytics sections, not sale-category labels.
         if (s.contains("روند") || s.contains("مقایسه")) return R.drawable.mi_bar_chart;
-        // Use mapped 3D concepts for section-specific glyphs that have no dedicated gold artwork.
+        // Match each section to one reusable vector concept; reserve illustration art for hero areas.
         if (s.contains("برگشت")) return R.drawable.mi_refresh;
         if (s.contains("ویزیتور")) return R.drawable.mi_group;
         if (s.contains("مشتری") || s.contains("بدهکار") || s.contains("طرف‌حساب")) return R.drawable.mi_group;
@@ -329,7 +362,7 @@ public final class Kit {
                 ic.setImageResource(ico);
                 if (!Theme.isIcon3d(ico)) ic.setColorFilter(Theme.GOLD);
             } catch (Exception ignored) { Diag.ignored("Kit:kpiIcon", ignored); }
-            int isz = Theme.isIcon3d(ico) ? (Theme.isNuts() ? 60 : 30) : 24;
+            int isz = Theme.isIcon3d(ico) ? (Theme.isMeelano() ? 44 : 30) : 24;
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Theme.dp(isz), Theme.dp(isz));
             ip.gravity = Gravity.CENTER_HORIZONTAL;
             ip.bottomMargin = Theme.dp(4);
@@ -755,7 +788,7 @@ public final class Kit {
         c.setPadding(Theme.dp(14), Theme.dp(8), Theme.dp(14), Theme.dp(8));
         c.setSingleLine(true);
         c.setGravity(Gravity.CENTER);
-        c.setMinHeight(Theme.dp(44));
+        c.setMinimumHeight(Theme.dp(Theme.TOUCH_TARGET_DP));
         c.setSelected(selected);
         Theme.pressable(c);
         c.setOnClickListener(onClick);
@@ -808,6 +841,7 @@ public final class Kit {
         c.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         c.setBackground(Theme.chip(selected, selected ? accent : Theme.alpha(accent, 255)));
         c.setPadding(Theme.dp(10), Theme.dp(5), Theme.dp(12), Theme.dp(5));
+        c.setMinimumHeight(Theme.dp(Theme.TOUCH_TARGET_DP));
         ImageView artwork = icon(iconRes, ink, 26);
         c.addView(artwork, lp(Theme.dp(26), Theme.dp(26)));
         c.addView(space(5), lp(Theme.dp(5), 1));
@@ -842,6 +876,7 @@ public final class Kit {
         e.setTypeface(Theme.face(false));
         e.setBackground(Theme.searchBar());
         e.setPadding(Theme.dp(14), Theme.dp(10), Theme.dp(14), Theme.dp(10));
+        e.setMinimumHeight(Theme.dp(Theme.TOUCH_TARGET_DP));
         e.setSingleLine(true);
         e.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         e.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -919,6 +954,7 @@ public final class Kit {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setBackground(Theme.searchBar());
         r.setPadding(Theme.dp(14), Theme.dp(11), Theme.dp(14), Theme.dp(11));
+        r.setMinimumHeight(Theme.dp(Theme.TOUCH_TARGET_DP));
         r.addView(text("⌕", 17, Theme.GOLD, true), lp(-2, -2));
         r.addView(space(8));
         TextView t = text(hint == null || hint.isEmpty() ? "جستجو…" : hint, 12f, Theme.MUTED, false);
@@ -1081,12 +1117,8 @@ public final class Kit {
     }
 
     public String fmtCol(ReportCatalog.Col col, Row r) {
-        if (col.type == ReportCatalog.T_MONEY) return Money.rial(r.d(col.key));
-        if (col.type == ReportCatalog.T_NUM) {
-            double v = r.d(col.key);
-            if (Math.abs(v - Math.round(v)) < 0.001) return Money.num(Math.round(v));
-            return Money.fa(String.format(java.util.Locale.US, "%.1f", v).replace('.', '٫').replace('-', '−'));
-        }
+        if (col.type == ReportCatalog.T_MONEY) return Money.rialExact(r.bd(col.key));
+        if (col.type == ReportCatalog.T_NUM) return Money.number(r.bd(col.key));
         if (col.type == ReportCatalog.T_DATE) {
             return Jalali.dispFa(r.s(col.key));
         }
@@ -1103,15 +1135,15 @@ public final class Kit {
     public View dataTable(ReportCatalog.Col[] cols, List<Row> rows, final RowClick click) {
         LinearLayout sv = v();
         sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        sv.setBackground(Theme.isNuts() ? Theme.nutPanel() : Theme.card());
+        sv.setBackground(Theme.isMeelano() ? Theme.brandTablePanel() : Theme.card());
         sv.setPadding(Theme.dp(4), Theme.dp(4), Theme.dp(4), Theme.dp(4));
-        final int headInk = Theme.isNuts() ? 0xFFF3D98C : Theme.GOLD_SOFT;  // nut tables: gold ink on emerald header
+        final int headInk = Theme.GOLD_SOFT;
         LinearLayout t = v();
         t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         t.setPadding(Theme.dp(2), Theme.dp(2), Theme.dp(2), Theme.dp(2));
         LinearLayout head = h();
         head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        head.setBackground(Theme.isNuts() ? Theme.nutTableHeader() : Theme.tableHeader());
+        head.setBackground(Theme.isMeelano() ? Theme.brandTableHeader() : Theme.tableHeader());
         head.setPadding(Theme.dp(4), Theme.dp(9), Theme.dp(4), Theme.dp(9));
         TextView rn0 = text("#", 11.5f, headInk, true);
         rn0.setGravity(Gravity.CENTER);
@@ -1128,7 +1160,7 @@ public final class Kit {
             LinearLayout row = h();
             row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             row.setPadding(Theme.dp(4), Theme.dp(10), Theme.dp(4), Theme.dp(10));
-            if (i % 2 == 1) row.setBackgroundColor(Theme.isNuts() ? 0x2EC9A24A : Theme.alpha(Theme.GOLD, Theme.DARK ? 16 : 30));
+            if (i % 2 == 1) row.setBackgroundColor(Theme.alpha(Theme.GOLD, Theme.DARK ? 20 : 30));
             TextView rn = text(Money.fa(String.valueOf(i + 1)), 11f, Theme.MUTED, true);
             rn.setGravity(Gravity.CENTER);
             row.addView(rn, new LinearLayout.LayoutParams(0, -2, 0.6f));
@@ -1591,19 +1623,10 @@ public final class Kit {
         return e;
     }
 
-    /** Static vector icon (v34): one family (Material Symbols Rounded), decorative by default. */
+    /** Static Material-style vector icon for compact UI; prominent 3D art is reserved for heroes. */
     public ImageView icon(int res, int color, int dp) {
         ImageView v = new ImageView(a);
-        // Light skin: rendered 3D gold icon instead of the flat glyph; it keeps its own colours.
-        int res3 = Theme.icon3d(res);
-        if (Theme.isIcon3d(res3)) {
-            v.setImageResource(res3);
-            v.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            int s3 = Theme.dp(Theme.isNuts() ? Math.round(dp * 1.35f) : dp);
-            v.setLayoutParams(new LinearLayout.LayoutParams(s3, s3));
-            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            return v;
-        }
+        v.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         try {
             android.graphics.drawable.Drawable d = a.getDrawable(res);
             if (d != null) {
@@ -1612,14 +1635,16 @@ public final class Kit {
                 v.setImageDrawable(d);
             } else {
                 v.setImageResource(res);
+                v.setColorFilter(color);
             }
         } catch (Exception ex) {
             try {
                 v.setImageResource(res);
+                v.setColorFilter(color);
             } catch (Exception ignored) { Diag.ignored("Kit:1198", ignored); }
         }
-        int s = Theme.dp(dp);
-        v.setLayoutParams(new LinearLayout.LayoutParams(s, s));
+        int size = Theme.dp(dp);
+        v.setLayoutParams(new LinearLayout.LayoutParams(size, size));
         v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return v;
     }
@@ -1631,10 +1656,18 @@ public final class Kit {
         return e;
     }
 
-    /** Plain numeric field (port …). */
+    /** Plain integer numeric field (port, count of whole units, etc.). */
     public EditText editNum(String hint, String value) {
         EditText e = edit(hint, value, false);
         e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        return e;
+    }
+
+    /** Decimal numeric field for exact SQL DECIMAL quantities and prices. */
+    public EditText editDecimalNum(String hint, String value) {
+        EditText e = edit(hint, value, false);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                | InputType.TYPE_NUMBER_FLAG_SIGNED);
         return e;
     }
 

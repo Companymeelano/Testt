@@ -2,6 +2,8 @@ package ir.meelano.manager.core;
 
 import ir.meelano.manager.data.Row;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,27 +16,39 @@ import java.util.TreeMap;
  */
 public final class SalesSnapshot {
     public static final String SOURCE_UNIT = "RIAL";
+    private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final MathContext AVERAGE_CONTEXT = MathContext.DECIMAL128;
 
     public static final class Day {
         public final String date;
+        /** Legacy chart geometry value; exact display and aggregation use salesRialsExact. */
         public final double salesRials;
+        public final BigDecimal salesRialsExact;
         public final long documents;
 
         public Day(String date, double salesRials, long documents) {
+            this(date, finite(salesRials) ? BigDecimal.valueOf(salesRials) : ZERO, documents);
+        }
+
+        public Day(String date, BigDecimal salesRials, long documents) {
             this.date = Jalali.disp(date);
-            this.salesRials = salesRials;
+            this.salesRialsExact = salesRials == null ? ZERO : salesRials;
+            this.salesRials = this.salesRialsExact.doubleValue();
             this.documents = documents;
         }
     }
 
     public static final class Month {
         public final String key;
+        /** Legacy chart geometry value; exact display and aggregation use salesRialsExact. */
         public final double salesRials;
+        public final BigDecimal salesRialsExact;
         public final long documents;
 
-        Month(String key, double salesRials, long documents) {
+        Month(String key, BigDecimal salesRials, long documents) {
             this.key = key;
-            this.salesRials = salesRials;
+            this.salesRialsExact = salesRials == null ? ZERO : salesRials;
+            this.salesRials = this.salesRialsExact.doubleValue();
             this.documents = documents;
         }
     }
@@ -65,12 +79,24 @@ public final class SalesSnapshot {
                 String day = Jalali.disp(row.s("day"));
                 if (day.isEmpty()) continue;
                 Day prev = merged.get(day);
-                double amount = row.d("total") + (prev == null ? 0 : prev.salesRials);
+                BigDecimal amount = exactAmount(row);
+                if (prev != null) amount = amount.add(prev.salesRialsExact);
                 long docs = row.l("docs") + (prev == null ? 0 : prev.documents);
                 merged.put(day, new Day(day, amount, docs));
             }
         }
         return new SalesSnapshot(merged, asOfDate, historyStart, rows != null);
+    }
+
+    private static BigDecimal exactAmount(Row row) {
+        BigDecimal value = row.bd("total");
+        if (value != null) return value;
+        double fallback = row.d("total");
+        return finite(fallback) ? BigDecimal.valueOf(fallback) : ZERO;
+    }
+
+    private static boolean finite(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 
     private static String inferredStart(List<Row> rows, String asOfDate) {
@@ -94,45 +120,58 @@ public final class SalesSnapshot {
     /** Missing calendar days are known zeroes when the source query succeeded. */
     public Day day(String date) {
         String key = Jalali.disp(date);
-        if (key.isEmpty()) return new Day("", 0, 0);
+        if (key.isEmpty()) return new Day("", ZERO, 0);
         Day value = byDay.get(key);
-        return value == null ? new Day(key, 0, 0) : value;
+        return value == null ? new Day(key, ZERO, 0) : value;
     }
 
     /** Raw Rial amount for one Jalali day; zero when no invoice was recorded. */
     public double salesRialsOn(String date) { return day(date).salesRials; }
+    public BigDecimal salesRialsOnExact(String date) { return day(date).salesRialsExact; }
     public long documentsOn(String date) { return day(date).documents; }
 
     /** Inclusive calendar range. Invalid or reversed dates return zero. */
     public double salesRialsBetween(String from, String to) {
-        return sumBetween(from, to, false);
+        return salesRialsBetweenExact(from, to).doubleValue();
+    }
+
+    public BigDecimal salesRialsBetweenExact(String from, String to) {
+        int start = Jalali.parse(Jalali.disp(from));
+        int end = Jalali.parse(Jalali.disp(to));
+        if (!available || start < 0 || end < start) return ZERO;
+        BigDecimal total = ZERO;
+        for (Day day : byDay.values()) {
+            int date = Jalali.parse(day.date);
+            if (date >= start && date <= end) total = total.add(day.salesRialsExact);
+        }
+        return total;
     }
 
     public long documentsBetween(String from, String to) {
-        return Math.round(sumBetween(from, to, true));
-    }
-
-    private double sumBetween(String from, String to, boolean documents) {
         int start = Jalali.parse(Jalali.disp(from));
         int end = Jalali.parse(Jalali.disp(to));
         if (!available || start < 0 || end < start) return 0;
-        double total = 0;
+        long total = 0;
         for (Day day : byDay.values()) {
             int date = Jalali.parse(day.date);
-            if (date >= start && date <= end) total += documents ? day.documents : day.salesRials;
+            if (date >= start && date <= end) total += day.documents;
         }
         return total;
     }
 
     /** Average over exactly `days` previous calendar days; dates without sales count as zero. */
     public double averageCalendarDaysBefore(String date, int days) {
-        if (!available || days <= 0) return 0;
+        return averageCalendarDaysBeforeExact(date, days).doubleValue();
+    }
+
+    public BigDecimal averageCalendarDaysBeforeExact(String date, int days) {
+        if (!available || days <= 0) return ZERO;
         String end = Jalali.addDays(date, -1);
         String start = Jalali.addDays(date, -days);
         int first = Jalali.parse(start);
         int history = Jalali.parse(historyStart);
-        if (first < 0 || history < 0 || first < history) return 0;
-        return salesRialsBetween(start, end) / days;
+        if (first < 0 || history < 0 || first < history) return ZERO;
+        return salesRialsBetweenExact(start, end).divide(BigDecimal.valueOf(days), AVERAGE_CONTEXT);
     }
 
     /**
@@ -162,7 +201,7 @@ public final class SalesSnapshot {
             String key = day.date.substring(0, 7);
             Month prev = byMonth.get(key);
             byMonth.put(key, new Month(key,
-                    day.salesRials + (prev == null ? 0 : prev.salesRials),
+                    day.salesRialsExact.add(prev == null ? ZERO : prev.salesRialsExact),
                     day.documents + (prev == null ? 0 : prev.documents)));
         }
         return Collections.unmodifiableList(new ArrayList<>(byMonth.values()));
@@ -170,17 +209,21 @@ public final class SalesSnapshot {
 
     /** Sum of the first N calendar days in a Jalali month (inclusive). */
     public double monthToDateRials(String monthKey, int days) {
-        if (!available || monthKey == null || !monthKey.matches("\\d{4}/\\d{2}") || days <= 0) return 0;
+        return monthToDateRialsExact(monthKey, days).doubleValue();
+    }
+
+    public BigDecimal monthToDateRialsExact(String monthKey, int days) {
+        if (!available || monthKey == null || !monthKey.matches("\\d{4}/\\d{2}") || days <= 0) return ZERO;
         try {
             int year = Integer.parseInt(monthKey.substring(0, 4));
             int month = Integer.parseInt(monthKey.substring(5, 7));
-            if (month < 1 || month > 12) return 0;
+            if (month < 1 || month > 12) return ZERO;
             int limit = Math.min(Jalali.daysInMonth(year, month), days);
             String first = monthKey + "/01";
             String last = monthKey + "/" + (limit < 10 ? "0" : "") + limit;
-            return salesRialsBetween(first, last);
+            return salesRialsBetweenExact(first, last);
         } catch (NumberFormatException invalid) {
-            return 0;
+            return ZERO;
         }
     }
 
@@ -190,7 +233,7 @@ public final class SalesSnapshot {
         Row row = new Row();
         row.put("d", value.date);
         row.put("day", value.date);
-        row.put("total", value.salesRials);
+        row.put("total", value.salesRialsExact);
         row.put("docs", value.documents);
         return row;
     }

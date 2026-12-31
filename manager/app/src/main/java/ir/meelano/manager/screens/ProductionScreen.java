@@ -20,6 +20,7 @@ import ir.meelano.manager.core.RoleStore;
 import ir.meelano.manager.core.Sql;
 import ir.meelano.manager.core.SmartLink;
 import ir.meelano.manager.data.Repo;
+import ir.meelano.manager.ui.HeroArtwork;
 import ir.meelano.manager.ui.Theme;
 
 import java.math.BigDecimal;
@@ -98,7 +99,10 @@ public final class ProductionScreen extends Screen {
         card.setPadding(Theme.dp(16), Theme.dp(16), Theme.dp(16), Theme.dp(15));
         LinearLayout head = a.kit.h();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        if (!Theme.isLight() && !Theme.isNuts()) {
+        android.widget.ImageView artwork = HeroArtwork.forScreen(a, id());
+        if (artwork != null) {
+            head.addView(artwork, new LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)));
+        } else if (!Theme.isLight() && !Theme.isMeelano()) {
             android.widget.ImageView emblem = new android.widget.ImageView(a);
             emblem.setImageResource(R.drawable.icon3d_production);
             emblem.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
@@ -108,7 +112,7 @@ public final class ProductionScreen extends Screen {
             head.addView(a.kit.icon(R.drawable.mi_warehouse, accent(), 30),
                     new LinearLayout.LayoutParams(Theme.dp(58), Theme.dp(58)));
         }
-        head.addView(a.kit.space(10));
+        head.addView(a.kit.space(8));
         LinearLayout copy = a.kit.v();
         copy.addView(a.kit.title(title()), a.kit.lp(-1, -2));
         if (subtitle != null && !subtitle.isEmpty()) copy.addView(a.kit.sub(subtitle), a.kit.lp(-1, -2));

@@ -1,5 +1,6 @@
 package ir.meelano.manager.core;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /** Atiran visitor pricing: DeviceSettings.DefaultPriceGrp 1..5 selects forosh1..forosh5. */
@@ -14,6 +15,11 @@ public final class VisitorPricePolicy {
     /** A price is safe only when exactly one active price row resolves for this product. */
     public static boolean isUnambiguous(int group, long activeRows, double price) {
         return column(group) != null && activeRows == 1 && Double.isFinite(price) && price > 0;
+    }
+
+    /** Exact equivalent used by SQL-decimal pricing paths. */
+    public static boolean isUnambiguous(int group, long activeRows, BigDecimal price) {
+        return column(group) != null && activeRows == 1 && price != null && price.signum() > 0;
     }
 
     /**

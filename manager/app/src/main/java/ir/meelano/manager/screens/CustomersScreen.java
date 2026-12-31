@@ -25,6 +25,7 @@ import ir.meelano.manager.data.Repo;
 import ir.meelano.manager.data.Row;
 import ir.meelano.manager.ui.FilterSheet;
 import ir.meelano.manager.ui.FisPrint;
+import ir.meelano.manager.ui.HeroArtwork;
 import ir.meelano.manager.ui.Kit;
 import ir.meelano.manager.ui.Theme;
 
@@ -113,11 +114,16 @@ public class CustomersScreen extends Screen {
         hero.setGravity(android.view.Gravity.CENTER_VERTICAL);
         hero.setBackground(Theme.hero(Theme.GOLD));
         hero.setPadding(Theme.dp(14), Theme.dp(14), Theme.dp(14), Theme.dp(14));
-        android.widget.TextView medal = a.kit.text("👥", 24, Theme.onAccent(Theme.GOLD), true);
-        medal.setGravity(android.view.Gravity.CENTER);
-        medal.setBackground(Theme.accentAvatar(Theme.GOLD));
-        hero.addView(medal, new LinearLayout.LayoutParams(Theme.dp(60), Theme.dp(60)));
-        hero.addView(a.kit.space(12));
+        android.widget.ImageView artwork = HeroArtwork.forScreen(a, id());
+        if (artwork != null) {
+            hero.addView(artwork, new LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)));
+        } else {
+            android.widget.TextView medal = a.kit.text("👥", 24, Theme.onAccent(Theme.GOLD), true);
+            medal.setGravity(android.view.Gravity.CENTER);
+            medal.setBackground(Theme.accentAvatar(Theme.GOLD));
+            hero.addView(medal, new LinearLayout.LayoutParams(Theme.dp(60), Theme.dp(60)));
+        }
+        hero.addView(a.kit.space(8));
         LinearLayout copy = a.kit.v();
         copy.addView(a.kit.text(title(), 21f, Theme.TEXT, true), a.kit.lp(-1, -2));
         String sub = subtitle();
@@ -147,8 +153,10 @@ public class CustomersScreen extends Screen {
      * code and route tags, then the balance in full width with a status pill. Nothing
      * is squeezed beside the name, so long names and amounts stay readable.
      */
-    private View customerCard(final Row r, final String code, final double bal) {
-        final int col = bal > 0.5 ? Theme.DANGER : (bal < -0.5 ? Theme.SUCCESS : Theme.GOLD);
+    private View customerCard(final Row r, final String code, final java.math.BigDecimal bal) {
+        final boolean debtor = bal.compareTo(new java.math.BigDecimal("0.5")) > 0;
+        final boolean creditor = bal.compareTo(new java.math.BigDecimal("-0.5")) < 0;
+        final int col = debtor ? Theme.DANGER : (creditor ? Theme.SUCCESS : Theme.GOLD);
         final String name = r.s("name").isEmpty() ? "—" : r.s("name");
         LinearLayout card = a.kit.v();
         // Balance state stays visible on the avatar and label without tinting the entire card.
@@ -187,12 +195,12 @@ public class CustomersScreen extends Screen {
         LinearLayout bottom = a.kit.h();
         bottom.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout amt = a.kit.v();
-        amt.addView(a.kit.text(bal > 0.5 ? "مانده بدهی" : (bal < -0.5 ? "مانده بستانکاری" : "وضعیت حساب"),
+        amt.addView(a.kit.text(debtor ? "مانده بدهی" : (creditor ? "مانده بستانکاری" : "وضعیت حساب"),
                 10.5f, Theme.MUTED, false), a.kit.lp(-1, -2));
-        String amount = bal > 0.5 ? Money.rial(bal) : (bal < -0.5 ? Money.rial(-bal) : "تسویه");
+        String amount = debtor ? Money.rial(bal) : (creditor ? Money.rial(bal.abs()) : "تسویه");
         amt.addView(a.kit.text(amount, 15f, Theme.TEXT, true), a.kit.lp(-1, -2));
         bottom.addView(amt, a.kit.wlp(1f));
-        String pillText = bal > 0.5 ? "بدهکار" : (bal < -0.5 ? "بستانکار" : "تسویه");
+        String pillText = debtor ? "بدهکار" : (creditor ? "بستانکار" : "تسویه");
         bottom.addView(a.kit.pill(pillText, col), a.kit.lp(-2, -2));
         card.addView(bottom, a.kit.lp(-1, -2));
 
@@ -200,7 +208,7 @@ public class CustomersScreen extends Screen {
         StringBuilder description = new StringBuilder(name).append("، کد ").append(Money.fa(code));
         if (!route.isEmpty()) description.append("، ").append(route);
         description.append("، ").append(pillText);
-        if (bal > 0.5 || bal < -0.5) description.append("، ").append(amount);
+        if (debtor || creditor) description.append("، ").append(amount);
         description.append("، نمایش پرونده");
         card.setContentDescription(description.toString());
         Theme.pressable(card);
@@ -276,8 +284,8 @@ public class CustomersScreen extends Screen {
         Row s = d.summary == null ? new Row() : d.summary;
         List<Kit.Kpi> kpis = new ArrayList<>();
         kpis.add(new Kit.Kpi("مشتریان", Money.fa(String.valueOf(s.l("total"))), "", accent()));
-        kpis.add(new Kit.Kpi("مانده بدهی", Money.compactRial(s.d("debtorsSum")), Money.fa(String.valueOf(s.l("debtorsN"))) + " نفر", Theme.DANGER));
-        kpis.add(new Kit.Kpi("مانده بستانکاری", Money.compactRial(s.d("creditorsSum")), Money.fa(String.valueOf(s.l("creditorsN"))) + " نفر", Theme.SUCCESS));
+        kpis.add(new Kit.Kpi("مانده بدهی", Money.compactRial(s.bd("debtorsSum")), Money.fa(String.valueOf(s.l("debtorsN"))) + " نفر", Theme.DANGER));
+        kpis.add(new Kit.Kpi("مانده بستانکاری", Money.compactRial(s.bd("creditorsSum")), Money.fa(String.valueOf(s.l("creditorsN"))) + " نفر", Theme.SUCCESS));
         kpis.add(new Kit.Kpi("مسدود", Money.fa(String.valueOf(s.l("blockedN"))), "نفر", Theme.WARNING));
         content.addView(a.kit.kpiGrid(kpis, 2), a.kit.lp(-1, -2));
         content.addView(a.kit.gap(12));
@@ -316,7 +324,7 @@ public class CustomersScreen extends Screen {
             for (Row r : d.list) {
                 final String code = r.s("code");
                 codes.add(code);
-                double bal = r.d("balance");
+                java.math.BigDecimal bal = r.bd("balance");
                 View v = customerCard(r, code, bal);
                 LinearLayout.LayoutParams p = a.kit.lp(-1, -2);
                 p.setMargins(0, 0, 0, Theme.dp(10));
@@ -424,13 +432,17 @@ public class CustomersScreen extends Screen {
         if (!h.s("routeName").isEmpty()) body.addView(a.kit.kv("مسیر", h.s("routeName"), Theme.TEXT), a.kit.lp(-1, -2));
         if (!h.s("visitorName").isEmpty()) body.addView(a.kit.kv("ویزیتور", h.s("visitorName"), Theme.TEXT), a.kit.lp(-1, -2));
         if (!h.s("groupName").isEmpty()) body.addView(a.kit.kv("گروه", h.s("groupName"), Theme.TEXT), a.kit.lp(-1, -2));
-        double bal = h.d("balance");
+        java.math.BigDecimal bal = h.bd("balance");
         body.addView(a.kit.kv("مانده حساب",
-                bal > 0.5 ? Money.rial(bal) + " بدهکار" : (bal < -0.5 ? Money.rial(-bal) + " بستانکار" : "تسویه"),
-                bal > 0.5 ? Theme.DANGER : (bal < -0.5 ? Theme.SUCCESS : Theme.MUTED)), a.kit.lp(-1, -2));
-        if (h.d("cred") > 0) {
-            body.addView(a.kit.kv("سقف اعتبار", Money.rial(h.d("cred")), Theme.TEXT), a.kit.lp(-1, -2));
-            double use = bal > 0 ? bal / h.d("cred") : 0;
+                bal.compareTo(new java.math.BigDecimal("0.5")) > 0 ? Money.rial(bal) + " بدهکار"
+                        : (bal.compareTo(new java.math.BigDecimal("-0.5")) < 0 ? Money.rial(bal.abs()) + " بستانکار" : "تسویه"),
+                bal.compareTo(new java.math.BigDecimal("0.5")) > 0 ? Theme.DANGER
+                        : (bal.compareTo(new java.math.BigDecimal("-0.5")) < 0 ? Theme.SUCCESS : Theme.MUTED)), a.kit.lp(-1, -2));
+        java.math.BigDecimal credit = h.bd("cred");
+        if (credit == null) credit = java.math.BigDecimal.ZERO;
+        if (credit.signum() > 0) {
+            body.addView(a.kit.kv("سقف اعتبار", Money.rial(credit), Theme.TEXT), a.kit.lp(-1, -2));
+            double use = bal.signum() > 0 ? bal.divide(credit, java.math.MathContext.DECIMAL64).doubleValue() : 0;
             body.addView(a.kit.progressLine("مصرف اعتبار", Money.pct(use * 100),
                     use, use > 1 ? Theme.DANGER : use > 0.8 ? Theme.WARNING : Theme.SUCCESS), a.kit.lp(-1, -2));
         }
@@ -488,11 +500,13 @@ public class CustomersScreen extends Screen {
                 score -= pen;
                 why.add(Money.fa(String.valueOf(bounced)) + " چک برگشتی (−" + Money.fa(String.valueOf(pen)) + ")");
             }
-            if (h.d("cred") > 0) {
-                double use2 = bal > 0 ? bal / h.d("cred") : 0;
-                if (use2 > 1) { score -= 25; why.add("تخطی از سقف اعتبار (−۲۵)"); }
-                else if (use2 > 0.8) { score -= 12; why.add("مصرف بالای اعتبار (−۱۲)"); }
-                else if (use2 > 0.5) { score -= 6; why.add("مصرف نیمی از اعتبار (−۶)"); }
+            if (credit.signum() > 0 && bal.signum() > 0) {
+                if (bal.compareTo(credit) > 0) { score -= 25; why.add("تخطی از سقف اعتبار (−۲۵)"); }
+                else if (bal.compareTo(credit.multiply(new java.math.BigDecimal("0.8"))) > 0) {
+                    score -= 12; why.add("مصرف بالای اعتبار (−۱۲)");
+                } else if (bal.compareTo(credit.multiply(new java.math.BigDecimal("0.5"))) > 0) {
+                    score -= 6; why.add("مصرف نیمی از اعتبار (−۶)");
+                }
             }
             double invT = 0, invP = 0;
             for (Row r : dz.invoices) { invT += r.d("total"); invP += r.d("paid"); }
@@ -502,7 +516,7 @@ public class CustomersScreen extends Screen {
                 else if (un > 0.3) { score -= 12; why.add("وصول‌نشدن بخشی از فاکتورها (−۱۲)"); }
                 else if (un > 0.1) { score -= 6; why.add("مانده جزئی فاکتورها (−۶)"); }
             }
-            if (bal < -0.5) score = Math.min(100, score + 5);
+            if (bal.compareTo(new java.math.BigDecimal("-0.5")) < 0) score = Math.min(100, score + 5);
         }
         score = Math.max(5, Math.min(100, score));
         String grade = score >= 85 ? "عالی" : score >= 70 ? "خوب" : score >= 50 ? "متوسط" : score >= 30 ? "ضعیف" : "پرخطر";
@@ -564,10 +578,10 @@ public class CustomersScreen extends Screen {
         }
 
         String cell0 = SmsIo.cleanPhone(h.s("cell"));
-        if (cell0.length() >= 10 && bal > 0.5) {
+        if (cell0.length() >= 10 && bal.compareTo(new java.math.BigDecimal("0.5")) > 0) {
             final String dCell = cell0;
             final String dName = h.s("name");
-            final double dBal = bal;
+            final java.math.BigDecimal dBal = bal;
             body.addView(a.kit.btnGhost("✉ یادآوری بدهی با پیامک", Theme.GOLD, v ->
                     debtDialog(dCell, dName, dBal)), a.kit.lp(-1, -2));
             body.addView(a.kit.gap(6));
@@ -616,7 +630,7 @@ public class CustomersScreen extends Screen {
         dlg.show();
     }
 
-    private void debtDialog(String cell, String name, double bal) {
+    private void debtDialog(String cell, String name, java.math.BigDecimal bal) {
         String msg = "«" + (name.isEmpty() ? "مشتری گرامی" : name) + "» سلام؛ مانده بدهی شما "
                 + Money.rial(bal) + " است. لطفاً جهت تسویه اقدام فرمایید. — " + shopLine();
         LinearLayout nb = a.kit.v();
@@ -718,8 +732,8 @@ public class CustomersScreen extends Screen {
         LinearLayout facts = a.kit.card(Theme.GOLD);
         facts.addView(a.kit.kv("تاریخ", Jalali.dispFa(r.s("date")), Theme.TEXT), a.kit.lp(-1, -2));
         facts.addView(a.kit.kv("عملیات", r.s("opLabel").isEmpty() ? r.s("op") : r.s("opLabel"), Theme.TEXT), a.kit.lp(-1, -2));
-        if (r.d("bed") > 0) facts.addView(a.kit.kv("بدهکار", Money.rial(r.d("bed")), Theme.DANGER), a.kit.lp(-1, -2));
-        if (r.d("bes") > 0) facts.addView(a.kit.kv("بستانکار", Money.rial(r.d("bes")), Theme.SUCCESS), a.kit.lp(-1, -2));
+        if (r.d("bed") > 0) facts.addView(a.kit.kv("بدهکار", Money.rial(r.bd("bed")), Theme.DANGER), a.kit.lp(-1, -2));
+        if (r.d("bes") > 0) facts.addView(a.kit.kv("بستانکار", Money.rial(r.bd("bes")), Theme.SUCCESS), a.kit.lp(-1, -2));
         if (!r.s("ghno").isEmpty()) facts.addView(a.kit.kv("شماره سند", Money.fa(r.s("ghno")), Theme.TEXT), a.kit.lp(-1, -2));
         if (!r.s("descrip").isEmpty()) facts.addView(a.kit.kv("شرح", r.s("descrip"), Theme.MUTED), a.kit.lp(-1, -2));
         if (!r.s("doneDate").isEmpty()) facts.addView(a.kit.kv("تاریخ ثبت", Jalali.dispFa(r.s("doneDate")), Theme.MUTED), a.kit.lp(-1, -2));
@@ -790,11 +804,11 @@ public class CustomersScreen extends Screen {
         String desc = head.has("description") ? head.s("description") : head.s("descrip");
         if (!desc.isEmpty()) body.addView(a.kit.kv("شرح", desc, Theme.MUTED), a.kit.lp(-1, -2));
         if (head.has("tafif") && head.d("tafif") > 0)
-            body.addView(a.kit.kv("تخفیف", Money.rial(head.d("tafif")), Theme.TEXT), a.kit.lp(-1, -2));
+            body.addView(a.kit.kv("تخفیف", Money.rial(head.bd("tafif")), Theme.TEXT), a.kit.lp(-1, -2));
         if (head.has("tax") && head.d("tax") > 0)
-            body.addView(a.kit.kv("مالیات", Money.rial(head.d("tax")), Theme.TEXT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("جمع", Money.rial(head.d("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
-        body.addView(a.kit.kv("دریافتی", Money.rial(head.d("paid")), Theme.SUCCESS), a.kit.lp(-1, -2));
+            body.addView(a.kit.kv("مالیات", Money.rial(head.bd("tax")), Theme.TEXT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("جمع", Money.rial(head.bd("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("دریافتی", Money.rial(head.bd("paid")), Theme.SUCCESS), a.kit.lp(-1, -2));
         String tasvieh = head.has("tasvieh") ? AtiranSchema.tasviehFa(head.s("tasvieh")) : "نامشخص";
         if (!"نامشخص".equals(tasvieh))
             body.addView(a.kit.kv("وضعیت تسویه", tasvieh,
@@ -802,7 +816,7 @@ public class CustomersScreen extends Screen {
         double remain = head.d("total") - head.d("paid");
         if (Math.abs(remain) > AtiranSchema.SETTLE_TOLERANCE)
             body.addView(a.kit.kv("مانده", Money.rial(remain), remain > 0 ? Theme.DANGER : Theme.INFO), a.kit.lp(-1, -2));
-        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.d("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
+        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.bd("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
         ReportCatalog.Col[] lineCols = new ReportCatalog.Col[]{
                 new ReportCatalog.Col("naka", "کالا", ReportCatalog.T_TEXT),
                 new ReportCatalog.Col("qtyVah", "مقدار", ReportCatalog.T_NUM),
@@ -904,17 +918,17 @@ public class CustomersScreen extends Screen {
         if (!head.s("kind").isEmpty()) body.addView(a.kit.kv("نوع", head.s("kind"), Theme.TEXT), a.kit.lp(-1, -2));
         // ---- separated type breakdown (cash / card / havaleh / cheque) ----
         List<Kit.Kpi> kpis = new ArrayList<>();
-        kpis.add(new Kit.Kpi("نقد", Money.compactRial(head.d("cash")), "", Theme.SUCCESS));
-        kpis.add(new Kit.Kpi("کارت", Money.compactRial(head.d("pos")), "", Theme.INFO));
-        kpis.add(new Kit.Kpi("حواله", Money.compactRial(head.d("havaleh")), "", Theme.VIOLET));
+        kpis.add(new Kit.Kpi("نقد", Money.compactRial(head.bd("cash")), "", Theme.SUCCESS));
+        kpis.add(new Kit.Kpi("کارت", Money.compactRial(head.bd("pos")), "", Theme.INFO));
+        kpis.add(new Kit.Kpi("حواله", Money.compactRial(head.bd("havaleh")), "", Theme.VIOLET));
         kpis.add(new Kit.Kpi("چک" + (head.l("chkCount") > 0 ? " (" + Money.fa(String.valueOf(head.l("chkCount"))) + ")" : ""),
-                Money.compactRial(head.d("cheque")), "", Theme.WARNING));
+                Money.compactRial(head.bd("cheque")), "", Theme.WARNING));
         body.addView(a.kit.kpiGrid(kpis, 2), a.kit.lp(-1, -2));
         body.addView(a.kit.gap(4));
-        body.addView(a.kit.kv("جمع قبض", Money.rial(head.d("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+        body.addView(a.kit.kv("جمع قبض", Money.rial(head.bd("total")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
         if (!head.s("descrip").isEmpty()) body.addView(a.kit.kv("شرح", head.s("descrip"), Theme.MUTED), a.kit.lp(-1, -2));
         if (!head.s("username").isEmpty()) body.addView(a.kit.kv("کاربر", head.s("username"), Theme.MUTED), a.kit.lp(-1, -2));
-        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.d("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
+        body.addView(a.kit.text("مبلغ به حروف: " + Money.words(head.bd("total")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
         if (!dt.pos.isEmpty()) {
             body.addView(a.kit.text("کارت / حواله", 13f, Theme.TEXT, true), a.kit.lp(-1, -2));
             ReportCatalog.Col[] cols = new ReportCatalog.Col[]{
@@ -969,10 +983,10 @@ public class CustomersScreen extends Screen {
         nb.setPadding(Theme.dp(16), Theme.dp(8), Theme.dp(16), Theme.dp(8));
         nb.addView(a.kit.kv("شماره چک", Money.fa(r.s("num")), Theme.TEXT), a.kit.lp(-1, -2));
         if (!r.s("bank").isEmpty()) nb.addView(a.kit.kv("بانک", r.s("bank"), Theme.TEXT), a.kit.lp(-1, -2));
-        nb.addView(a.kit.kv("مبلغ", Money.rial(r.d("amount")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
+        nb.addView(a.kit.kv("مبلغ", Money.rial(r.bd("amount")), Theme.GOLD_SOFT), a.kit.lp(-1, -2));
         if (!r.s("sardate").isEmpty()) nb.addView(a.kit.kv("سررسید", Jalali.dispFa(r.s("sardate")), Theme.TEXT), a.kit.lp(-1, -2));
         if (!r.s("stLabel").isEmpty()) nb.addView(a.kit.kv("وضعیت", r.s("stLabel"), Theme.INFO), a.kit.lp(-1, -2));
-        nb.addView(a.kit.text("مبلغ به حروف: " + Money.words(r.d("amount")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
+        nb.addView(a.kit.text("مبلغ به حروف: " + Money.words(r.bd("amount")), 11f, Theme.MUTED, false), a.kit.lp(-1, -2));
         nb.addView(a.kit.gap(8));
         ReportCatalog.Col[] cols = new ReportCatalog.Col[]{
                 new ReportCatalog.Col("num", "شماره", ReportCatalog.T_TEXT),

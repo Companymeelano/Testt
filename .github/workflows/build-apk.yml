@@ -136,6 +136,14 @@ jobs:
           set -o pipefail
           gradle testUnifiedDebugUnitTest assembleUnifiedDebug --stacktrace --no-daemon 2>&1 | tee build-full.log | tail -80
 
+      - name: Upload unified debug APK for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: MEELANO-v7.0.11-unified-debug
+          path: app/build/outputs/apk/unified/debug/app-unified-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Assemble unified release APK with rotated signing key
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
         env:

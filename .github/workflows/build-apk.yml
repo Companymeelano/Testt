@@ -144,6 +144,22 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Deliver unified debug APK into dist on this branch only
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/arena/3a131779-testt' && !inputs.build_unified_release) }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/unified/debug/app-unified-debug.apk dist/MEELANO-v7.0.11-unified-debug.apk
+          git config user.name "arena-ci"
+          git config user.email "arena-ci@local"
+          git add -f dist/MEELANO-v7.0.11-unified-debug.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "dist: deliver unified debug APK"
+            git push origin HEAD:refs/heads/arena/3a131779-testt
+          else
+            echo "The same unified debug APK is already in dist; nothing to commit."
+          fi
+
       - name: Assemble unified release APK with rotated signing key
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_unified_release }}
         env:
